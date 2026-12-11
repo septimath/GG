@@ -19,7 +19,10 @@ def main():
                 path=f'assets/{name}_{channel}.jpg'
                 target=ROOT/path
                 if not target.is_file():
-                    url=info[channel]['1k']['jpg']['url']
+                    keys={'diff':('Diffuse','diff','Color','col'),'rough':('Rough','rough','Roughness'),'nor_gl':('nor_gl',)}[channel]
+                    entry=next((info[key]['1k']['jpg'] for key in keys if key in info and 'jpg' in info[key].get('1k',{})),None)
+                    if entry is None: raise ValueError('No compatible 1K JPEG')
+                    url=entry['url']
                     if not url.startswith('https://dl.polyhaven.org/'):
                         raise ValueError('Unexpected download host')
                     data=get(url)

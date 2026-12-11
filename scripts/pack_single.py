@@ -16,9 +16,7 @@ for p in (root/'vendor/licenses').rglob('*'):
         licenses.append(p.relative_to(root).as_posix()+'\n'+p.read_text(errors='replace'))
 pack['licenses.txt']=[1,base64.b64encode(gzip.compress('\n\n'.join(licenses).encode(),mtime=0)).decode('ascii')]
 source=(root/'index.html').read_text()
-tag='<script>window.EW_PACK='+json.dumps(pack,separators=(',',':'))+';<\/script>'
-# The slash above is only a Python string escape; ensure actual closing HTML tag.
-tag=tag.replace('<\\/script>','</script>')
+tag='<script>window.EW_PACK='+json.dumps(pack,separators=(',',':'))+';</script>'
 assert '<script type="module">' in source
 out=source.replace('<script type="module">',tag+'\n<script type="module">',1)
 target=root/'EarthWalk-SVAO.html'
