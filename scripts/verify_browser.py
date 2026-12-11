@@ -20,9 +20,12 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         print(m.text,flush=True)
         logs.append(m.text)
         if m.type=='error' or 'SCRIPT ERROR:' in m.text: errors.append(m.text)
-    page.on('console',log)
-    page.on('pageerror',lambda e:errors.append(str(e)))
-    page.on('response',lambda r:errors.append(r.url) if r.status>=400 else None)
+    def observe(page):
+        page.on('console',log)
+        page.on('pageerror',lambda e:errors.append(str(e)))
+        page.on('response',lambda r:errors.append(r.url) if r.status>=400 else None)
+        page.on('requestfailed',lambda r:errors.append(f'{r.failure}: {r.url}'))
+    observe(page)
     def expect(prefix):
         for _ in range(300):
             if any(m.startswith(prefix) for m in logs): return
@@ -47,9 +50,14 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
     page.mouse.click(165,220)
     expect('EW ENTER (-104')
     expect('EW WORLD')
+    assert not errors,errors
+    page.context.close()
+    # Test the deep link as a new visitor, with no inherited canvas, cache or audio session.
+    # Changing just the hash in the first tab kept the previous scene alive until reload.
     logs.clear()
+    page=browser.new_page(viewport={'width':960,'height':640})
+    observe(page)
     page.goto(f'http://127.0.0.1:{server.server_port}/GG/#korsakova')
-    page.reload()
     expect('EW ENTER (-1139.')
     expect('EW WORLD')
     if screenshot := os.getenv('KORSAKOVA_SCREENSHOT'):
