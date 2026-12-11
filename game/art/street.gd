@@ -1,0 +1,93 @@
+extends RefCounted
+const Batch=preload("res://world/batch.gd")
+const Models=preload("res://art/models.gd")
+const STEEL=Color("394856")
+const WOOD=Color("ac764c")
+const RED=Color("c04434")
+const PALE=Color("ede7d5")
+const BLUE=Color("237da1")
+const GOLD=Color("efad40")
+
+static func bench(b,p):
+	for side in [-.83,.83]:
+		b.box(p+Vector3(side,.22,0),Vector3(.095,.44,.53),STEEL)
+		b.box(p+Vector3(side,.64,-.24),Vector3(.08,.6,.08),STEEL)
+	for i in 4:
+		b.box(p+Vector3(0,.47,.19-.122*i),Vector3(2.1,.068,.108),WOOD)
+	for i in 3:
+		b.box(p+Vector3(0,.63+.113*i,-.195),Vector3(2.1,.095,.046),WOOD)
+
+static func prop(key,mat):
+	var b=Batch.new()
+	match key:
+		"bench": bench(b,Vector3.ZERO)
+		"light":
+			Models.limb(b,Vector3.ZERO,Vector3.UP*4.2,.072,.044,STEEL)
+			b.box(Vector3.UP*4.28,Vector3(.37,.23,.37),Color("fff0c2"),0,true)
+			b.box(Vector3.UP*4.44,Vector3(.57,.08,.57),STEEL)
+		"bus_stop":
+			bench(b,Vector3(-.7,.1,-.41))
+			for i in range(-2,3):
+				b.box(Vector3(i,1.43,-.68),Vector3(.061,2.85,.061),STEEL)
+			b.box(Vector3(0,2.86,0),Vector3(4.5,.18,1.9),STEEL)
+			b.box(Vector3(0,2.745,.79),Vector3(4.23,.06,.12),PALE,0,true)
+			b.box(Vector3(0,1.43,-.715),Vector3(4,.04,.07),PALE)
+			b.box(Vector3(1.5,1.55,-.575),Vector3(.92,1.8,.13),PALE,0,true)
+			b.box(Vector3(1.5,2.27,-.49),Vector3(.95,.29,.05),BLUE)
+			for i in 9:
+				b.box(Vector3(1.5,.85+.138*i,-.495),Vector3(.68,.021,.03),STEEL)
+			b.box(Vector3(-1.9,3.23,.72),Vector3(.51,.55,.08),BLUE)
+			b.box(Vector3(-1.9,3.23,.78),Vector3(.34,.34,.04),PALE)
+		"subway_entrance":
+			for s in [-1,1]:
+				b.box(Vector3(1.96*s,.5,0),Vector3(.18,1.1,3.5),Color("989792"))
+				for z in [-1.61,1.61]:
+					b.box(Vector3(1.96*s,1.92,z),Vector3(.12,3.7,.12),STEEL)
+			b.box(Vector3(0,3.74,0),Vector3(4.58,.21,4.13),STEEL)
+			b.box(Vector3(0,3.44,1.68),Vector3(4.13,.5,.14),Color("303339"))
+			for i in 6:
+				b.box(Vector3(0,.055+.11*i,.96-.43*i),Vector3(3.7,.13,.44),Color("787872"))
+		"table_tennis":
+			for i in [-1,1]:
+				b.box(Vector3(.95*i,.4,0),Vector3(.08,.8,1.25),STEEL)
+			b.box(Vector3.UP*.82,Vector3(2.74,.075,1.525),BLUE)
+			b.box(Vector3.UP*.94,Vector3(.036,.16,1.59),PALE)
+			b.box(Vector3.UP*.86,Vector3(2.74,.012,.03),PALE)
+		"playground":
+			for x in [-1,1]:
+				for z in [-.7,.7]:
+					b.box(Vector3(x,1.36,z),Vector3(.13,2.72,.13),BLUE)
+				b.box(Vector3(x,2.66,0),Vector3(.24,.15,1.66),GOLD)
+			b.box(Vector3.UP*1.31,Vector3(2.12,.13,1.48),RED)
+			b.box(Vector3.UP*2.86,Vector3(2.47,.24,1.97),GOLD)
+			for i in 7:
+				b.box(Vector3(-1.09-.22*i,1.23-.175*i,0),Vector3(.25,.16,.95),WOOD)
+				b.box(Vector3(-.88+.3*i,1.87,-.67),Vector3(.063,1.09,.075),GOLD)
+			b.tint=RED
+			b.quad(Vector3(1,1.37,-.51),Vector3(1,1.37,.51),Vector3(3.5,.16,.51),Vector3(3.5,.16,-.51),Vector3(.45,.89,0))
+			for i in [-1,1]:
+				b.box(Vector3(-2+i*1.8,1.38,3),Vector3(.12,2.76,.12),BLUE)
+				for x in [-.28,.28]:
+					b.box(Vector3(-2+i*.8+x,1.67,3),Vector3(.025,2.15,.025),STEEL)
+				b.box(Vector3(-2+i*.8,.61,3),Vector3(.7,.12,.4),RED)
+			b.box(Vector3(-2,2.76,3),Vector3(3.93,.16,.19),GOLD)
+		"soccer","basketball":
+			for s in [-1,1]:
+				if key=="soccer":
+					for x in [-1.5,1.5]:
+						b.box(Vector3(x,1,s*6),Vector3(.11,2,.11),PALE)
+					b.box(Vector3(0,2,6*s),Vector3(3.1,.11,.11),PALE)
+				else:
+					b.box(Vector3(0,1.87,6*s),Vector3(.14,3.74,.14),BLUE)
+					b.box(Vector3(0,3.45,5.84*s),Vector3(1.8,1.17,.12),PALE)
+					for i in 12:
+						var a=TAU*i/12
+						b.box(Vector3(.23*sin(a),3.05,s*5.54+.23*cos(a)),Vector3(.14,.05,.05),RED,a)
+		"skateboard":
+			for s in [-1,1]:
+				for i in 10:
+					var y=.15+1.6*pow(i*.11,2)
+					b.box(Vector3((i*.3+3)*s,y*.5,0),Vector3(.31,y,5),Color("9eabae"))
+			b.box(Vector3(0,.62,1),Vector3(4,.08,.09),STEEL)
+			for x in [-1,1]: b.box(Vector3(x,.3,1),Vector3(.09,.6,.09),STEEL)
+	return b.mesh(mat)

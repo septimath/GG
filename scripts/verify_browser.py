@@ -40,6 +40,13 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
     logs.clear()
     page.keyboard.press('m')
     expect('EW MAP')
+    page.wait_for_timeout(700)
+    logs.clear()
+    page.mouse.click(85,330)
+    page.wait_for_timeout(400)
+    page.mouse.click(165,220)
+    expect('EW ENTER (-104')
+    expect('EW WORLD')
     assert not errors,errors
     browser.close()
     server.shutdown()

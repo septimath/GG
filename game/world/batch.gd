@@ -4,6 +4,7 @@ var st = SurfaceTool.new()
 var count = 0
 var kind = Vector2(4,0)
 var tint = Color.WHITE
+var stride = 0.
 
 func _init():
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -13,7 +14,7 @@ func vertex(p,n,uv):
 	st.set_tangent(Plane(Vector3.RIGHT if abs(n.x)<.98 else Vector3.FORWARD,1))
 	st.set_color(tint)
 	st.set_uv(uv)
-	st.set_uv2(kind)
+	st.set_uv2(kind if stride==0 else Vector2(13,stride))
 	st.add_vertex(p)
 	count+=1
 

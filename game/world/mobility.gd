@@ -10,6 +10,7 @@ var routes=[[],[]]
 var graph=[{},{}]
 var last=Vector2.INF
 var rng=RandomNumberGenerator.new()
+var phase=0.
 var frame=0
 var last_cells=-1
 
@@ -18,7 +19,7 @@ func setup(g):
 	rng.seed=1252558
 	for c in ["e3e0db","46566c","9c3c32","dab33c","34393b","a6b8c6"]:
 		cars.append(Models.car(g.city.mat,Color(c),cars.size()%3==0))
-		people.append(Models.human(g.city.mat,Color(c)))
+		people.append(Models.human(g.city.mat,Color(c),true))
 
 func clear():
 	for a in agents: a.node.queue_free()
@@ -78,6 +79,9 @@ func place(a):
 
 func tick(p,dt):
 	frame+=1
+	phase=fmod(phase+dt,23.)
+	var signal_id=2 if phase<11 else (1 if phase<13 or phase>=22 else 0)
+	game.city.mat.set_shader_parameter("signal_phase",signal_id)
 	if last.distance_to(p)>70 or (last_cells!=game.city.loaded.size() and frame%8==0): collect(p)
 	var count=[0,0]
 	for i in range(agents.size()-1,-1,-1):
@@ -89,6 +93,10 @@ func tick(p,dt):
 		count[a.kind]+=1
 		var r=a.route
 		var dir=r[0].direction_to(r[1])
+		if not a.kind and signal_id!=2 and r[2]==9:
+			var delta=game.city.District.ROAD-a.pos
+			if dir.x>0.: delta+=Vector2(3.96,14.06)
+			if absf(dir.cross(delta))<4.7 and dir.dot(delta)>6.5 and dir.dot(delta)<8.1: continue
 		if not a.kind and (blocked(a.pos+dir*3.,a,2.45) or p.distance_to(a.pos+dir*3.)<2.5): continue
 		a.t+=dt*a.speed/maxf(.1,r[0].distance_to(r[1]))
 		if a.t>=1.:

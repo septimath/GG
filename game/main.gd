@@ -69,6 +69,12 @@ func _ready():
 	audio.stream=wave
 	audio.volume_db=-16
 	print("EW MAP ",Time.get_ticks_msec())
+	if OS.has_feature("web"):
+		var places={"#fort":6,"#baikonur":7,"#park":8,"#avenue":9,"#shops":10}
+		var fragment=JavaScriptBridge.get_interface("window").location.hash
+		if places.has(fragment):
+			ui.atlas.choose(places[fragment])
+			ui.submit()
 
 func release():
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -80,6 +86,11 @@ func enter(pos):
 	vertical=0.
 	yaw=1.59
 	pitch=.09
+	for spot in [[6,2.76,.175],[7,-.18,.244],[8,-.516,.074],[9,-.512,.025],[10,.98,.23]]:
+		var coords=ui.atlas.SPOTS[spot[0]]
+		if p.distance_to(region.project(coords[0],coords[1]))<2:
+			yaw=spot[1]
+			pitch=spot[2]
 	flying=false
 	third=false
 	active=true
@@ -134,6 +145,7 @@ func configure(key):
 	sky.flakes.amount=[1,180,480,750][s.snow]
 	sky.flakes.gravity=Vector3(s.snow*.48,-1.65,0)
 	city.mat.set_shader_parameter("night",1. if s.light==3 else 0.)
+	city.leaves.set_shader_parameter("snow",[0.,.68,1.][s.season])
 	city.mat.set_shader_parameter("snow",[0.,.68,1.][s.season])
 	traffic.auto_count=[0,10,25,40,60][s.traffic]
 	traffic.ped_count=[0,10,25,50,75,100,150,200][s.people]

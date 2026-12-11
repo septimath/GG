@@ -98,8 +98,16 @@ func setup(game):
 	spawn=button(v,"Начать прогулку",submit,true)
 	info=label(v,"",14,MUTED)
 	info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	label(v,"ТОЧКИ СТАРТА",13,MINT)
-	for i in Atlas.SPOTS.size():
+	label(v,"ОТРАДНОЕ    /    ПРОГУЛКИ",13,MINT)
+	for pair in [[6,7],[8,9]]:
+		var places=HBoxContainer.new()
+		v.add_child(places)
+		for i in pair:
+			var place=button(places,["ТЦ  FORT","Байконур","Парк · сцена","Аллея"][i-6],atlas.choose.bind(i))
+			place.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	button(v,"Хачатуряна  ·  витрины",atlas.choose.bind(10))
+	label(v,"ТОЧКИ СТАРТА  /  СВАО",13,MINT)
+	for i in 6:
 		var b=button(v,"   0%d     %s"%[i+1,["Отрадное","Останкино  ·  ВДНХ","Бабушкинский","Бибирево","Северный","Отрадное  ·  ул. Хачатуряна"][i]],atlas.choose.bind(i))
 		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
 	links=HBoxContainer.new()
@@ -139,7 +147,7 @@ func setup(game):
 	choice(menu,"snow","Снегопад",["Нет","Лёгкий","Сильный","Метель"],0)
 	choice(menu,"labels","Места",["Скрыть","Показать"],1)
 	choice(menu,"traffic","Машины",["0","10","25","40","60"],1)
-	choice(menu,"people","Люди",["0","10","25","50","75","100","150","200"],0)
+	choice(menu,"people","Люди",["0","10","25","50","75","100","150","200"],1)
 	label(menu,"УПРАВЛЕНИЕ",13,MINT)
 	var row2=HBoxContainer.new()
 	menu.add_child(row2)

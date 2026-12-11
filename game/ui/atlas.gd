@@ -2,8 +2,10 @@ extends Control
 
 signal picked(point)
 const ACCENT=Color("135c52")
-const NAMES=["Отрадное","ВДНХ","Бабушкинский","Бибирево","Северный","Хачатуряна"]
-const SPOTS=[[37.595357,55.857993],[37.6358,55.8308],[37.664,55.8700],[37.605,55.883],[37.55,55.9495],[37.59463,55.85827]]
+const NAMES=["Отрадное","ВДНХ","Бабушкинский","Бибирево","Северный","Хачатуряна","FORT","Байконур","Сцена","Аллея","Магазины"]
+const SPOTS=[[37.595357,55.857993],[37.6358,55.8308],[37.664,55.8700],[37.605,55.883],[37.55,55.9495],[37.59463,55.85827],
+	[37.603285,55.863765],[37.604694,55.864421],[37.600931,55.860890],
+	[37.598514,55.859650],[37.594143,55.858078]]
 var region
 var zoom=.105
 var center=Vector2.ZERO
@@ -14,6 +16,7 @@ var anchor=Vector2.ZERO
 func choose(i):
 	pin=region.project(SPOTS[i][0],SPOTS[i][1])
 	center=pin
+	zoom=.66 if i>=6 else .105
 	picked.emit(pin)
 	queue_redraw()
 
@@ -54,7 +57,7 @@ func _draw():
 			draw_polyline(line,Color("ffffff99"),5,true)
 			draw_polyline(line,ACCENT,2,true)
 	var font=ThemeDB.fallback_font
-	for i in 5:
+	for i in (SPOTS.size() if zoom>.42 else 5):
 		var pt=screen(region.project(SPOTS[i][0],SPOTS[i][1]))
 		if pt.distance_to(screen(pin))<60: continue
 		draw_circle(pt,5,Color.WHITE)

@@ -2,8 +2,11 @@ extends Node3D
 const Batch=preload("res://world/batch.gd")
 const Models=preload("res://art/models.gd")
 const PALETTE=["d4c8b5","b88067","e0d5bd","c1c3bd","b8b2a8","c6cccd","c8b79b","d6b99c"]
+const District=preload("res://world/district.gd")
+var district
 var region
 var mat=ShaderMaterial.new()
+var leaves=ShaderMaterial.new()
 var trees=[]
 var far_trees=[]
 var lamp
@@ -28,9 +31,12 @@ func setup(source):
 			if tex: mat.set_shader_parameter(name_+suffix,tex)
 			else: complete=false
 		mat.set_shader_parameter(name_,complete)
+	leaves.shader=preload("res://art/leaves.gdshader")
+	leaves.set_shader_parameter("canopy",region.texture("crown"))
 	for i in 3:
-		trees.append(Models.tree(mat,i))
-		far_trees.append(Models.tree(mat,i,true))
+		trees.append(Models.tree(leaves,i))
+		far_trees.append(Models.tree(leaves,i,true))
+	district=District.new(region,mat)
 	lamp=Models.lamp(mat)
 	balcony=Models.balcony(mat)
 	if FileAccess.file_exists("user://colors.json"):
@@ -111,6 +117,7 @@ func pump():
 		var buildings=Batch.new()
 		for poly in data[0]: building(buildings,entry,poly)
 		buildings.attach(node,mat)
+		district.populate(id,entry,data)
 		if entry.balconies.size():
 			var rails=Models.instances(node,balcony,entry.balconies)
 			entry.rails=rails
@@ -120,7 +127,9 @@ func pump():
 			entry.balconies.clear()
 		Models.instances(node,lamp,lamps)
 		var poses=[[[],[],[]],[[],[],[]],[[],[],[]]]
+		district.greens(id,data[2])
 		for row in data[2]:
+			if row[2]<0 and district.clearance(Vector2(row[0],row[1])): continue
 			var h=absf(row[2])
 			var seed_=absi(hash(Vector2(row[0],row[1])))
 			var tier=0 if row[2]>=0 or seed_%100<30 else (1 if seed_%100<68 else 2)
@@ -149,7 +158,7 @@ func pump():
 				label.pixel_size=.021
 				label.font_size=32
 				label.outline_size=10
-				label.visibility_range_end=67
+				label.visibility_range_end=32
 				node.add_child(label)
 
 func road(b,line,lamps):
@@ -183,9 +192,22 @@ func building(b,entry,poly):
 	var key="%.1f,%.1f"%[xy[0],xy[1]]
 	var seed_=absi(hash(key))
 	var base=region.altitude(pts[0])
+	var landmark=District.identity(pts,h)
+	match landmark:
+		"fort":
+			base=region.altitude(District.FORT)
+			h=16.
+		"baikonur": h=16.6
+		"stage": h=6.1
+		"shops": h=4.8
+		"retail": h=11.
+		"panel": h=52.5
+	var special=landmark in ["fort","baikonur","stage","shops","retail"]
 	var top=base+h
 	var tint=Color(PALETTE[seed_%PALETTE.size()])
 	if poly[2]!="": tint=Color(poly[2]).lerp(Color("ccbeb0"),.44)
+	if landmark in ["panel","tower"]: tint=Color("d4d2c8")
+	if special: tint=Color("dadbdd")
 	if edits.has(key): tint=Color(edits[key])
 	var rings=[]
 	var cursor=0
@@ -199,25 +221,33 @@ func building(b,entry,poly):
 		for i in ring.size():
 			var p=ring[i-1]
 			var q=ring[i]
+			if landmark=="fort" and absf(p.y-781.1)<.2 and absf(q.y-781.1)<.2: continue
 			var bottom=base+poly[1] if poly[1]>0 else minf(base,minf(region.altitude(p),region.altitude(q)))-.45
 			var a=Vector3(p.x,bottom,p.y)
 			var d=Vector3(q.x,bottom,q.y)
 			var up=Vector3.UP*(top-bottom)
 			var n=(up.cross(d-a)).normalized()
 			var width=p.distance_to(q)
-			if h>=11 and h<92 and width>14 and rings.size()==1:
+			var blank=h>=16 and width<14.8 and not special
+			var pattern=0 if landmark=="panel" else seed_%15
+			if h>=11 and h<92 and not special and not blank and width>14 and rings.size()==1:
 				var outward=n
 				if Geometry2D.is_point_in_polygon((p+q)*.5+Vector2(n.x,n.z)*.2,ring): outward=-n
 				var basis=Basis(Vector3.UP,atan2(outward.x,outward.z))
 				var bays=roundi(width/3.25)
 				for bay in range(bays):
-					if (bay+seed_%15)%5: continue
+					if (bay+pattern)%5 and not (landmark=="panel" and bay%5==1): continue
 					var mid=a.lerp(d,(bay+.5)/bays)+outward*.01
 					for floor_id in range(1,mini(26,floori(h/3.05))):
 						mid.y=base+floor_id*3.05+.19
 						if mid.y>bottom and entry.balconies.size()<240:
 							entry.balconies.append(Transform3D(basis,mid))
+			b.tint=tint
+			b.kind=Vector2(8 if blank else (12 if special else 2),pattern)
+			if special and landmark=="shops": b.kind=Vector2(9,0)
 			b.quad(a,d,d+up,a+up,n,Vector2(0,bottom-base),Vector2(maxf(1,roundf(width/3.25))*3.25,h))
+			if h>12 and width>7:
+				b.box((a+d)*.5+up,Vector3(width,.38,.32),tint.lightened(.14),atan2(p.y-q.y,q.x-p.x))
 	entry.walls.append([rings,key,tint,h])
 	b.kind=Vector2(3 if h==0 else 4,0)
 	b.tint=Color("757777")
@@ -228,7 +258,7 @@ func building(b,entry,poly):
 			var p=pts[int(ids[k+j])]
 			tri.append(region.point(p,.06) if h==0 else Vector3(p.x,top,p.y))
 		b.tri(tri[0],tri[1],tri[2])
-	if h>10 and pts.size()>=4:
+	if h>10 and not special and pts.size()>=4:
 		var p=pts[0].lerp(pts[1],.5).lerp(pts[2],.25)
 		if Geometry2D.is_point_in_polygon(p,rings[0]):
 			b.box(Vector3(p.x,top+.78,p.y),Vector3(3,1.6,2.4),Color("9c9d97"))

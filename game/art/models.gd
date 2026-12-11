@@ -70,7 +70,7 @@ static func limb(b,p,q,ra,rb,col):
 		b.quad(p+a*ra,p+d*ra,q+d*rb,q+a*rb,a)
 		b.tri(q,q+d*rb,q+a*rb)
 
-static func human(mat,color):
+static func human(mat,color,walking=false):
 	var b=Batch.new()
 	var skin=Color("c58660")
 	limb(b,Vector3(0,.79,0),Vector3(0,1.28,0),.178,.213,color)
@@ -79,11 +79,13 @@ static func human(mat,color):
 	limb(b,Vector3(0,1.61,0),Vector3(0,1.72,0),.129,.093,Color("3c2d25"))
 	limb(b,Vector3(0,1.29,.029),Vector3(0,1.44,.04),.225,.135,color.darkened(.14))
 	for s in [-1,1]:
+		if walking: b.stride=s
 		var knee=Vector3(s*.108,.47,s*.06-.04)
 		var foot=Vector3(s*.12,.109,s*.12)
 		limb(b,Vector3(s*.091,.88,0),knee,.105,.084,Color("37455a"))
 		limb(b,knee,foot,.082,.058,Color("303e54"))
 		b.box(foot+Vector3(0,-.047,-.045),Vector3(.14,.12,.254),Color("25282c"))
+		if walking: b.stride=-2*s
 		var elbow=Vector3(s*.254,1.07,.063)
 		var wrist=Vector3(s*.231,.807,-.048)
 		limb(b,elbow,Vector3(s*.17,1.34,0),.074,.092,color)
@@ -97,33 +99,34 @@ static func tree(mat,variant,far=false):
 	rng.seed=234+variant
 	var wood=Color("68503d") if variant!=1 else Color("c3bead")
 	b.box(Vector3(0,.265,0),Vector3(.028,.53,.028),wood)
-	var leaf=[Color("788e38"),Color("8fa54b"),Color("466e46")][variant]
-	# Faceted irregular crowns with darker undersides and distinct silhouettes.
-	for j in (1 if far else 8):
+	var leaf=[Color("627a36"),Color("7d903c"),Color("43633c")][variant]
+	# Crossed, inclined sprays use a masked texture with mipmaps. No alpha sorting.
+	var amount=2 if far else 8
+	for j in amount:
 		var a=j*2.4
-		var r=.14 if j<6 else .04
+		var r=.143 if j<6 else .04
 		if variant==1: r*=.58
-		var p=Vector3(cos(a)*r,.45+j*.055,sin(a)*r)
-		var size=Vector3(.182,.22,.182)*rng.randf_range(.74,1.16)
-		if variant==1: size*=Vector3(.72,1.21,.72)
+		var p=Vector3(cos(a)*r,.43+j*.058,sin(a)*r)
+		var size=Vector2(.235,.265)*rng.randf_range(.78,1.19)
+		if variant==1: size*=Vector2(.74,1.22)
 		if far:
-			p=Vector3(0,.645,0)
-			size=Vector3(.21 if variant==1 else .30,.365,.29)
+			p=Vector3(0,.64,0)
+			size=Vector2(.26 if variant==1 else .38,.434)
+		elif j<6:
+			var start=Vector3(0,.23+j*.036,0)
+			var mid=start.lerp(p,.53)+Vector3(cos(a)*.045,0,sin(a)*.045)
+			b.tint=wood.darkened(.2)
+			b.kind=Vector2(4,0)
+			var side=Vector3(-sin(a),0,cos(a))*.012
+			b.quad(start-side,start+side,mid+side*.6,mid-side*.6,Vector3.UP)
+			b.quad(mid-side*.6,mid+side*.6,p+side*.2,p-side*.2,Vector3.UP)
 		b.kind=Vector2(7,0)
-		var rings=[]
-		for row in 5:
-			var ring=[]
-			var phi=PI*row/4
-			for i in 7:
-				var angle=TAU*i/7+row*.35
-				var d=Vector3(cos(angle)*sin(phi),cos(phi),sin(angle)*sin(phi))
-				ring.append(p+size*d*rng.randf_range(.79,1.21))
-			rings.append(ring)
-		for row in 4:
-			for i in 7:
-				var k=(i+1)%7
-				b.tint=leaf.darkened(row*.09+rng.randf_range(0,.16))
-				b.quad(rings[row][i],rings[row][k],rings[row+1][k],rings[row+1][i],(rings[row][i]-p).normalized())
+		b.tint=leaf.darkened(.23-j*.029)
+		for i in (1 if far else 2):
+			var angle=a+i*1.56
+			var x=Vector3(cos(angle),0,sin(angle))*size.x
+			var y=Vector3.UP.rotated(x.normalized(),.31 if i==0 else -.62)*size.y
+			b.quad(p-x+y,p+x+y,p+x-y,p-x-y,x.cross(y).normalized())
 	return b.mesh(mat)
 
 static func lamp(mat):

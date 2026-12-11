@@ -15,13 +15,25 @@ func run():
 	root.add_child(g)
 	await process_frame
 	if not require(g.region.contains(g.ui.atlas.pin) and not g.region.contains(Vector2(7000,0)),"boundary"):return
-	for i in 5:
+	var landmarks={
+		6:[Vector2(-1117,755),16.],
+		7:[Vector2(-936,565),16.6],
+		8:[Vector2(-1174,983),6.1],
+		10:[Vector2(-1700,1310),52.5]
+	}
+	if not require(g.city.leaves.get_shader_parameter("canopy") and g.sky.sky_mat.get_shader_parameter("field"),"generated textures"):return
+	for i in g.ui.atlas.SPOTS.size():
 		g.ui.atlas.choose(i)
 		g.ui.submit()
 		for n in 150:
 			await process_frame
 			if g.ready_ms>=0: break
 		if not require(g.ready_ms>=0 and not g.city.failure and g.city.loaded.size()>=10 and not g.city.obstacle(g.p),"start"):return
+		if i>=6 and not require(g.p.distance_to(g.ui.atlas.pin)<1.,"obstructed tour start"):return
+		if landmarks.has(i):
+			var wall=g.city.obstacle(landmarks[i][0])
+			if not require(wall and is_equal_approx(wall[3],landmarks[i][1]),"landmark "+str(i)):return
+		if i==7 and not require(g.city.district.props.has("subway_entrance") and g.city.district.props.has("bus_stop"),"transit"):return
 		if i==0:
 			g.change_view()
 			g.fly()

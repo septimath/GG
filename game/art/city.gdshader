@@ -13,8 +13,16 @@ uniform bool asphalt;
 uniform bool concrete;
 uniform float snow;
 uniform float night;
+uniform float signal_phase;
 varying vec3 pos;
 void vertex(){
+	if(UV2.x>12.5){
+		float hip=abs(UV2.y)>1.5 ? 1.34 : .86;
+		float angle=.39*sign(UV2.y)*sin(TIME*5.7+COLOR.r*9.);
+		float y=VERTEX.y-hip;
+		VERTEX.y=hip+y*cos(angle)-VERTEX.z*sin(angle);
+		VERTEX.z=y*sin(angle)+VERTEX.z*cos(angle);
+	}
 	pos = VERTEX;
 }
 float hash(vec2 p){return fract(sin(dot(p,vec2(21.17,54.93)))*1527.15);}
@@ -57,6 +65,9 @@ void fragment(){
 		float curb=abs(x-w*.5);
 		col*=1.-.36*(1.-smoothstep(.03,.11,curb));
 		float stripe=min(abs(x-w*.5+.32),max(x,step(.52,fract(UV.y*.13))));
+		if(w>8.5 && w<10.){
+			stripe=min(abs(x-w*.5+.32),max(abs(x-1.53),step(.52,fract(UV.y*.127))));
+		}
 		float paint=(1.-smoothstep(.06-edge,.085+edge,stripe))*step(5.9,w);
 		col=mix(col,vec3(.82,.8,.72),paint*.87);
 		cover=snow*mix(.35,.9,sidewalk);
@@ -67,6 +78,11 @@ void fragment(){
 		float seed=hash(floor(t)+vec2(UV2.y));
 		bool balcony=mod(floor(t.x)+UV2.y,5.)<1. && t.y>1.;
 		bool entrance=mod(floor(t.x),6.)<1. && t.y<1.;
+		if(mod(UV2.y,3.)<.5){
+			col*=mix(vec3(.65,.72,.76),vec3(1.),step(.18,fract(t.y)));
+		}else if(mod(UV2.y,3.)<1.5 && mod(floor(t.x)+UV2.y,5.)<1.){
+			col*=vec3(.68,.65,.62);
+		}
 		vec2 wh=balcony ? vec2(.42,.31) : vec2(.29,.256);
 		if(entrance){wh=vec2(.27,.40); p.y+=.09;}
 		float seam=inset(p,vec2(.493),aa);
@@ -82,6 +98,8 @@ void fragment(){
 		pane*=smoothstep(.006-aa.x,.017+aa.x,abs(p.x-.06));
 		pane*=smoothstep(.005-aa.y,.017+aa.y,abs(p.y-.118));
 		float frame=inset(p,wh,aa);
+		if(seed>.65 && !entrance) glass=mix(glass,vec3(.57,.54,.45),.64*step(.31-seed*.19,abs(p.x)));
+		if(seed<.26) glass=mix(glass,vec3(.52,.56,.57),.68*step(seed*.8-.095,p.y));
 		col*=1.-.44*inset(p+vec2(0.,.033),wh+.03,aa);
 		col=mix(col,vec3(.76,.77,.73),frame);
 		col=mix(col,glass*(.58+.42*smoothstep(-wh.y,wh.y,-p.y)),pane);
@@ -103,10 +121,49 @@ void fragment(){
 			METALLIC=.45;
 			col*=vec3(.66,.84,.99);
 		}
-		if(kind>6.5) {
+		if(kind>6.5 && kind<7.5) {
 			vec3 wp=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
 			col*=.76+texture(grass_diff,(wp.xy+wp.zy*.65)*.9).g*.53;
 			rough=.88;
+		}else if(kind>7.5 && kind<8.5){
+			vec2 t=UV/vec2(3.25,3.05);
+			vec2 aa=clamp(fwidth(t)*.65,vec2(.004),vec2(.28));
+			col*=.56+.44*inset(fract(t)-.5,vec2(.491),aa);
+			col*=.86+.12*hash(floor(t));
+			if(concrete) col*=.68+.67*texture(concrete_diff,UV*.19).g;
+		}else if(kind>8.5 && kind<9.5){
+			vec2 t=vec2(UV.x,UV.y/1.78);
+			vec2 aa=clamp(fwidth(t)*.7,vec2(.004),vec2(.3));
+			float pane=inset(fract(t)-.5,vec2(.477),aa);
+			float seed=hash(floor(t));
+			vec3 refl=reflect(-VIEW,NORMAL);
+			float y=(INV_VIEW_MATRIX*vec4(refl,0.)).y;
+			vec3 glazing=mix(vec3(.067,.119,.154),vec3(.39,.56,.64),smoothstep(-.12,.37,y));
+			col=mix(vec3(.115,.149,.18),glazing*(.62+.41*seed),pane);
+			rough=mix(.5,.15,pane);
+			METALLIC=.24;
+			EMISSION=vec3(1.,.69,.36)*pane*(.04+.58*night)*seed;
+		}else if(kind>9.5 && kind<10.5){
+			vec2 t=uv*vec2(1.32,2.64);
+			t.x+=.5*mod(floor(t.y),2.);
+			vec2 aa=clamp(fwidth(uv)*1.45,vec2(.008),vec2(.3));
+			col*=.68+.32*inset(fract(t)-.5,vec2(.485),aa);
+			col*=.84+.12*hash(floor(t));
+			if(concrete) col*=.55+.71*texture(concrete_diff,uv*.26).r;
+		}else if(kind>10.5 && kind<11.5){
+			float lit=1.-step(.45,abs(signal_phase-UV2.y));
+			float lens=1.-smoothstep(.43,.51,length(UV-.5));
+			col=mix(vec3(.05),col*(.21+.79*lit),lens);
+			EMISSION=col*lit*lens*2.1;
+		}else if(kind>11.5 && kind<12.5){
+			vec2 t=UV/vec2(.95,.56);
+			vec2 aa=clamp(fwidth(t)*.55,vec2(.006),vec2(.3));
+			col*=.72+.28*inset(fract(t)-.5,vec2(.488),aa);
+			if(UV.y<4.35 || (UV.y>8.1 && UV.y<10.7 && UV.x>9.)){
+				col=mix(vec3(.08,.14,.17),vec3(.25,.35,.42),.66*fract(UV.y*.22));
+				col*=.58+.42*inset(fract(UV/vec2(1.45,2.1))-.5,vec2(.48),aa);
+				rough=.18;
+			}
 		}
 	}
 	ALBEDO=mix(col,vec3(.86,.91,.98),clamp(cover,0.,1.));
