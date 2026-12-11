@@ -110,6 +110,32 @@ def footprint(g, tags, water):
     x,y = g.centroid.coords[0]
     cell(x,y)[0].append([0 if water else h,base,color,list(map(len,rings)),pts.flatten().tolist(),idx.tolist()])
 
+# Keep point features separate from name labels. Placement and orientation of the
+# models are illustrative. Snap transit furniture to the outside of the nearest lane.
+fixtures = set()
+def place_fixtures():
+    roads=np.array([r for c in chunks.values() for r in c[1] if r[4]>=6])
+    lines=shapely.linestrings(roads[:,:4].reshape((-1,2,2)))
+    nearby=shapely.STRtree(lines)
+    for x,y,kind,name in sorted(fixtures):
+        yaw=0.
+        if kind in ('bus_stop','subway_entrance'):
+            pt=shapely.Point(x,y)
+            i=nearby.nearest(pt)
+            a,b,u,v,width=roads[i]
+            angle=math.atan2(v-b,u-a)
+            nx,ny=-math.sin(angle),math.cos(angle)
+            d=nx*(x-a)+ny*(y-b)
+            side=1 if d>=0 else -1
+            yaw=-angle+(math.pi if side>0 else 0)
+            margin=max(0,width/2+1.65-abs(d)) if pt.distance(lines[i])<14 else 0
+            x+=nx*side*margin
+            y+=ny*side*margin
+        cell(x,y)[4].append([round(x,1),round(y,1),kind,round(yaw,4),name])
+        if kind not in ('bus_stop','subway_entrance'):
+            mask.ellipse(pixels([(x-6,y-6),(x+6,y+6)]),fill=0)
+    print(collections.Counter(f[2] for f in fixtures))
+
 def tile(p):
     i,j = int(p.parent.name),int(p.stem)
     x,y = (i/16384-X)*S,(j/16384-Y)*S
@@ -125,13 +151,18 @@ def tile(p):
         for f in layer['features']:
             tags=f['properties']
             c=tags.get('class')
-            if key=='poi' and (not tags.get('name') or c not in ('shop','pharmacy','cafe','restaurant','supermarket','bus_station','railway','hospital','school','bank','fast_food')): continue
+            fixture=tags.get('subclass') if key=='poi' else None
+            if fixture not in ('bus_stop','subway_entrance','playground','table_tennis','skateboard','basketball','soccer'): fixture=None
+            if key=='poi' and not fixture and (not tags.get('name') or c not in ('shop','pharmacy','cafe','restaurant','supermarket','bus_station','railway','hospital','school','bank','fast_food')): continue
             if key=='transportation' and (tags.get('brunnel')=='tunnel' or c not in WIDTHS): continue
             g=shape(f['geometry'])
             if not g.is_valid: g=g.buffer(0)
             g=affinity.affine_transform(g.intersection(bounds),[k,0,0,k,x,y])
             if key=='poi':
                 for pt in pieces(g,'Point'):
+                    if fixture:
+                        fixtures.add((round(pt.x,1),round(pt.y,1),fixture,tags.get('name','')[:30]))
+                        continue
                     cell(pt.x,pt.y)[3].append([round(pt.x,1),round(pt.y,1),tags['name'][:36]])
             elif key=='transportation':
                 for line in pieces(g,'LineString'): road(line,WIDTHS[c])
@@ -155,13 +186,16 @@ rings=[[[project(*p) for p in ring.coords] for ring in [part.exterior,*part.inte
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 district=unary_union([Polygon(r[0],r[1:]) for r in rings])
-chunks=collections.defaultdict(lambda:[[],[],[],[]])
+chunks=collections.defaultdict(lambda:[[],[],[],[],[]])
 raster=Image.new('L',(W//4,H//4),0)
 draw=ImageDraw.Draw(raster)
 scatter=Image.new('L',raster.size,1)
 mask=ImageDraw.Draw(scatter)
 heights()
+from foliage import bake
+bake(OUT)
 for p in sorted((SRC/'vector/14').glob('*/*.pbf')): tile(p)
+place_fixtures()
 mapped=sum(len(c[2]) for c in chunks.values())
 # Additional vegetation is deterministic scenery, not a tree survey.
 for i in range(-32,32):
