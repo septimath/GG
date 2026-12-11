@@ -31,5 +31,6 @@ if test -s build/planetiler.jar.tmp; then mv build/planetiler.jar.tmp build/plan
 if ! test -s build/moscow.mbtiles; then
   java -Xmx5g -jar build/planetiler.jar --download --area=moscow --osm-path=build/Moscow.osm.pbf --output=build/moscow.mbtiles --bounds=37.37,55.69,37.90,56.06 --minzoom=11 --maxzoom=14 --threads=4 --force
 fi
+python scripts/pack_materials.py
 python scripts/pack_world.py
 python scripts/check_site.py

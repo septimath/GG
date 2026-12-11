@@ -59,7 +59,9 @@ def main():
     items=[(z,x,y) for z in (12,13) for x,y in cells(z,BBOX)]
     with ThreadPoolExecutor(max_workers=4) as pool:
         d=sum(pool.map(dem_one,items))
-    manifest={"schema":1,"builtAt":datetime.now(timezone.utc).isoformat(),"vectorTiles":v,"demTiles":d,"bounds":PLAY,"buffer":BBOX,"source":"OpenStreetMap via BBBike, processed with Planetiler/OpenMapTiles; Mapzen Terrain Tiles (AWS)"}
+    assets_file=Path("site/material-manifest.json")
+    assets=json.loads(assets_file.read_text()) if assets_file.is_file() else {}
+    manifest={"assets":assets,"schema":1,"builtAt":datetime.now(timezone.utc).isoformat(),"vectorTiles":v,"demTiles":d,"bounds":PLAY,"buffer":BBOX,"source":"OpenStreetMap via BBBike, processed with Planetiler/OpenMapTiles; Mapzen Terrain Tiles (AWS)"}
     put(WORLD/"manifest.json",json.dumps(manifest,ensure_ascii=False,indent=2).encode())
     print(json.dumps(manifest,ensure_ascii=False))
 if __name__=="__main__": main()
