@@ -63,7 +63,7 @@ static func limb(b,p,q,ra,rb,col):
 	b.tint=col
 	b.kind=Vector2(4,0)
 	var dir=p.direction_to(q)
-	var x=dir.cross(Vector3.BACK).normalized()
+	var x=dir.cross(Vector3.RIGHT if absf(dir.z)>.98 else Vector3.BACK).normalized()
 	for i in 9:
 		var a=x.rotated(dir,TAU*i/9)
 		var d=x.rotated(dir,TAU*(i+1)/9)
@@ -98,16 +98,19 @@ static func tree(mat,variant,far=false):
 	var rng=RandomNumberGenerator.new()
 	rng.seed=234+variant
 	var wood=Color("68503d") if variant!=1 else Color("c3bead")
-	b.box(Vector3(0,.265,0),Vector3(.028,.53,.028),wood)
+	if far: b.box(Vector3(0,.265,0),Vector3(.026,.53,.026),wood)
+	else:
+		limb(b,Vector3.ZERO,Vector3.UP*.48,.018,.009,wood)
+		limb(b,Vector3.UP*.48,Vector3(.018,.75,0),.009,.003,wood)
 	var leaf=[Color("627a36"),Color("7d903c"),Color("43633c")][variant]
 	# Crossed, inclined sprays use a masked texture with mipmaps. No alpha sorting.
 	var amount=2 if far else 8
 	for j in amount:
-		var a=j*2.4
+		var a=j*2.4+rng.randf_range(-.22,.22)
 		var r=.143 if j<6 else .04
 		if variant==1: r*=.58
 		var p=Vector3(cos(a)*r,.43+j*.058,sin(a)*r)
-		var size=Vector2(.235,.265)*rng.randf_range(.78,1.19)
+		var size=Vector2(.245,.265)*rng.randf_range(.78,1.19)
 		if variant==1: size*=Vector2(.74,1.22)
 		if far:
 			p=Vector3(0,.64,0)
@@ -160,4 +163,55 @@ static func balcony(mat):
 		b.box(Vector3(x,1.7,.895),Vector3(.045,1.59,.06),white)
 	for x in [-1.32,1.32]:
 		b.box(Vector3(x,1.27,.43),Vector3(.075,2.54,.87),white)
+	return b.mesh(mat)
+
+# A 10.8 m low-floor city bus. Same forward axis as the car meshes.
+static func bus(mat):
+	var b=Batch.new()
+	var blue=Color("167bc3")
+	var ink=Color("152332")
+	var glass=Color("365568")
+	var trim=Color("cad6d8")
+	var amber=Color("ffb745")
+	b.box(Vector3(0,.8,0),Vector3(2.39,1.04,10.58),blue)
+	b.box(Vector3(0,1.98,0),Vector3(2.36,1.54,10.49),ink)
+	b.box(Vector3(0,2.78,0),Vector3(2.41,.19,10.55),blue)
+	b.box(Vector3(0,2.93,.55),Vector3(2.12,.22,7.43),trim)
+	b.box(Vector3(0,3.11,1.34),Vector3(1.64,.17,2.82),Color("81939d"))
+	for s in [-1,1]:
+		var x=s*1.2
+		for i in 8:
+			var z=-4.55+i*1.3
+			b.box(Vector3(x,1.94,z),Vector3(.037,1.27,1.22),glass)
+			b.box(Vector3(x,2.31,z),Vector3(.052,.044,1.25),ink)
+			b.box(Vector3(x,.93,z),Vector3(.047,.044,1.29),trim)
+			if i%2==0: b.box(Vector3(x,.44,z),Vector3(.049,.055,.15),amber,0,true)
+		for z in [-2.97,3.]:
+			var axle=Vector3(s*1.11,.5,z)
+			for i in 16:
+				var a=Vector3.UP.rotated(Vector3.RIGHT,i*TAU/16)
+				var c=Vector3.UP.rotated(Vector3.RIGHT,(i+1)*TAU/16)
+				var out=Vector3.RIGHT*s*.143
+				b.tint=ink
+				b.quad(axle-out+a*.5,axle-out+c*.5,axle+out+c*.5,axle+out+a*.5,a)
+				var p=axle+out
+				b.tri(p,p+a*.5,p+c*.5)
+				b.tint=trim
+				p+=out*.05
+				b.tri(p,p+a*.29,p+c*.29)
+		b.box(Vector3(.88*s,.71,-5.31),Vector3(.39,.14,.11),Color("fff2cf"),0,true)
+		b.box(Vector3(.98*s,.78,5.31),Vector3(.17,.51,.058),Color("dc2936"),0,true)
+		b.box(Vector3(s*1.23,2.48,-5.17),Vector3(.53,.066,.08),ink)
+		b.box(Vector3(s*1.45,2.21,-5.17),Vector3(.18,.49,.16),ink)
+	for z in [-4.41,-.46,4.3]:
+		for side in [-1,1]:
+			b.box(Vector3(1.226,1.49,z+side*.33),Vector3(.058,2.32,.646),ink)
+			b.box(Vector3(1.26,1.56,z+side*.33),Vector3(.03,1.91,.536),glass)
+			b.box(Vector3(1.267,.43,z+side*.33),Vector3(.031,.072,.61),amber)
+	b.box(Vector3(0,1.67,-5.29),Vector3(2.27,1.36,.065),glass)
+	b.box(Vector3(0,2.53,-5.28),Vector3(2.28,.34,.074),ink)
+	for i in 15:
+		b.box(Vector3((i-7)*.103,2.52,-5.33),Vector3(.064,.085+.037*(i%3),.025),amber,0,true)
+	for i in 6:
+		b.box(Vector3(0,1.69+.094*i,5.26),Vector3(1.92,.042,.053),trim)
 	return b.mesh(mat)

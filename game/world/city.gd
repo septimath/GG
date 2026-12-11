@@ -74,6 +74,7 @@ func update_lod(id,p):
 	if entry.near==near: return
 	entry.near=near
 	for pair in entry.woods:
+		pair[0].cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pair[0].multimesh.mesh=trees[pair[1]] if near else far_trees[pair[1]]
 
 func apply_quality(p):
@@ -97,7 +98,10 @@ func pump():
 			continue
 		var node=Node3D.new()
 		add_child(node)
-		var entry={"node":node,"walls":[],"roads":data[1],"rails":null,"balconies":[],"woods":[],"near":true}
+		var entry={"node":node,"walls":[],"roads":data[1],"stops":[],"rails":null,"balconies":[],"woods":[],"near":true}
+		if data.size()>4:
+			for fixture in data[4]:
+				if fixture[2]=="bus_stop": entry.stops.append(Vector2(fixture[0],fixture[1]))
 		loaded[id]=entry
 		var ground=Batch.new()
 		var base=Vector2(id)*256
@@ -125,7 +129,10 @@ func pump():
 			rails.visibility_range_end=265 if quality==1 else 385
 			rails.visibility_range_end_margin=18
 			entry.balconies.clear()
-		Models.instances(node,lamp,lamps)
+		var lamp_group=Models.instances(node,lamp,lamps)
+		if lamp_group:
+			lamp_group.visibility_range_end=320
+			lamp_group.visibility_range_end_margin=18
 		var poses=[[[],[],[]],[[],[],[]],[[],[],[]]]
 		district.greens(id,data[2])
 		for row in data[2]:

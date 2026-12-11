@@ -147,7 +147,7 @@ func configure(key):
 	sky.flakes.emitting=s.snow>0
 	sky.flakes.amount=[1,180,480,750][s.snow]
 	sky.flakes.gravity=Vector3(s.snow*.48,-1.65,0)
-	city.mat.set_shader_parameter("night",1. if s.light==3 else 0.)
+	city.mat.set_shader_parameter("night",sky.night)
 	city.leaves.set_shader_parameter("snow",[0.,.68,1.][s.season])
 	city.mat.set_shader_parameter("snow",[0.,.68,1.][s.season])
 	traffic.auto_count=[0,10,25,40,60][s.traffic]
@@ -250,7 +250,7 @@ func vehicle():
 		vertical=0.
 		pitch=-.21
 		yaw=car_yaw
-		lamp.visible=ui.settings.light==3
+		lamp.visible=sky.night>.45
 		sound()
 		tell("WASD  вождение   ·   Пробел  тормоз   ·   H  фары   ·   R  сброс   ·   G  выйти")
 	if ui.options.visible: menu(false)
@@ -378,6 +378,8 @@ func _process(delta):
 	if not active: return
 	var dt=minf(delta,.085)
 	var now=Time.get_ticks_msec()
+	if ui.settings.light==4 and sky.advance(delta,city.quality,city.radius):
+		city.mat.set_shader_parameter("night",sky.night)
 	city.update_area(p)
 	city.pump()
 	if ready_ms<0 and city.queue.is_empty():

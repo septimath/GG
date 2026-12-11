@@ -56,13 +56,24 @@ void fragment(){
 		vec2 t=uv*.21;
 		vec3 road=asphalt ? texture(asphalt_diff,t).rgb*.68 : vec3(.10,.11,.13);
 		vec3 walk=concrete ? texture(concrete_diff,uv*.28).rgb : vec3(.39,.37,.34);
-		col=mix(road*vec3(.70,.81,.96),walk*.66,sidewalk);
+		vec2 tile=uv*vec2(1.48,2.96);
+		tile.x+=.5*mod(floor(tile.y),2.);
+		vec2 aa=clamp(fwidth(uv)*1.6,vec2(.006),vec2(.38));
+		float slab=inset(fract(tile)-.5,vec2(.482),aa);
+		walk*=.69+.22*slab+.085*hash(floor(tile));
+		float wheel=abs(fract((UV.x+w*.5)/3.)-.5);
+		float tire=smoothstep(.14,.235,wheel)*(1.-smoothstep(.28,.41,wheel));
+		road*=1.-.17*tire*(1.-smoothstep(.03,.33,edge));
+		col=mix(road*vec3(.76,.84,.93),walk*.77,sidewalk);
 		rough=asphalt ? texture(asphalt_rough,t).r : .76;
+		if(concrete) rough=mix(rough,texture(concrete_rough,uv*.28).r,sidewalk);
 		if(asphalt){
 			NORMAL_MAP=texture(asphalt_nor_gl,t).rgb;
 			NORMAL_MAP_DEPTH=.34*(1.-sidewalk);
 		}
 		float curb=abs(x-w*.5);
+		float border=(1.-smoothstep(.10,.14,curb))*step(5.9,w);
+		col=mix(col,walk*(.86+.09*hash(vec2(floor(UV.y),0.))),border);
 		col*=1.-.36*(1.-smoothstep(.03,.11,curb));
 		float stripe=min(abs(x-w*.5+.32),max(x,step(.52,fract(UV.y*.13))));
 		if(w>8.5 && w<10.){
@@ -94,6 +105,9 @@ void fragment(){
 		col*=mix(.56,1.,smoothstep(0.,7.,UV.y));
 		col*=mix(.8,1.,smoothstep(0.,.1,abs(fract(t.x)-.5)));
 		vec3 glass=mix(vec3(.036,.061,.085),vec3(.26,.39,.48),clamp(seed*.55+.66*VIEW.y+.18,0.,1.));
+		vec3 reflected=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).xyz;
+		float skyline=smoothstep(-.11,.23,reflected.y+seed*.07);
+		glass=mix(glass,vec3(.43,.58,.68),skyline*.37);
 		float pane=inset(p,wh-vec2(.023),aa);
 		pane*=smoothstep(.006-aa.x,.017+aa.x,abs(p.x-.06));
 		pane*=smoothstep(.005-aa.y,.017+aa.y,abs(p.y-.118));
@@ -110,7 +124,13 @@ void fragment(){
 		}
 		EMISSION=vec3(1.,.62,.25)*night*step(.62,seed)*pane;
 	}else if(kind<3.5){
-		col=mix(vec3(.065,.20,.24),vec3(.16,.37,.45),abs(sin(uv.y*3.+TIME+sin(uv.x*4.)))*.3);
+		vec2 ripples=uv*vec2(.34,.72);
+		float wave=sin(ripples.y*5.+TIME*1.6+sin(ripples.x*3.4));
+		float chop=sin(ripples.x*7.-TIME+wave+sin(ripples.y*11.));
+		float fresnel=pow(1.-abs(dot(NORMAL,VIEW)),3.);
+		col=mix(vec3(.048,.17,.15),vec3(.29,.46,.55),fresnel);
+		col+=.034*wave+.022*chop;
+		NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(.048*wave,0.,.067*chop,0.)).xyz);
 		rough=.14;
 		METALLIC=.38;
 	}else{
@@ -138,8 +158,10 @@ void fragment(){
 			float seed=hash(floor(t));
 			vec3 refl=reflect(-VIEW,NORMAL);
 			float y=(INV_VIEW_MATRIX*vec4(refl,0.)).y;
+			float reflection=sin(refl.x*17.+refl.z*12.)*.05;
+			y+=reflection;
 			vec3 glazing=mix(vec3(.067,.119,.154),vec3(.39,.56,.64),smoothstep(-.12,.37,y));
-			col=mix(vec3(.115,.149,.18),glazing*(.62+.41*seed),pane);
+			col=mix(vec3(.115,.149,.18),glazing*(.69+.29*seed),pane);
 			rough=mix(.5,.15,pane);
 			METALLIC=.24;
 			EMISSION=vec3(1.,.69,.36)*pane*(.04+.58*night)*seed;
