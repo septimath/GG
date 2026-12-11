@@ -1,0 +1,202 @@
+extends Node3D
+const Batch=preload("res://world/batch.gd")
+const Models=preload("res://art/models.gd")
+const PALETTE=["d4c8b5","b88067","e0d5bd","c1c3bd","b8b2a8","c6cccd","c8b79b","d6b99c"]
+var region
+var mat=ShaderMaterial.new()
+var trees=[]
+var lamp
+var loaded={}
+var queue=[]
+var last=Vector2i(999,999)
+var quality=1
+var radius=490
+var edits={}
+var names=true
+var failure=false
+var clock=0
+
+func setup(source):
+	region=source
+	mat.shader=preload("res://art/city.gdshader")
+	for name_ in ["asphalt","grass","concrete"]:
+		var complete=true
+		for suffix in ["_diff","_rough","_nor_gl"]:
+			if name_=="concrete" and suffix=="_nor_gl": continue
+			var tex=region.texture(name_+suffix)
+			if tex: mat.set_shader_parameter(name_+suffix,tex)
+			else: complete=false
+		mat.set_shader_parameter(name_,complete)
+	for i in 3: trees.append(Models.tree(mat,i))
+	lamp=Models.lamp(mat)
+	if FileAccess.file_exists("user://colors.json"):
+		edits=JSON.parse_string(FileAccess.get_file_as_string("user://colors.json"))
+
+func reset():
+	for entry in loaded.values(): entry.node.queue_free()
+	loaded.clear()
+	queue.clear()
+	failure=false
+	last=Vector2i(999,999)
+
+func update_area(p):
+	var center=Vector2i((p/64).floor())
+	if last==center: return
+	last=center
+	var id=Vector2i((p/256).floor())
+	queue.clear()
+	var r=ceili(radius/256.)+1
+	for i in range(-r,r+1):
+		for j in range(-r,r+1):
+			var key=id+Vector2i(i,j)
+			if not loaded.has(key) and (Vector2(key)*256+Vector2(128,128)).distance_to(p)<radius+188:
+				queue.append(key)
+	queue.sort_custom(func(a,b):return (Vector2(a)*256+Vector2(128,128)).distance_squared_to(p)<(Vector2(b)*256+Vector2(128,128)).distance_squared_to(p))
+	for key in loaded.keys():
+		if (Vector2(key)*256+Vector2(128,128)).distance_to(p)>radius+350:
+			loaded[key].node.queue_free()
+			loaded.erase(key)
+
+func pump():
+	var start=Time.get_ticks_usec()
+	while queue.size() and Time.get_ticks_usec()-start<4200:
+		var id=queue.pop_front()
+		var data=region.cell(id)
+		if data==null:
+			failure=true
+			continue
+		var node=Node3D.new()
+		add_child(node)
+		var entry={"node":node,"walls":[],"roads":data[1],"labels":[]}
+		loaded[id]=entry
+		var ground=Batch.new()
+		var base=Vector2(id)*256
+		ground.kind=Vector2.ZERO
+		for x in 16:
+			for z in 16:
+				var p=base+Vector2(x,z)*16
+				var a=region.point(p)
+				var b=region.point(p+Vector2(16,0))
+				var c=region.point(p+Vector2(16,16))
+				var d=region.point(p+Vector2(0,16))
+				ground.quad(a,b,c,d,(d-a).cross(b-a).normalized())
+		var lamps=[]
+		for line in data[1]: road(ground,line,lamps)
+		var surface=ground.attach(node,mat)
+		surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var buildings=Batch.new()
+		for poly in data[0]: building(buildings,entry,poly)
+		buildings.attach(node,mat)
+		Models.instances(node,lamp,lamps)
+		var poses=[[],[],[]]
+		for row in data[2]:
+			var h=absf(row[2])
+			var seed_=absi(hash(Vector2(row[0],row[1])))
+			if row[2]<0 and seed_%100>=[30,68,100][quality]: continue
+			var xf=Transform3D(Basis(Vector3.UP,float(seed_%628)*.01).scaled(Vector3.ONE*h),region.point(Vector2(row[0],row[1])))
+			poses[seed_%3].append(xf)
+			if quality>0 and seed_%4==0:
+				poses[2].append(Transform3D(Basis.from_scale(Vector3(2.8,1.7,2.8)),xf.origin+Vector3(1,-.5,1)))
+		for i in 3: Models.instances(node,trees[i],poses[i])
+		if names:
+			for row in data[3].slice(0,8):
+				var label=Label3D.new()
+				label.text=row[2]
+				label.position=region.point(Vector2(row[0],row[1]),4.3)
+				label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+				label.no_depth_test=true
+				label.pixel_size=.021
+				label.font_size=32
+				label.outline_size=10
+				label.visibility_range_end=67
+				node.add_child(label)
+
+func road(b,line,lamps):
+	var a=Vector2(line[0],line[1])
+	var d=Vector2(line[2],line[3])
+	var dir=a.direction_to(d)
+	var w=line[4]
+	var path=w<3
+	var span=w*.5+(1.65 if w>=6 else .0)
+	var right=Vector2(-dir.y,dir.x)*span
+	var len_=a.distance_to(d)
+	var extra=minf(.72,len_*.25)
+	a-=dir*extra
+	d+=dir*extra
+	var steps=ceili((len_+2*extra)/5.)
+	var offset=.05+w*.009
+	b.kind=Vector2(1,w)
+	for i in steps:
+		var p=a.lerp(d,float(i)/steps)
+		var q=a.lerp(d,float(i+1)/steps)
+		b.quad(region.point(p-right,offset),region.point(p+right,offset),region.point(q+right,offset),region.point(q-right,offset),Vector3.UP,Vector2(-span,p.dot(dir)),Vector2(span,q.dot(dir)))
+	if w>=6 and len_>18:
+		var yaw=atan2(right.x,right.y)
+		lamps.append(Transform3D(Basis(Vector3.UP,yaw),region.point(a.lerp(d,.5)+right*.9)))
+
+func building(b,entry,poly):
+	var h=poly[0]
+	var pts=PackedVector2Array()
+	var xy=poly[4]
+	for i in range(0,xy.size(),2): pts.append(Vector2(xy[i],xy[i+1]))
+	var key="%.1f,%.1f"%[xy[0],xy[1]]
+	var seed_=absi(hash(key))
+	var base=region.altitude(pts[0])
+	var top=base+h
+	var tint=Color(PALETTE[seed_%PALETTE.size()])
+	if poly[2]!="": tint=Color(poly[2]).lerp(Color("ccbeb0"),.44)
+	if edits.has(key): tint=Color(edits[key])
+	var rings=[]
+	var cursor=0
+	for count in poly[3]:
+		var ring=pts.slice(cursor,cursor+int(count))
+		cursor+=int(count)
+		rings.append(ring)
+		if h==0: continue
+		b.tint=tint
+		b.kind=Vector2(2,seed_%15)
+		for i in ring.size():
+			var p=ring[i-1]
+			var q=ring[i]
+			var bottom=base+poly[1] if poly[1]>0 else minf(base,minf(region.altitude(p),region.altitude(q)))-.45
+			var a=Vector3(p.x,bottom,p.y)
+			var d=Vector3(q.x,bottom,q.y)
+			var up=Vector3.UP*(top-bottom)
+			var n=(up.cross(d-a)).normalized()
+			var width=p.distance_to(q)
+			b.quad(a,d,d+up,a+up,n,Vector2(0,bottom-base),Vector2(maxf(1,roundf(width/3.25))*3.25,h))
+	entry.walls.append([rings,key,tint,h])
+	b.kind=Vector2(3 if h==0 else 4,0)
+	b.tint=Color("757777")
+	var ids=poly[5]
+	for k in range(0,ids.size(),3):
+		var tri=[]
+		for j in 3:
+			var p=pts[int(ids[k+j])]
+			tri.append(region.point(p,.06) if h==0 else Vector3(p.x,top,p.y))
+		b.tri(tri[0],tri[1],tri[2])
+	if h>10 and pts.size()>=4:
+		var p=pts[0].lerp(pts[1],.5).lerp(pts[2],.25)
+		if Geometry2D.is_point_in_polygon(p,rings[0]):
+			b.box(Vector3(p.x,top+.78,p.y),Vector3(3,1.6,2.4),Color("9c9d97"))
+			b.box(Vector3(p.x,top+1.62,p.y),Vector3(3.3,.13,2.7),Color("555962"))
+
+func obstacle(p,water=true):
+	var cell_xy=Vector2i((p/256).floor())
+	for key in loaded:
+		if absi(key.x-cell_xy.x)>1 or absi(key.y-cell_xy.y)>1: continue
+		for wall in loaded[key].walls:
+			if not water and wall[3]==0: continue
+			if not Geometry2D.is_point_in_polygon(p,wall[0][0]): continue
+			var hole=false
+			for i in range(1,wall[0].size()):
+				if Geometry2D.is_point_in_polygon(p,wall[0][i]): hole=true
+			if not hole: return wall
+	return null
+
+func paint(key,hex):
+	if hex=="": edits.erase(key)
+	else: edits[key]=hex
+	var file=FileAccess.open("user://colors.json",FileAccess.WRITE)
+	if file: file.store_string(JSON.stringify(edits))
+	reset()
