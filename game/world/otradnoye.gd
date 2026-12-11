@@ -1,6 +1,7 @@
 extends RefCounted
 # Otradnoye between Sannikova and Khachaturyana. Not the Otrada river walk.
 # Coordinates are metres in the game's OSM frame. See docs/otradnoye-park.md.
+const Playground=preload("res://world/park_play.gd")
 const Batch=preload("res://world/batch.gd")
 const Models=preload("res://art/models.gd")
 const PLAZA=Vector2(-1342,1152.45)
@@ -29,12 +30,14 @@ func _init(district,batch,instances,cell):
 	entry=cell
 
 func populate(id):
+	if id.y==3: Playground.new().populate(self,id)
 	if d.owns(id,PLAZA): memorial()
 	if d.owns(id,BANDSTAND): bandstand()
 	if d.owns(id,d.STAGE): festival()
 	avenue(id)
 
 static func clear(q,stage):
+	if Playground.clear(q): return true
 	var left=(q-PLAZA).rotated(YAW)
 	if left.length_squared()<19.*19.: return true
 	if absf(left.x-1)<9.1 and left.y<0 and left.y> -366: return true
@@ -44,6 +47,9 @@ static func clear(q,stage):
 
 # Infill behind the plaza, set back from the radiating OSM footpaths.
 static func grove(district,id,rows):
+	if id.y==3:
+		Playground.grove(district,id,rows)
+		return
 	for row in [[-32,17,15],[-26,17,12],[-21,12,13],[-21,22,16],[-16,17,11],[-15,23,14],[-17,42,16],[-28,36,14],[15,22,12],[19,12,13],[21,27,16],[25,17,14],[29,9,12],[32,20,16],[34,28,12],[39,15,17]]:
 		var q=PLAZA+RIGHT*row[0]+WALK*row[1]
 		if district.owns(id,q):

@@ -1,5 +1,6 @@
 extends RefCounted
 const Otradnoye=preload("res://world/otradnoye.gd")
+const FortDetail=preload("res://world/fort_detail.gd")
 const Otrada=preload("res://world/otrada.gd")
 const Metro=preload("res://art/metro.gd")
 const Batch=preload("res://world/batch.gd")
@@ -147,53 +148,7 @@ func doors(b,p,yaw):
 	b.box(at(p,yaw,0,3.05,.22),Vector3(3.85,.135,.81),DARK,yaw)
 
 func fort(b,parent,groups):
-	var yaw=PI-.5141
-	var p=region.point(FORT)
-	# Main plane, a folded metal screen, two horizontal window ribbons and an entry drum.
-	paving(b,FORT+Vector2(21,-37),yaw,Vector2(167,86),Color("77797e"))
-	for x in range(-84,85):
-		var fin=Color("d0d2ce") if x%3 else METAL
-		b.box(at(p,yaw,x,9,.48),Vector3(.21,14,.99),fin,yaw+sin(x*.1)*.62)
-	for h in [5.2,10.5,15.75]:
-		b.box(at(p,yaw,0,h,.6),Vector3(170,.25,1.04),MILK,yaw)
-	var entrance=at(p,yaw,-48,0,1.1)
-	curtain(b,entrance-Vector3.UP*1.2,yaw,35,7,22,2.5)
-	for i in [-1,0,1]:
-		doors(b,at(entrance,yaw,i*5.6,-.15,2.77),yaw)
-	for i in 52:
-		var x=(i-25.5)*.68
-		var z=3.1*cos(x*.085)
-		b.box(at(entrance,yaw,x,11.18,z),Vector3(.73,12.68,.89),YELLOW if i%4 else Color("f6a505"),yaw+.26*sin(x*.085))
-		b.box(at(entrance,yaw,x+.29,11.18,z+.48),Vector3(.069,12.68,.16),Color("e48e04"),yaw)
-	for x in [-15,-10,10,15]:
-		Models.limb(b,at(entrance,yaw,x,-1,3.1),at(entrance,yaw,x,5,3.1),.23,.23,METAL)
-	for i in 4:
-		var x=(i-1.5)*5.55
-		var c=at(entrance,yaw,x,11.65,3.1*cos(x*.085)+.94)
-		var angle=yaw+.23*sin(x*.085)
-		for j in 28:
-			var u=TAU*j/28
-			var v=TAU*(j+1)/28
-			b.kind=Vector2(5,0)
-			b.tint=LIGHT
-			b.quad(at(c,angle,sin(u)*2.68,cos(u)*2.68,0),at(c,angle,sin(v)*2.68,cos(v)*2.68,0),at(c,angle,sin(v)*2.47,cos(v)*2.47,0),at(c,angle,sin(u)*2.47,cos(u)*2.47,0),Vector3.BACK.rotated(Vector3.UP,angle))
-		sign_text(parent,c,angle,"FORT"[i],3.07,LIGHT,300)
-	b.box(at(entrance,yaw,0,4.86,3.8),Vector3(23,.42,4),DARK,yaw)
-	sign_text(parent,at(entrance,yaw,0,4.84,5.87),yaw,"О Т Р А Д Н О Е",.31,LIGHT)
-	for row in [[-15,"М.ВИДЕО"],[12,"СПОРТ"],[41,"КИНО"],[69,"МАРКЕТ"]]:
-		b.box(at(p,yaw,row[0],11.3,1.2),Vector3(19,4.9,.25),MILK,yaw)
-		sign_text(parent,at(p,yaw,row[0],11.3,1.39),yaw,row[1],1.59,Color("c02f31"))
-	for h in [1.38,2.92]:
-		for x in [-9.3,9.3]:
-			b.box(at(entrance,yaw,x,h,3.13),Vector3(3.32,.061,.086),METAL,yaw)
-	for x in [-15,-10,10,15]:
-		var q=at(entrance,yaw,x,0,7.5)
-		add(groups,"planter",region.point(Vector2(q.x,q.z),.06),yaw)
-	for x in range(-80,81,5):
-		var q=at(p,yaw,x,0,9)
-		q=region.point(Vector2(q.x,q.z))
-		b.box(q+Vector3.UP*.49,Vector3(.18,.98,.18),METAL,yaw)
-		if x%20==0: add(groups,"light",q,yaw)
+	FortDetail.new(self,b,parent).build(groups)
 	# OSM service aisles fan out across the car park. Park in rows between them.
 	var rows=[[],[],[],[]]
 	var aisles=[Vector2(-1161,639),Vector2(-1146,647),Vector2(-1132,655),Vector2(-1119,662),Vector2(-1104,670),Vector2(-1090,678),Vector2(-1076,686),Vector2(-1064,696),Vector2(-1048,704)]
@@ -352,7 +307,7 @@ func clearance(q):
 # These are illustrative plantings. Positive height keeps them visible on low.
 func greens(id,rows):
 	Otrada.grove(self,id,rows)
-	if id.x in [-6,-5] and id.y==4: Otradnoye.grove(self,id,rows)
+	if id.x in [-6,-5] and id.y in [3,4]: Otradnoye.grove(self,id,rows)
 	if id.x< -8 or id.x> -4 or id.y<2 or id.y>5: return
 	var rng=RandomNumberGenerator.new()
 	rng.seed=4623

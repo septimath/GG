@@ -105,6 +105,7 @@ func setup(game):
 		for i in pair:
 			var place=button(places,["ТЦ  FORT","Байконур","Парк · сцена","Аллея"][i-6],atlas.choose.bind(i))
 			place.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	button(v,"Сквер  ·  Аэропорт",atlas.choose.bind(18))
 	button(v,"Метро «Отрадное»",atlas.choose.bind(11))
 	button(v,"Отрада  ·  мост через Лихоборку",atlas.choose.bind(12))
 	button(v,"ЖК  ·  Римского-Корсакова, 11",atlas.choose.bind(13))

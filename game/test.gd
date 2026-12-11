@@ -54,10 +54,16 @@ func run():
 			if not require(not g.city.obstacle(Vector2(-1347.635,1162.478)),"walkway beside cranes memorial"):return
 		if i==14:
 			if not require(g.city.obstacle(Vector2(-1486,1397))!=null,"Khachaturyana 12k1 collision"):return
+			var neighbor=g.city.obstacle(Vector2(-1382,1389))
+			if not require(g.city.Khachaturyana.FLOORS[3]==18 and neighbor
+				and is_equal_approx(neighbor[3],g.city.Khachaturyana.KOPE_LEVELS*g.city.Khachaturyana.KOPE_PITCH+1.83),
+				"Khachaturyana 12k1 first entrance and isolated 12k2 scale"):return
 
 		if i==15 and not require(g.city.obstacle(Vector2(-1710.3,749.9))!=null,"low-rise retail collision"):return
 		if i==16 and not require(g.city.obstacle(Vector2(-930.2,799.45))!=null,"wooden chapel collision"):return
 		if i==17 and not require(g.city.obstacle(Vector2(-1607.85,1451.43))!=null,"sports hall collision"):return
+		if i==18 and not require(g.city.obstacle(Vector2(-1274,904))!=null
+			and g.city.obstacle(Vector2(-1257.5,900))!=null,"playground tower and aircraft solids"):return
 
 		if i==13:
 			var blocks=0

@@ -53,6 +53,7 @@ Poly Haven, CC0 1.0, https://polyhaven.com/license . Источники JPEG 1K 
 Визуальные ориентиры для сравнения
 
 - Google Street View, [Хачатуряна](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=55.857993,37.595357&heading=270), [Декабристов](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=55.864289,37.603905&heading=229), включая архивные панорамы. Изображения не используются как текстуры или источник картографических данных.
+- Уточнения [12к1 и 12к2](docs/scale-titanic.md), [FORT](docs/fort-detail.md) и [детских площадок](docs/park-detail.md): OSM для привязки, фото и панорамы для визуальной сверки, оригинальная игровая геометрия без панорамных растров.
 - [Место встречи Байконур](https://baikonur.mestovstrechi.ru/way) и [ФОРТ Отрадное](https://sm-centre.ru/projects/montazh-protivopozharnykh-sistem/torgovo-razvlekatelnyy-kompleks-fort-otradnoe/) для сравнения облицовки входов после реконструкции.
 - [Узнай Москву](https://um.mos.ru/places/park-otradnoe/) и [Наше Отрадное](https://gazeta-otradnoe.ru/glava-upravy-otradnogo-provyol-komissionnyj-obhod-territorii-parka/) для сравнения аллеи и назначения площадок парка.
 
