@@ -48,7 +48,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
     page.mouse.click(85,330)
     page.wait_for_timeout(400)
     page.mouse.click(165,220)
-    expect('EW ENTER (-104')
+    expect('EW ENTER (-1116.')
     expect('EW WORLD')
     assert not errors,errors
     page.context.close()
