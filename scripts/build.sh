@@ -33,4 +33,7 @@ if ! test -s build/moscow.mbtiles; then
 fi
 python scripts/pack_materials.py
 python scripts/pack_world.py
+python -m pip install --quiet --disable-pip-version-check osmium
+python scripts/pack_svao.py
 python scripts/check_site.py
+python scripts/pack_single.py

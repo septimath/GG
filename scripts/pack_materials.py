@@ -2,7 +2,7 @@
 from pathlib import Path
 import json, urllib.request, time
 ROOT=Path('site')
-ASSETS={'grass':('leafy_grass',('diff','nor_gl','rough')), 'asphalt':('asphalt_floor',('nor_gl','rough')), 'concrete':('dirty_concrete',('nor_gl','rough'))}
+ASSETS={'grass':('leafy_grass',('diff','nor_gl','rough')), 'asphalt':('asphalt_floor',('diff','nor_gl','rough')), 'concrete':('dirty_concrete',('diff','nor_gl','rough'))}
 def get(url):
     req=urllib.request.Request(url,headers={'User-Agent':'EarthWalk-Moscow asset pack/1.0'})
     with urllib.request.urlopen(req,timeout=40) as response:
