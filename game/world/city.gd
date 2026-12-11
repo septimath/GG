@@ -5,6 +5,11 @@ const PALETTE=["d4c8b5","b88067","e0d5bd","c1c3bd","b8b2a8","c6cccd","c8b79b","d
 const District=preload("res://world/district.gd")
 const Korsakova=preload("res://world/korsakova.gd")
 const Khachaturyana=preload("res://world/khachaturyana.gd")
+const Lowrise=preload("res://world/lowrise.gd")
+const KargopolskayaShop=preload("res://world/kargopolskaya_shop.gd")
+const OtradnoyeSouth=preload("res://world/otradnoye_south.gd")
+const OtradnoyeNorth=preload("res://world/otradnoye_north.gd")
+var lowrise=Lowrise.new()
 var district
 var region
 var mat=ShaderMaterial.new()
@@ -24,6 +29,7 @@ var failure=false
 
 func setup(source):
 	region=source
+	lowrise.setup(region)
 	mat.shader=preload("res://art/city.gdshader")
 	for name_ in ["asphalt","grass","concrete"]:
 		var complete=true
@@ -141,7 +147,7 @@ func pump():
 		var poses=[[[],[],[]],[[],[],[]],[[],[],[]]]
 		district.greens(id,data[2])
 		for row in data[2]:
-			if row[2]<0 and district.clearance(Vector2(row[0],row[1])): continue
+			if row[2]<0 and (district.clearance(Vector2(row[0],row[1])) or OtradnoyeSouth.clearance(Vector2(row[0],row[1]))): continue
 			var h=absf(row[2])
 			var seed_=absi(hash(Vector2(row[0],row[1])))
 			var tier=0 if row[2]>=0 or seed_%100<30 else (1 if seed_%100<68 else 2)
@@ -203,6 +209,9 @@ func building(b,entry,poly):
 	for i in range(0,xy.size(),2): pts.append(Vector2(xy[i],xy[i+1]))
 	if District.Metro.shell(pts,h): return
 	var key="%.1f,%.1f"%[xy[0],xy[1]]
+	if KargopolskayaShop.build(b,entry,pts,poly,region,key,edits): return
+	if OtradnoyeNorth.build(b,entry,pts,poly,region,key,edits): return
+	if OtradnoyeSouth.build(b,entry,pts,poly,key,region,edits): return
 	var seed_=absi(hash(key))
 	var base=region.altitude(pts[0])
 	var landmark=District.identity(pts,h)
@@ -222,6 +231,7 @@ func building(b,entry,poly):
 		"panel": h=52.5
 	var special=landmark in ["fort","baikonur","stage","shops","retail"]
 	var top=base+h
+	var refined=landmark=="" and estate<0 and lowrise.eligible(pts,h,poly[1],poly[3].size())
 	var tint=Color(PALETTE[seed_%PALETTE.size()])
 	if poly[2]!="": tint=Color(poly[2]).lerp(Color("ccbeb0"),.44)
 	if landmark in ["panel","tower"]: tint=Color("d4d2c8")
@@ -237,6 +247,14 @@ func building(b,entry,poly):
 		if h==0: continue
 		b.tint=tint
 		b.kind=Vector2(2,seed_%15)
+		var frontage=-1
+		if refined:
+			var score=-1.
+			for edge in ring.size():
+				var length=ring[edge-1].distance_squared_to(ring[edge])
+				if length>score:
+					score=length
+					frontage=edge
 		for i in ring.size():
 			var p=ring[i-1]
 			var q=ring[i]
@@ -249,6 +267,9 @@ func building(b,entry,poly):
 			var width=p.distance_to(q)
 			if estate>=0:
 				Korsakova.facade(b,a,d,n,up,base,estate,tint,ring,region)
+				continue
+			if refined:
+				Lowrise.facade(b,a,d,up,n,p,q,ring,base,h,tint,i==frontage)
 				continue
 			var blank=h>=16 and width<14.8 and not special
 			var pattern=0 if landmark=="panel" else seed_%15
@@ -271,8 +292,8 @@ func building(b,entry,poly):
 			if h>12 and width>7:
 				b.box((a+d)*.5+up,Vector3(width,.38,.32),tint.lightened(.14),atan2(p.y-q.y,q.x-p.x))
 	entry.walls.append([rings,key,tint,h])
-	b.kind=Vector2(3 if h==0 else 4,0)
-	b.tint=Color("757777")
+	b.kind=Vector2(17,3) if refined else Vector2(3 if h==0 else 4,0)
+	b.tint=Color("666968") if refined else Color("757777")
 	var ids=poly[5]
 	for k in range(0,ids.size(),3):
 		var tri=[]

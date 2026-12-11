@@ -57,6 +57,8 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         ('korsakova', 'EW ENTER (-1139.', 'KORSAKOVA_SCREENSHOT'),
         ('khachaturyana12', 'EW ENTER (-151', 'KHACHATURYANA_SCREENSHOT'),
         ('park', 'EW ENTER (-1191.', 'PARK_SCREENSHOT'),
+        ('kargopolskaya', 'EW ENTER (-174', 'KARGOPOLSKAYA_SCREENSHOT'),
+        ('chapel', 'EW ENTER (-94', 'CHAPEL_SCREENSHOT'),
     ]:
         logs.clear()
         errors.clear()

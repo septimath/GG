@@ -14,6 +14,15 @@ func run():
 	var g=load("res://main.tscn").instantiate()
 	root.add_child(g)
 	await process_frame
+	var small = g.city.lowrise
+	if not require(small.outline.size()>20,"Otradnoye administrative outline"):return
+	var c: Vector2 = g.region.project(37.6,55.861)
+	var footprint := PackedVector2Array([c+Vector2(-3,-2),c+Vector2(3,-2),c+Vector2(3,2),c+Vector2(-3,2)])
+	var far := PackedVector2Array([Vector2(7000,0),Vector2(7008,0),Vector2(7008,5)])
+	if not require(small.eligible(footprint,4.,0.,1) and not small.eligible(far,4.,0.,1)
+		and not small.eligible(footprint,0.,0.,1) and not small.eligible(footprint,20.,0.,1)
+		and not small.eligible(footprint,5.,2.,1) and not small.eligible(footprint,5.,0.,2),"small building scope"):return
+	if not require(small.face_pattern(1.9,4.,true)==0 and small.face_pattern(12.,4.,true)==2,"window suppression on cut edges"):return
 	if not require(g.region.contains(g.ui.atlas.pin) and not g.region.contains(Vector2(7000,0)),"boundary"):return
 	var landmarks={
 		6:[Vector2(-1117,755),16.],
@@ -45,6 +54,10 @@ func run():
 			if not require(not g.city.obstacle(Vector2(-1347.635,1162.478)),"walkway beside cranes memorial"):return
 		if i==14:
 			if not require(g.city.obstacle(Vector2(-1486,1397))!=null,"Khachaturyana 12k1 collision"):return
+
+		if i==15 and not require(g.city.obstacle(Vector2(-1710.3,749.9))!=null,"low-rise retail collision"):return
+		if i==16 and not require(g.city.obstacle(Vector2(-930.2,799.45))!=null,"wooden chapel collision"):return
+		if i==17 and not require(g.city.obstacle(Vector2(-1607.85,1451.43))!=null,"sports hall collision"):return
 
 		if i==13:
 			var blocks=0

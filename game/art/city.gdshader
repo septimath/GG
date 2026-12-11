@@ -186,6 +186,37 @@ void fragment(){
 			float lens=1.-smoothstep(.43,.51,length(UV-.5));
 			col=mix(vec3(.05),col*(.21+.79*lit),lens);
 			EMISSION=col*lit*lens*2.1;
+		}else if(kind>16.5 && kind<17.5){
+			float style=UV2.y;
+			if(style>2.5){
+				// Seams in a neutral membrane; does not guess the real roof type.
+				vec2 t=pos.xz*.58;
+				vec2 aa=clamp(fwidth(t),vec2(.004),vec2(.30));
+				col*=.87+.09*inset(fract(t)-.5,vec2(.485),aa)+.07*hash(floor(t));
+				rough=.89;
+			}else{
+				float ground=1.-smoothstep(.42,.52,UV.y);
+				col=mix(col,col*.44,ground*.82);
+				float joint=1.-smoothstep(.009,.030,min(fract(UV.x),1.-fract(UV.x)));
+				col*=1.-joint*.13;
+				vec2 cell=vec2(UV.x, (UV.y-.35)/3.);
+				vec2 p=fract(cell)-.5;
+				vec2 aa=clamp(fwidth(cell)*.75,vec2(.004),vec2(.27));
+				float win=0.;
+				if(style>.5 && UV.y>1.08){
+					vec2 w=vec2(style>1.5 ? .375 : .255,style>1.5 ? .34 : .257);
+					float recess=inset(p,w+vec2(.026,.023),aa);
+					win=inset(p,w-vec2(.029,.024),aa);
+					win*=smoothstep(.009-aa.x,.025+aa.x,abs(p.x));
+					vec3 reflection=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).xyz;
+					vec3 glass=mix(vec3(.045,.065,.077),vec3(.255,.355,.388),smoothstep(-.13,.37,reflection.y));
+					glass*=(.73+.27*smoothstep(-.30,.26,p.y));
+					col=mix(col,col*.47,recess);
+					col=mix(col,glass,win);
+					EMISSION=vec3(.88,.52,.24)*win*night*step(.76,hash(floor(cell)+pos.xz*.008))*.72;
+				}
+				rough=mix(.76,.19,win);
+			}
 		}else if(kind>15.5 && kind<16.5){
 			// Khachaturyana 12к1: dark timber casements, transoms and continuous
 			// glazed links. UV counts rows even where the slab spans a tile edge.

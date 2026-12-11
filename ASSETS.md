@@ -61,3 +61,5 @@ Poly Haven, CC0 1.0, https://polyhaven.com/license . Источники JPEG 1K 
 Godot Engine 4.8, © Godot Engine contributors, MIT, https://godotengine.org/license/ . Полный текст лицензии и список компонентов Godot добавляются в credits.txt на сайте и в архиве для Windows.
 
 Классический клиент использует Three.js r160 (MIT), MapLibre GL JS 5.6.1 (BSD-3-Clause), @mapbox/vector-tile 1.3.1 и pbf 3.2.1 (BSD). Тексты лицензий пакетов и их зависимостей поставляются в vendor/licenses и встроены в классический автономный HTML. Внешние сервисы старого клиента с пользовательскими ключами в сборке Godot не используются.
+
+Граница Отрадного для обработки низких зданий: [OpenStreetMap relation 445282](https://www.openstreetmap.org/relation/445282), © OpenStreetMap contributors, ODbL 1.0. Адресная сверка и допущения — в [журнале малых зданий](docs/otradnoye-lowrise.md).
