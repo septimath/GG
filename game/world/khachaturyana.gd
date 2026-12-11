@@ -1,0 +1,289 @@
+extends RefCounted
+## Хачатуряна, 12к1. Sections А, Б, В, Г from west to east. The OSM outline is
+## the podium, NOT a 74 m extrusion. Four vertical cores and transverse galleries
+## follow the upper building:part corners. Heights between datum and crown,
+## recesses, shop fronts and individual infills are artistic estimates.
+const Batch = preload("res://world/batch.gd")
+const District = preload("res://world/district.gd")
+const CORE = [Vector2(-1533.6,1391.3), Vector2(-1506.2,1385.9),
+	Vector2(-1477.0,1379.2), Vector2(-1448.9,1373.2)]
+const LEVELS = [12, 15, 19, 19] # residential rows above the commercial storey
+const PITCH = 3.18
+const ALONG = Vector2(.9125, .4091)
+const ACROSS = Vector2(-.4091, .9125)
+const SKY = Color("a3b9c6")
+const SEA = Color("6089a8")
+const BRICK = Color("b56050")
+const INK = Color("1b395f")
+const FRAME = Color("3b393d")
+const CAP = Color("727e84")
+const STEP = Color("a2a4a2")
+var b
+var fine = Batch.new()
+var datum: float
+var tint: Color
+var region
+var parent
+var origin: Vector2
+
+# Reject neighboring addresses, even 12к2, and keep the default renderer on
+# unknown data. The tiny western slice lives across the vector tile seam.
+static func part(ring: PackedVector2Array, height: float) -> int:
+	if height != 74. and height != 66. and height != 4.: return 0
+	if ring.size() < 4 or not Rect2(-1554,1367,129,60).has_point(ring[0]): return 0
+	if Geometry2D.is_point_in_polygon(Vector2(-1550,1403),ring) and ring.size() < 12: return 1
+	if ring.size() < 20: return 0
+	for pin in CORE:
+		if not Geometry2D.is_point_in_polygon(pin+Vector2(1.3,4.1),ring): return 0
+	return 2 if height != 66. else 3
+
+static func replace(batch, entry, polys, source, edits, material) -> Array:
+	var remaining := []
+	var found := []
+	for poly in polys:
+		var xy=poly[4]
+		var ring := PackedVector2Array()
+		if poly[3].size() == 1 and poly[0] in [4., 66., 74.]:
+			for i in range(0,xy.size(),2): ring.append(Vector2(xy[i],xy[i+1]))
+		var role := part(ring, poly[0])
+		if role == 0:
+			remaining.append(poly)
+		else:
+			found.append([role,poly,ring,"%.1f,%.1f"%[xy[0],xy[1]]])
+	if found.is_empty(): return polys
+	var primary = null
+	for info in found:
+		if info[1][0] == 74.: primary=info
+	if not primary: return polys
+	var house=new()
+	house.b=batch
+	house.region=source
+	house.parent=entry.node
+	house.datum=source.altitude(Vector2(-1486,1398))+5.58
+	house.tint=SKY
+	# Keep the same saved paint keys and collision records, including the low
+	# outline. C picks the first ring at ground level as it did before.
+	for info in found:
+		if edits.has(info[3]):
+			house.tint=Color(edits[info[3]])
+			break
+	for info in found:
+		entry.walls.append([[info[2]],info[3],house.tint,info[1][0]])
+	house.podium(primary[2],primary[1][5])
+	if primary[0] == 2:
+		for i in 4:
+			house.origin=CORE[i]
+			house.tower(i)
+			if i<3: house.gallery(i)
+		house.west_end()
+		var close=house.fine.attach(entry.node,material)
+		close.visibility_range_end=200
+		close.visibility_range_end_margin=22
+	return remaining
+
+func xy(u: float, v: float) -> Vector2:
+	return origin + ALONG*u + ACROSS*v
+
+func point(p: Vector2, y: float) -> Vector3:
+	return Vector3(p.x, datum+y, p.y)
+
+func strip(mesh, p: Vector2, q: Vector2, y: float, height: float, width: float, color: Color):
+	mesh.box(point((p+q)*.5,y),Vector3(p.distance_to(q),height,width),color,atan2(p.y-q.y,q.x-p.x))
+
+# style 0 = apartment, 1 = slit, 2 = broad, 3 = blue ribbon, 4 = wall,
+# 5 = door/shop glass. Units are complete bays and storeys, not metres.
+func wall(p: Vector2, q: Vector2, lo: float, hi: float, col: Color, bays:=1, style:=4):
+	if hi<=lo: return
+	var a=point(p,lo)
+	var d=point(q,lo)
+	var up=Vector3.UP*(hi-lo)
+	b.tint=col
+	b.kind=Vector2(16,style)
+	b.quad(a,d,d+up,a+up,up.cross(d-a).normalized(),Vector2(0,lo/PITCH),Vector2(bays,hi/PITCH))
+
+func deck(vertices: Array, y: float, col: Color):
+	var ids:=Geometry2D.triangulate_polygon(PackedVector2Array(vertices))
+	b.kind=Vector2(4,0)
+	b.tint=col
+	for i in range(0,ids.size(),3):
+		b.tri(point(vertices[ids[i]],y),point(vertices[ids[i+2]],y),point(vertices[ids[i+1]],y))
+
+func podium(ring, ids):
+	for i in ring.size():
+		var p=ring[i-1]
+		var q=ring[i]
+		if absf(p.x+1548.)<.05 and absf(q.x+1548.)<.05: continue
+		var lo=minf(region.altitude(p),region.altitude(q))-datum-.5
+		var front=q.x<p.x and q.y>p.y
+		wall(p,q,lo,0.,BRICK if front else tint)
+		strip(b,p,q,-.14,.3,.25,SEA)
+		var length=p.distance_to(q)
+		if front and length>19:
+			var section=0 if p.x< -1505. else (1 if p.x< -1479. else 2)
+			shop(q,p,section)
+		elif length>10.:
+			var out:=Vector2(q.y-p.y,p.x-q.x).normalized()
+			if Geometry2D.is_point_in_polygon((p+q)*.5+out*.22,ring): out=-out
+			var g=region.altitude((p+q)*.5)-datum
+			wall(p.lerp(q,.15)+out*.06,p.lerp(q,.85)+out*.06,g+.72,minf(-.53,g+2.53),SEA,maxi(2,int(length/3)),2)
+	b.kind=Vector2(4,0)
+	b.tint=CAP
+	for i in range(0,ids.size(),3):
+		b.tri(point(ring[int(ids[i])],0.),point(ring[int(ids[i+1])],0.),point(ring[int(ids[i+2])],0.))
+
+func tower(i: int):
+	var roof:float=LEVELS[i]*PITCH
+	var shoulder:float=(LEVELS[i]-[2,3,4,4][i])*PITCH
+	var deep:float=[17.55,17.5,17.35,16.95][i]
+	# A vertical corner loggia behind a sloping reveal, with different residents'
+	# glazing. Board thickness, an open railing and the recessed door cast real shadows.
+	var edge=xy(0,0)
+	wall(edge,xy(.45,0),0,roof,tint)
+	wall(xy(.45,0),xy(.45,2.32),0,roof,tint.darkened(.22))
+	wall(xy(.45,2.32),xy(4.95,2.32),0,roof,tint.darkened(.54),2,1)
+	wall(xy(4.95,2.32),xy(4.95,0),0,roof,tint.darkened(.23))
+	for k in LEVELS[i]:
+		var y=k*PITCH
+		var l=xy(.38,-.015)
+		var r=xy(4.98,-.015)
+		strip(b,l+ACROSS*1.15,r+ACROSS*1.15,y+.05,.21,2.47,tint)
+		if (k*11+i*5)%17 in [0,1,4,7,11,13,14]:
+			wall(l,r,y+.1,y+PITCH-.05,FRAME,4,5)
+			strip(b,l,r,y+.91,.08,.12,FRAME)
+		else:
+			strip(b,l,r,y+1.05,.085,.08,FRAME)
+			for n in 4:
+				strip(fine,l.lerp(r,n/4.),l.lerp(r,n/4.)+ALONG*.05,y+.55,1.,.05,FRAME)
+			for t in [.43,.71]: strip(fine,l,r,y+t,.037,.04,CAP)
+	# Slanted cheek narrows the solid pier up the building.
+	var p0=point(xy(3.35,-.08),0.)
+	var p1=point(xy(5.2,-.08),0.)
+	var p2=point(xy(5.2,-.08),roof)
+	var p3=point(xy(4.86,-.08),roof)
+	b.tint=tint
+	b.kind=Vector2(4,0)
+	b.quad(p0,p1,p2,p3,Vector3(ACROSS.x,0,ACROSS.y)*-1)
+	wall(xy(4.95,0),xy(7,0),0,shoulder,tint,1,1)
+	wall(xy(4.95,0),xy(7,0),shoulder,roof,tint)
+	wall(xy(7,0),xy(10.1,0),0,roof,tint,1,0)
+	wall(xy(10.1,0),xy(14.3,0),0,roof,tint,1,2)
+	wall(xy(14.3,0),xy(17.25,5.2),0,roof,tint,1,0)
+	wall(xy(17.25,5.2),xy(17.25,deep),0,roof,tint,4,0)
+	wall(xy(17.25,deep),xy(0,deep),0,roof,tint,5,0)
+	wall(xy(0,deep),xy(0,11.),0,roof,tint,2,0)
+	wall(xy(0,11.),xy(0,4.15),0,roof,tint)
+	wall(xy(0,4.15),edge,0,roof,tint,1,1)
+	var top=[edge,xy(14.3,0),xy(17.25,5.2),xy(17.25,deep),xy(0,deep)]
+	deck(top,roof,CAP)
+	for j in top.size(): strip(b,top[j-1],top[j],roof,.23,.26,tint.lightened(.1))
+	# Stepped headhouses above the main parapets, no invented residential rows.
+	var head=[xy(.25,.21),xy(6.16,.21),xy(9.1,2.8),xy(9.1,10.8),xy(.25,10.8)]
+	for j in head.size():
+		wall(head[j-1],head[j],roof,roof+5.85,tint.darkened(.08))
+		strip(b,head[j-1],head[j],roof+5.88,.17,.19,CAP)
+	deck(head,roof+5.85,CAP)
+	wall(xy(.9,.17),xy(2.35,.17),roof,roof+2.28,INK,1,5)
+	strip(fine,xy(.58,.74),xy(.65,.74),roof+6.75,2.35,.075,FRAME)
+	strip(b,xy(10,7),xy(14,7),roof+.71,1.4,3.1,STEP)
+	strip(b,xy(10,7),xy(14,7),roof+1.47,.12,3.25,CAP)
+	# Rear stepped wing and rust-coloured projecting bays. Short balconies
+	# extend sideways rather than applying the same façade as the street.
+	var rear=deep+4.45
+	wall(xy(7.9,deep),xy(7.9,rear),0,shoulder,tint,1,1)
+	wall(xy(7.9,rear),xy(17.25,rear),0,shoulder,tint,3,0)
+	wall(xy(17.25,rear),xy(17.25,deep),0,shoulder,tint,1,1)
+	deck([xy(7.9,deep),xy(7.9,rear),xy(17.25,rear),xy(17.25,deep)],shoulder,CAP)
+	var bay=[xy(10.3,rear-.04),xy(10.3,rear+3.6),xy(13.7,rear+5.0),xy(17.38,rear+5.0),xy(17.38,deep)]
+	for j in range(1,bay.size()):
+		wall(bay[j-1],bay[j],0,10*PITCH,BRICK,2 if j==4 else 1,2)
+	deck(bay,10*PITCH,CAP)
+	for k in 10:
+		var p=xy(10.3,rear+3.6)
+		var q=xy(6.25,rear+1.15)
+		deck([p,q,xy(6.25,rear),xy(10.3,rear)],k*PITCH+.06,STEP)
+		strip(b,p,q,k*PITCH+.46,.94,.2,BRICK)
+		strip(fine,p,q,k*PITCH+1.04,.07,.08,FRAME)
+
+func gallery(i: int):
+	var next:Vector2=CORE[i+1]
+	var dx=(next-origin).dot(ALONG)
+	var dz=(next-origin).dot(ACROSS)
+	# The upper links are set well back from the street, so sky is visible
+	# above each one at a different height. Never cap the entire podium ring.
+	var back=dz+17.1
+	var bridge:float=[11.,13.,15.][i]*PITCH
+	var a=xy(14.2,back)
+	var d=xy(dx+.03,back)
+	wall(a,d,0,bridge,SEA,3,2)
+	wall(a+ACROSS*5.75,d+ACROSS*5.75,0,bridge,BRICK,3,2)
+	wall(a+ACROSS*5.75,a,0,bridge,tint)
+	wall(d,d+ACROSS*5.75,0,bridge,tint)
+	deck([a,d,d+ACROSS*5.75,a+ACROSS*5.75],bridge,CAP)
+	var left=xy(11.45 if i==2 else 10.3,-.065)
+	var right=xy(dx+.01,dz+4.35)
+	var cut=left.lerp(right,.625 if i<2 else 0.)
+	var rear=right+ACROSS*4.1
+	var inside=cut+ACROSS*4.1
+	wall(inside,rear,0,PITCH*10,BRICK,2,0)
+	wall(cut,inside,0,PITCH*10,BRICK,1,0)
+	# Ten rows of ribbon glazing; every third row on the end is recessed.
+	for k in 10:
+		var y=k*PITCH
+		var gap=k in [0,1,4,7]
+		if i<2: wall(left,cut,y,y+PITCH,SEA,9,3)
+		if not gap:
+			wall(cut,right,y,y+PITCH,SEA,7 if i==2 else 5,3)
+			if k in [2,5,8]:
+				deck([cut,right,rear,inside],y,STEP)
+		else:
+			deck([cut,right,rear,inside],y,CAP)
+		strip(b,left if i<2 else cut,cut if i<2 else right,y+.09,.16,.19,SEA)
+		if not gap and i<2: strip(b,cut,right,y+.09,.16,.19,SEA)
+		if not gap and k%2==0:
+			var mid=cut.lerp(right,.69)-ACROSS*.27
+			strip(fine,mid-ALONG*.4,mid+ALONG*.4,y+.45,.54,.4,STEP)
+			strip(fine,mid-ALONG*.32-ACROSS*.21,mid+ALONG*.13-ACROSS*.21,y+.45,.38,.03,CAP)
+	var start=left if i<2 else cut
+	deck([start,right,xy(dx,back+.5),xy(14.8,back+.5)],PITCH*10,CAP)
+	strip(b,start,right,PITCH*10+.19,.38,1.7,INK)
+	strip(b,start,right,PITCH*10+.47,.15,2.18,INK.lightened(.12))
+
+func west_end():
+	origin=CORE[0]
+	var hull=[xy(0,4.),xy(-6.5,8.7),xy(-12.55,15.1),xy(-9.,21.7),xy(7.9,21.7),xy(7.9,17.),xy(0,17.)]
+	for j in range(1,hull.size()-1):
+		wall(hull[j-1],hull[j],0,PITCH*10,SEA if j<=2 else BRICK,2 if j!=4 else 5,2)
+	deck(hull,PITCH*10,CAP)
+	for j in range(1,5): strip(b,hull[j-1],hull[j],PITCH*10+.18,.36,1.66,INK)
+
+func shop(p: Vector2, q: Vector2, idx: int):
+	var along=p.direction_to(q)
+	var normal=Vector2(along.y,-along.x)
+	var angle=atan2(normal.x,normal.y)
+	var center=p.lerp(q,.515)
+	var g=region.altitude(center+normal*1.25)-datum
+	var tall=minf(3.12,-g-.58)
+	var sill=g+.36
+	var a=center-along*1.25+normal*.12
+	var d=center+along*1.25+normal*.12
+	wall(a,d,sill,sill+tall,INK,2,5)
+	for j in [-1,0,1]:
+		var pos=center+along*(j*1.25)+normal*.14
+		b.box(point(pos,sill+tall*.5),Vector3(.105,tall,.14),FRAME,angle)
+	for side in [-1,1]:
+		var mid=center+along*side*4.3+normal*.055
+		wall(mid-along*1.92,mid+along*1.92,sill+.6,sill+tall,SEA,4,5)
+		b.box(point(mid,sill+.57),Vector3(3.92,.14,.28),STEP,angle)
+	for j in 3:
+		b.box(point(center+normal*(.5+j*.46),g+.22-j*.137),Vector3(3.42,.24,.95),STEP,angle)
+	for side in [-1,1]:
+		for j in [0,1]:
+			var pos=center+normal*(.49+j*.93)+along*side*1.6
+			b.box(point(pos,g+.59),Vector3(.06,.99,.06),FRAME,angle)
+		b.box(point(center+normal*.98+along*side*1.6,g+1.07),Vector3(.07,.07,1.32),FRAME,angle)
+	var canopy=minf(-.26,sill+tall+.66)
+	b.box(point(center+normal*1.05,canopy),Vector3(14.8,.48,2.23),SEA,angle)
+	b.box(point(center+normal*2.17,canopy),Vector3(14.93,.62,.15),INK,angle)
+	var sign=center+normal*2.32+along*3.65
+	b.box(point(sign,canopy+.1),Vector3(6.86,1.02,.16),Color("f2f0e7") if idx>0 else Color("79322d"),angle)
+	District.sign_text(parent,point(sign+normal*.12,canopy+.1),angle,["ШТОРЫ","ИНГОССТРАХ","ДЕНТА-ЭЛЬ"][idx],.55,Color("18437d") if idx>0 else Color.WHITE,95)

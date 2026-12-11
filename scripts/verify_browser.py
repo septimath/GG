@@ -52,17 +52,23 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
     expect('EW WORLD')
     assert not errors,errors
     page.context.close()
-    # Test the deep link as a new visitor, with no inherited canvas, cache or audio session.
-    # Changing just the hash in the first tab kept the previous scene alive until reload.
-    logs.clear()
-    page=browser.new_page(viewport={'width':960,'height':640})
-    observe(page)
-    page.goto(f'http://127.0.0.1:{server.server_port}/GG/#korsakova')
-    expect('EW ENTER (-1139.')
-    expect('EW WORLD')
-    if screenshot := os.getenv('KORSAKOVA_SCREENSHOT'):
-        page.wait_for_timeout(1200)
-        page.screenshot(path=screenshot)
-    assert not errors,errors
+    # Independent browser contexts prevent hash-only navigation keeping the old Godot scene.
+    for route, enter, screenshot_var in [
+        ('korsakova', 'EW ENTER (-1139.', 'KORSAKOVA_SCREENSHOT'),
+        ('khachaturyana12', 'EW ENTER (-151', 'KHACHATURYANA_SCREENSHOT'),
+        ('park', 'EW ENTER (-1191.', 'PARK_SCREENSHOT'),
+    ]:
+        logs.clear()
+        errors.clear()
+        page=browser.new_page(viewport={'width':960,'height':640})
+        observe(page)
+        page.goto(f'http://127.0.0.1:{server.server_port}/GG/#{route}')
+        expect(enter)
+        expect('EW WORLD')
+        if screenshot := os.getenv(screenshot_var):
+            page.wait_for_timeout(1200)
+            page.screenshot(path=screenshot)
+        assert not errors,(route,errors)
+        page.context.close()
     browser.close()
     server.shutdown()

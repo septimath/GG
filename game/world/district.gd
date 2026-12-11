@@ -1,4 +1,5 @@
 extends RefCounted
+const Otradnoye=preload("res://world/otradnoye.gd")
 const Otrada=preload("res://world/otrada.gd")
 const Metro=preload("res://art/metro.gd")
 const Batch=preload("res://world/batch.gd")
@@ -97,9 +98,8 @@ func populate(id,entry,data):
 		baikonur(b,parent,groups)
 		forecourt(b,groups)
 	if owns(id,STORE): shops(b,parent,groups)
-	if owns(id,STAGE): theatre(b,parent,groups)
+	if id.x in [-6,-5] and id.y in [3,4]: Otradnoye.new(self,b,groups,entry).populate(id)
 	if owns(id,ROAD): crossing(b,parent)
-	if id.x>=-6 and id.x<=-5 and id.y>=3 and id.y<=5: boulevard(id,b,parent,groups)
 	for key in groups:
 		if not props.has(key): props[key]=Street.prop(key,mat)
 		var node=Models.instances(parent,props[key],groups[key])
@@ -294,60 +294,6 @@ func shops(b,parent,shop_groups):
 	b.box(at(side,yaw+PI/2,0,3.83,.6),Vector3(16.4,1.3,1.5),Color("147d56"),yaw+PI/2)
 	sign_text(parent,at(side,yaw+PI/2,0,3.82,1.42),yaw+PI/2,"ОТРАДНОЕ",.83,LIGHT)
 
-func theatre(b,parent,groups):
-	var yaw=-.515
-	var p=region.point(STAGE)
-	paving(b,STAGE+Vector2(-7.3,13),yaw,Vector2(38,32),Color("beae95"))
-	# Timber fins, a dark proscenium and stepped apron.
-	b.box(at(p,yaw,0,3,.41),Vector3(18,6.4,.93),Color("252b35"),yaw)
-	for i in 5:
-		b.box(at(p,yaw,0,.09+i*.16,5-i*.35),Vector3(15,.24+i*.32,2),Color("ad734e"),yaw)
-	b.box(at(p,yaw,0,.42,1.9),Vector3(21,.89,4.2),Street.WOOD,yaw)
-	b.box(at(p,yaw,0,6.45,-.65),Vector3(22,.56,13),Color("716253"),yaw)
-	b.box(at(p,yaw,0,6.48,5.9),Vector3(22,1.12,.34),Street.WOOD,yaw)
-	for side in [-1,1]:
-		for j in 10:
-			b.box(at(p,yaw,side*(7+j*.35),3.4,3.9-j*.24),Vector3(.23,5.86,1.76),Street.WOOD,yaw)
-		b.box(at(p,yaw,side*6.1,2.4,1.6),Vector3(1,3,1.04),DARK,yaw)
-		for i in 6:
-			var pt=at(p,yaw,side*12,0,i*3+7)
-			add(groups,"bench",region.point(Vector2(pt.x,pt.z),.06),yaw-PI*.5*side)
-			if i%2==0: add(groups,"light",region.point(Vector2(pt.x,pt.z)+Vector2(0,1.48)),yaw)
-	for x in range(-6,7,2):
-		b.box(at(p,yaw,x,5.86,3.4),Vector3(.46,.44,.53),DARK,yaw)
-		b.box(at(p,yaw,x,5.81,3.68),Vector3(.31,.28,.06),LIGHT,yaw,true)
-	sign_text(parent,at(p,yaw,0,3.59,1),yaw,"П А Р К\nОТРАДНОЕ",1.17,LIGHT)
-
-func boulevard(id,b,parent,groups):
-	# The central avenue follows the parallel paths north-east of the round plaza.
-	var start=Vector2(-1342.5,1152)
-	var dir=Vector2(.49,-.872).normalized()
-	var normal=Vector2(-dir.y,dir.x)
-	var yaw=atan2(normal.x,normal.y)
-	for i in 19:
-		var center=start+dir*(21+i*17)
-		if not owns(id,center): continue
-		paving(b,center,yaw+PI/2,Vector2(9.5,17.1),Color("c7b9a5"),.08)
-		if i==7: continue
-		for s in [-1,1]:
-			var face=yaw if s<0 else yaw+PI
-			var point=center+normal*s*5.65
-			add(groups,"light",region.point(point),face)
-			add(groups,"bench",region.point(point+dir*2.3),face)
-			if i%3==0:
-				var p=region.point(point+dir*6.3)
-				b.box(at(p,face,0,1,0),Vector3(1.53,2.28,.23),Street.WOOD,face)
-				b.box(at(p,face,0,1.25,.14),Vector3(1.35,1.55,.04),MILK,face)
-				b.box(at(p,face,0,1.84,.18),Vector3(1.38,.32,.05),Color("176255"),face)
-				sign_text(parent,at(p,face,0,1.84,.22),face,"ОТРАДНОЕ",.134,LIGHT,38)
-				for j in 6: b.box(at(p,face,0,1.41-j*.12,.17),Vector3(1,.021,.045),DARK,face)
-	if owns(id,start):
-		for i in 32:
-			var angle=TAU*i/32
-			var q=start+Vector2.RIGHT.rotated(angle)*14
-			paving(b,q,-angle,Vector2(6,3.45),Color("c3ab90"),.076)
-			if i%4==0: add(groups,"light",region.point(start+Vector2.RIGHT.rotated(angle)*18),angle)
-
 func crossing(b,_parent):
 	var yaw=PI/2+.275
 	var across=Vector2(.271,.963)
@@ -399,16 +345,14 @@ func clearance(q):
 	if Otrada.nearby(q) and (Otrada.in_water(q,1.6) or Otrada.on_bridge(q,1.)): return true
 	if q.x> -1800 and q.x< -870 and q.y>520 and q.y<1450:
 		if (q-BAIK).rotated(.521).abs().x<25 and absf((q-BAIK).rotated(.521).y-14)<16: return true
-		var plaza=(q-STAGE).rotated(.515)
-		if absf(plaza.x)<18 and absf(plaza.y-14)<17: return true
-		var avenue=(q-Vector2(-1342.5,1152)).rotated(-.512)
-		if absf(avenue.x)<6 and avenue.y<0 and avenue.y> -341: return true
+		if Otradnoye.clear(q,STAGE): return true
 		if (q-FORT).rotated(.514).abs().x<83 and absf((q-FORT).rotated(.514).y+41)<43: return true
 	return false
 
 # These are illustrative plantings. Positive height keeps them visible on low.
 func greens(id,rows):
 	Otrada.grove(self,id,rows)
+	if id.x in [-6,-5] and id.y==4: Otradnoye.grove(self,id,rows)
 	if id.x< -8 or id.x> -4 or id.y<2 or id.y>5: return
 	var rng=RandomNumberGenerator.new()
 	rng.seed=4623
@@ -416,6 +360,6 @@ func greens(id,rows):
 		for i in span[2]:
 			var p=span[0].lerp(span[1],float(i)/span[2])+Vector2(rng.randf(),rng.randf())
 			var h=rng.randf_range(8.5,16)
-			if owns(id,p):
+			if owns(id,p) and not Otradnoye.clear(p,STAGE):
 				rows.append([p.x,p.y,h])
 				if i%3: rows.append([p.x+1.75,p.y+1.1,2.65])

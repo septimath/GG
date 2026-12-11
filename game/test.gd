@@ -40,6 +40,12 @@ func run():
 			for span in g.city.district.Otrada.BRIDGES:
 				for n in 21:
 					if not require(not g.city.obstacle(span[0].lerp(span[1],n/20.)),"bridge clearance"):return
+		if i==9:
+			if not require(g.city.obstacle(Vector2(-1342,1152.45))!=null,"cranes memorial collision"):return
+			if not require(not g.city.obstacle(Vector2(-1347.635,1162.478)),"walkway beside cranes memorial"):return
+		if i==14:
+			if not require(g.city.obstacle(Vector2(-1486,1397))!=null,"Khachaturyana 12k1 collision"):return
+
 		if i==13:
 			var blocks=0
 			for entry in g.city.loaded.values():

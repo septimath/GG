@@ -72,10 +72,11 @@ func _ready():
 	if "--ew-bench" in OS.get_cmdline_user_args():
 		benchmark.call_deferred()
 	elif OS.has_feature("web"):
-		var places={"#fort":6,"#baikonur":7,"#park":8,"#avenue":9,"#shops":10,"#metro":11,"#otrada":12,"#korsakova":13}
+		var places={"#fort":6,"#baikonur":7,"#park":8,"#avenue":9,"#shops":10,"#metro":11,"#otrada":12,"#korsakova":13,"#khachaturyana12":14}
 		var fragment=JavaScriptBridge.get_interface("window").location.hash
 		if fragment=="#bench": benchmark.call_deferred()
 		elif fragment=="#korsakova-bench": benchmark.call_deferred(13)
+		elif fragment=="#khachaturyana12-bench": benchmark.call_deferred(14)
 		elif places.has(fragment):
 			ui.atlas.choose(places[fragment])
 			ui.submit()
@@ -90,7 +91,7 @@ func enter(pos):
 	vertical=0.
 	yaw=1.59
 	pitch=.09
-	for spot in [[6,2.76,.175],[7,-.18,.244],[8,-.516,.074],[9,-.512,.025],[10,.98,.23],[11,2.625,.12],[12,.867,-.068],[13,-.62,.37]]:
+	for spot in [[6,2.76,.175],[7,-.18,.244],[8,-.516,.074],[9,-.512,.085],[10,.98,.23],[11,2.625,.12],[12,.867,-.068],[13,-.62,.37],[14,-2.76,.38]]:
 		var coords=ui.atlas.SPOTS[spot[0]]
 		if p.distance_to(region.project(coords[0],coords[1]))<2:
 			yaw=spot[1]
@@ -443,5 +444,6 @@ func benchmark(spot: int = 11):
 	sample.sort()
 	var context="headless" if DisplayServer.get_name()=="headless" else RenderingServer.get_video_adapter_name()
 	var fps="n/a" if context=="headless" else "%.2f"%(60000000./(last-start))
-	print("EW BENCH ",OS.get_name()," ",context," ",get_viewport().size," korsakova balanced frames=60 fps=" if spot==13 else " metro balanced frames=60 fps=",fps," p95_ms=%.2f"%sample[56]," load_ms=",ready_ms," agents=",traffic.agents.size())
+	var route: String = {13:"korsakova",14:"khachaturyana12"}.get(spot,"metro")
+	print("EW BENCH ",OS.get_name()," ",context," ",get_viewport().size," ",route," balanced frames=60 fps=",fps," p95_ms=%.2f"%sample[56]," load_ms=",ready_ms," agents=",traffic.agents.size())
 	if not OS.has_feature("web"): get_tree().quit()

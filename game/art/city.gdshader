@@ -186,6 +186,44 @@ void fragment(){
 			float lens=1.-smoothstep(.43,.51,length(UV-.5));
 			col=mix(vec3(.05),col*(.21+.79*lit),lens);
 			EMISSION=col*lit*lens*2.1;
+		}else if(kind>15.5 && kind<16.5){
+			// Khachaturyana 12к1: dark timber casements, transoms and continuous
+			// glazed links. UV counts rows even where the slab spans a tile edge.
+			float style=UV2.y;
+			vec2 p=fract(UV)-.5;
+			vec2 aa=clamp(fwidth(UV)*.62,vec2(.004),vec2(.32));
+			float fade=1.-smoothstep(.14,.57,max(aa.x,aa.y));
+			if(concrete) col*=.88+.27*texture(concrete_diff,(pos.xy+pos.zy*vec2(.7,0.))*.13).g;
+			rough=.73;
+			if(abs(style-4.)>.5){
+				bool ribbon=abs(style-3.)<.5;
+				bool shop=style>4.5;
+				bool slit=abs(style-1.)<.5;
+				float salt=hash(floor(UV)+vec2(floor(pos.x*.031),style*3.));
+				vec2 wh=vec2(.278,.289);
+				if(slit) wh=vec2(.214,.3);
+				if(abs(style-2.)<.5) wh=vec2(.36,.303);
+				if(ribbon || shop) wh=vec2(.492,shop ? .49 : .327);
+				float edge=inset(p,wh,aa);
+				float pane=inset(p,wh-vec2(ribbon || shop ? .021 : .029,.024),aa);
+				if(!slit && !ribbon && !shop){
+					float bar=(style>1.5) ? abs(abs(p.x)-.118) : abs(p.x-.055);
+					pane*=mix(1.,smoothstep(.004-aa.x,.019+aa.x,bar),fade);
+				}
+				pane*=mix(1.,smoothstep(.005-aa.y,.018+aa.y,abs(p.y-.14)),fade);
+				vec3 reflect_dir=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).xyz;
+				float skyline=smoothstep(-.14,.34,reflect_dir.y+salt*.09);
+				vec3 glass=mix(vec3(.038,.065,.094),vec3(.39,.56,.67),skyline);
+				glass*=.54+.44*salt+.1*p.y;
+				if(salt>.71) glass=mix(glass,vec3(.48,.43,.37),.55*step(.15,abs(p.x)));
+				if(salt<.23) glass=mix(glass,vec3(.53,.54,.52),.57*step(salt-.1,p.y));
+				col*=1.-.23*fade*inset(p+vec2(.0,.032),wh+vec2(.017,.035),aa);
+				col=mix(col,vec3(.072,.065,.065),edge);
+				col=mix(col,glass,pane);
+				rough=mix(.72,.14,pane);
+				METALLIC=.17*pane;
+				EMISSION=vec3(1.,.63,.31)*night*pane*step(.72,salt)*.83;
+			}
 		}else if(kind>14.5 && kind<15.5){
 			// Light clinker, broad stepped bands and deeply shadowed dark window frames.
 			float style=mod(UV2.y,3.);

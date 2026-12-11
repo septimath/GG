@@ -4,6 +4,7 @@ const Models=preload("res://art/models.gd")
 const PALETTE=["d4c8b5","b88067","e0d5bd","c1c3bd","b8b2a8","c6cccd","c8b79b","d6b99c"]
 const District=preload("res://world/district.gd")
 const Korsakova=preload("res://world/korsakova.gd")
+const Khachaturyana=preload("res://world/khachaturyana.gd")
 var district
 var region
 var mat=ShaderMaterial.new()
@@ -122,6 +123,7 @@ func pump():
 		var buildings=Batch.new()
 		var polys=data[0]
 		if id.x in [-6,-5,-4] and id.y in [-3,-2]: polys=Korsakova.remove_overlays(polys)
+		if id.y==5 and id.x in [-6,-7]: polys=Khachaturyana.replace(buildings,entry,polys,region,edits,mat)
 		for poly in polys: building(buildings,entry,poly)
 		buildings.attach(node,mat)
 		district.populate(id,entry,data)
