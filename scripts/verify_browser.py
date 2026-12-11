@@ -47,6 +47,14 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
     page.mouse.click(165,220)
     expect('EW ENTER (-104')
     expect('EW WORLD')
+    logs.clear()
+    page.goto(f'http://127.0.0.1:{server.server_port}/GG/#korsakova')
+    page.reload()
+    expect('EW ENTER (-1139.')
+    expect('EW WORLD')
+    if screenshot := os.getenv('KORSAKOVA_SCREENSHOT'):
+        page.wait_for_timeout(1200)
+        page.screenshot(path=screenshot)
     assert not errors,errors
     browser.close()
     server.shutdown()

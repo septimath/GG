@@ -30,6 +30,15 @@ float inset(vec2 p, vec2 wh,vec2 edge){
 	vec2 a = 1.0-smoothstep(wh-edge,wh+edge,abs(p));
 	return a.x*a.y;
 }
+// Distance in bay units to a continuous, repeated stair-step line.
+float stair_band(vec2 grid, float offset, float blur){
+	float local_y=mod(grid.y+floor(grid.x)-offset+12.5,25.)-12.5;
+	float local_x=fract(grid.x);
+	float step_end=min(max(local_x,max(-local_y,local_y-1.)),
+		max(1.-local_x,max(local_y,-local_y-1.)));
+	float edge=min(abs(local_y),step_end);
+	return 1.-smoothstep(.095-blur,.095+blur,edge);
+}
 void fragment(){
 	float kind=UV2.x;
 	vec3 col=COLOR.rgb;
@@ -177,6 +186,44 @@ void fragment(){
 			float lens=1.-smoothstep(.43,.51,length(UV-.5));
 			col=mix(vec3(.05),col*(.21+.79*lit),lens);
 			EMISSION=col*lit*lens*2.1;
+		}else if(kind>14.5 && kind<15.5){
+			// Light clinker, broad stepped bands and deeply shadowed dark window frames.
+			float style=mod(UV2.y,3.);
+			float end_wall=step(2.5,UV2.y);
+			vec2 grid=vec2(UV.x/2.75,(UV.y-3.45)/3.15);
+			vec2 bay=floor(grid);
+			vec2 p=fract(grid)-.5;
+			vec2 aa=clamp(fwidth(grid)*.65,vec2(.004),vec2(.28));
+			float distance_blend=1.-smoothstep(.20,.72,max(fwidth(grid.x),fwidth(grid.y)));
+			float rng=hash(bay+vec2(style*41.,floor(pos.x*.07)));
+			float plinth=1.-step(3.45,UV.y);
+			float blur=clamp(max(aa.x,aa.y),.015,.22);
+			vec2 zig=vec2(grid.x+style*3.,grid.y);
+			col=mix(col,vec3(.39,.42,.43),stair_band(zig,2.,blur)*.89*(1.-plinth));
+			col=mix(col,vec3(.80,.25,.045),stair_band(zig,6.,blur)*(1.-plinth));
+			col=mix(col,vec3(.53,.67,.10),stair_band(zig,10.,blur)*(1.-plinth));
+			col=mix(col,vec3(.14,.49,.67),stair_band(zig,14.,blur)*(1.-plinth));
+			vec2 clinker=UV*vec2(2.55,7.5);
+			clinker.x+=.5*mod(floor(clinker.y),2.);
+			float joints=inset(fract(clinker)-.5,vec2(.473,.455),clamp(fwidth(clinker)*.6,vec2(.008),vec2(.27)));
+			col*=mix(1.,.82+.14*joints+.075*hash(floor(clinker)),distance_blend);
+			col=mix(col,vec3(.21,.22,.21),plinth);
+			p.y=mix(p.y,UV.y/3.45-.53,plinth);
+			vec2 wh=mix(vec2(.312,.312),vec2(.415,.405),plinth);
+			float open_bay=1.-end_wall*(1.-plinth);
+			float window=inset(p,wh,aa)*open_bay;
+			float glass=inset(p,wh-vec2(.034,.026),aa)*open_bay;
+			glass*=smoothstep(.012-aa.x,.031+aa.x,abs(p.x-.086));
+			vec3 r=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).xyz;
+			vec3 glazing=mix(vec3(.035,.054,.065),vec3(.31,.43,.51),smoothstep(-.13,.47,r.y+rng*.17));
+			glazing*=mix(.58,1.,smoothstep(-.32,.24,p.y));
+			glazing=mix(glazing,vec3(.44,.42,.37),step(.77,rng)*step(.21,abs(p.x))*.73);
+			col*=1.-.27*inset(p+vec2(0.,.018),wh+vec2(.03),aa)*distance_blend*open_bay;
+			col=mix(col,vec3(.085,.098,.10),window);
+			col=mix(col,glazing,glass);
+			rough=mix(.68,.18,glass);
+			METALLIC=.12*glass;
+			EMISSION=vec3(.97,.62,.31)*night*glass*step(.71,rng)*.84;
 		}else if(kind>13.5 && kind<14.5){
 			vec2 t=vec2(dot(pos.xz,vec2(.867,.498)),pos.y)*vec2(1.7,4.4);
 			t.x+=.5*mod(floor(t.y),2.);

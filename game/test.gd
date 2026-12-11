@@ -19,7 +19,8 @@ func run():
 		6:[Vector2(-1117,755),16.],
 		7:[Vector2(-936,565),16.6],
 		8:[Vector2(-1174,983),6.1],
-		10:[Vector2(-1700,1310),52.5]
+		10:[Vector2(-1700,1310),52.5],
+		13:[Vector2(-1222,-471),85.]
 	}
 	if not require(g.city.leaves.get_shader_parameter("canopy") and g.sky.sky_mat.get_shader_parameter("field"),"generated textures"):return
 	for i in g.ui.atlas.SPOTS.size():
@@ -39,6 +40,16 @@ func run():
 			for span in g.city.district.Otrada.BRIDGES:
 				for n in 21:
 					if not require(not g.city.obstacle(span[0].lerp(span[1],n/20.)),"bridge clearance"):return
+		if i==13:
+			var blocks=0
+			for entry in g.city.loaded.values():
+				for wall in entry.walls:
+					if g.city.Korsakova.palette(wall[0][0],wall[3])>=0: blocks+=1
+			if not require(blocks>=8,"estate footprint coverage"):return
+			var duplicate := PackedVector2Array([Vector2(-1280,-600),Vector2(-1270,-604),Vector2(-1270,-596)])
+			if not require(g.city.Korsakova.same_ring(duplicate, PackedVector2Array([duplicate[2],duplicate[0],duplicate[1]])),
+				"rotated duplicate ring"):return
+
 		if i==11:
 			for j in 8:
 				if not require(g.city.district.props.has("metro_"+str(j)),"metro pavilion "+str(j)):return

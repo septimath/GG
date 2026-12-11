@@ -3,6 +3,7 @@ const Batch=preload("res://world/batch.gd")
 const Models=preload("res://art/models.gd")
 const PALETTE=["d4c8b5","b88067","e0d5bd","c1c3bd","b8b2a8","c6cccd","c8b79b","d6b99c"]
 const District=preload("res://world/district.gd")
+const Korsakova=preload("res://world/korsakova.gd")
 var district
 var region
 var mat=ShaderMaterial.new()
@@ -119,7 +120,9 @@ func pump():
 		var surface=ground.attach(node,mat)
 		surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var buildings=Batch.new()
-		for poly in data[0]: building(buildings,entry,poly)
+		var polys=data[0]
+		if id.x in [-6,-5,-4] and id.y in [-3,-2]: polys=Korsakova.remove_overlays(polys)
+		for poly in polys: building(buildings,entry,poly)
 		buildings.attach(node,mat)
 		district.populate(id,entry,data)
 		if entry.balconies.size():
@@ -201,6 +204,11 @@ func building(b,entry,poly):
 	var seed_=absi(hash(key))
 	var base=region.altitude(pts[0])
 	var landmark=District.identity(pts,h)
+	var estate=Korsakova.palette(pts,h)
+	if estate>=0:
+		# Keep the roof and window rows aligned across the clipped tall wings.
+		# Separate buildings keep their local datum so a hillside cannot float their entrances.
+		base=region.altitude(Korsakova.datum(estate) if h in [88.,92.] else Korsakova.center(pts))
 	match landmark:
 		"fort":
 			base=region.altitude(District.FORT)
@@ -216,6 +224,7 @@ func building(b,entry,poly):
 	if poly[2]!="": tint=Color(poly[2]).lerp(Color("ccbeb0"),.44)
 	if landmark in ["panel","tower"]: tint=Color("d4d2c8")
 	if special: tint=Color("dadbdd")
+	if estate>=0: tint=Color("d8dad4")
 	if edits.has(key): tint=Color(edits[key])
 	var rings=[]
 	var cursor=0
@@ -236,6 +245,9 @@ func building(b,entry,poly):
 			var up=Vector3.UP*(top-bottom)
 			var n=(up.cross(d-a)).normalized()
 			var width=p.distance_to(q)
+			if estate>=0:
+				Korsakova.facade(b,a,d,n,up,base,estate,tint,ring,region)
+				continue
 			var blank=h>=16 and width<14.8 and not special
 			var pattern=0 if landmark=="panel" else seed_%15
 			if h>=11 and h<92 and not special and not blank and width>14 and rings.size()==1:

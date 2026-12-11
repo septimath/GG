@@ -107,6 +107,7 @@ func setup(game):
 			place.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	button(v,"Метро «Отрадное»",atlas.choose.bind(11))
 	button(v,"Отрада  ·  мост через Лихоборку",atlas.choose.bind(12))
+	button(v,"ЖК  ·  Римского-Корсакова, 11",atlas.choose.bind(13))
 	button(v,"Хачатуряна  ·  витрины",atlas.choose.bind(10))
 	label(v,"ТОЧКИ СТАРТА  /  СВАО",13,MINT)
 	for i in 6:
