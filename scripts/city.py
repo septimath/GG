@@ -4,9 +4,9 @@ from pathlib import Path
 import mapbox_vector_tile, mapbox_earcut
 import numpy as np
 from PIL import Image, ImageDraw, ImageColor
-from scipy.ndimage import map_coordinates, convolve1d
+from scipy.ndimage import map_coordinates
 from shapely.geometry import box, shape
-from shapely import affinity, contains_xy
+from shapely import affinity
 
 SRC = Path('site/world')
 OUT = Path('game/data')
@@ -145,10 +145,10 @@ mapped=sum(len(c[2]) for c in chunks.values())
 for i in range(-32,32):
     for j in range(-42,42):
         if not district.intersects(box(i*256-600,j*256-600,i*256+856,j*256+856)): continue
-        for _ in range(250):
+        for _ in range(315):
             x,y=i*256+rng.randrange(256),j*256+rng.randrange(256)
             kind=scatter.getpixel(pixels([(x,y)])[0])
-            if rng.random() < (0,.09,.24,.98)[kind]:
+            if rng.random() < (0,.22,.43,.98)[kind]:
                 chunks[i,j][2].append([x,y,-rng.randint(4,17)])
 index={}
 with (OUT/'city.bin').open('wb') as out:

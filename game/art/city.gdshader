@@ -31,12 +31,12 @@ void fragment(){
 	if(!FRONT_FACING) NORMAL=-NORMAL;
 	if(kind<0.5){
 		vec2 t=uv*.155;
-		col=grass ? texture(grass_diff,t).rgb*vec3(.86,1.05,.82) : vec3(.20,.32,.11);
+		col=grass ? texture(grass_diff,t).rgb*vec3(.42,.59,.38) : vec3(.20,.32,.11);
 		if(grass){
 			rough=texture(grass_rough,t).r;
 			NORMAL_MAP=texture(grass_nor_gl,t).rgb;
 			NORMAL_MAP_DEPTH=.42;
-			col*=.81+texture(grass_diff,uv*.016).g*.9;
+			col*=.65+texture(grass_diff,uv*.016).g*.68;
 		}
 		cover=snow;
 	}else if(kind<1.5){
@@ -46,9 +46,9 @@ void fragment(){
 		float path=step(w*.5,x);
 		float sidewalk=max(path,1.0-step(3.,w));
 		vec2 t=uv*.21;
-		vec3 road=asphalt ? texture(asphalt_diff,t).rgb*.82 : vec3(.10,.11,.13);
+		vec3 road=asphalt ? texture(asphalt_diff,t).rgb*.68 : vec3(.10,.11,.13);
 		vec3 walk=concrete ? texture(concrete_diff,uv*.28).rgb : vec3(.39,.37,.34);
-		col=mix(road,walk*.9,sidewalk);
+		col=mix(road*vec3(.70,.81,.96),walk*.66,sidewalk);
 		rough=asphalt ? texture(asphalt_rough,t).r : .76;
 		if(asphalt){
 			NORMAL_MAP=texture(asphalt_nor_gl,t).rgb;

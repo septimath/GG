@@ -10,7 +10,7 @@ boot_splash/bg_color=Color(0.043, 0.09, 0.13, 1)
 [display]
 window/size/viewport_width=1152
 window/size/viewport_height=720
-window/stretch/mode="canvas_items"
+window/stretch/mode="disabled"
 window/stretch/aspect="expand"
 
 [rendering]

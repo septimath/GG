@@ -1,0 +1,266 @@
+extends CanvasLayer
+const Atlas=preload("res://ui/atlas.gd")
+const BG=Color("10232c")
+const CARD=Color("203944")
+const MINT=Color("adf3bf")
+const MUTED=Color("acc5c9")
+var root
+var map_screen=Control.new()
+var atlas=Atlas.new()
+var side=ScrollContainer.new()
+var options=ScrollContainer.new()
+var hud=Control.new()
+var lat=LineEdit.new()
+var lon=LineEdit.new()
+var info
+var stats
+var status
+var note
+var meter
+var dot
+var panel
+var paint
+var color=ColorPickerButton.new()
+var selected
+var touch={}
+var settings={}
+var quality
+var spawn
+var zoom_box
+var banner
+var links
+
+func rect(node,x,y,w,h):
+	node.position=Vector2(x,y)
+	node.size=Vector2(w,h)
+
+func style(bg,r=9,pad=12):
+	var s=StyleBoxFlat.new()
+	s.bg_color=bg
+	s.set_corner_radius_all(r)
+	s.set_content_margin_all(pad)
+	return s
+
+func label(parent,title,fs=16,col=Color.WHITE,boxed=false):
+	var l=Label.new()
+	l.text=title
+	l.add_theme_color_override("font_color",col)
+	l.add_theme_font_size_override("font_size",fs)
+	if boxed: l.add_theme_stylebox_override("normal",style(Color("0e222dec"),9,10))
+	parent.add_child(l)
+	return l
+
+func button(parent,title,action,primary=false):
+	var b=Button.new()
+	b.text=title
+	b.focus_mode=Control.FOCUS_NONE
+	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	b.custom_minimum_size.y=47 if primary else 39
+	b.add_theme_font_size_override("font_size",17 if primary else 15)
+	for state in ["normal","hover","pressed","focus"]:
+		var bg=MINT if primary else CARD
+		b.add_theme_stylebox_override(state,style(bg if state=="normal" else bg.lightened(.15),9,8))
+		b.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",BG if primary else Color.WHITE)
+	parent.add_child(b)
+	b.pressed.connect(action)
+	return b
+
+func column(scroll):
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.add_theme_stylebox_override("panel",style(BG,0,22))
+	var v=VBoxContainer.new()
+	v.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation",9)
+	scroll.add_child(v)
+	return v
+
+func setup(game):
+	root=game
+	add_child(map_screen)
+	map_screen.add_child(atlas)
+	atlas.region=root.region
+	atlas.clip_contents=true
+	atlas.picked.connect(pick)
+	atlas.mouse_default_cursor_shape=Control.CURSOR_CROSS
+	map_screen.add_child(side)
+	var v=column(side)
+	label(v,"МОСКВА     /     СВАО",14,MINT)
+	label(v,"EarthWalk",41)
+	label(v,"Выберите точку на карте",16,MUTED)
+	var row=HBoxContainer.new()
+	v.add_child(row)
+	for field in [lat,lon]:
+		field.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		field.custom_minimum_size=Vector2(0,40)
+		field.add_theme_stylebox_override("normal",style(CARD,8,8))
+		field.text_submitted.connect(func(_s):submit())
+		row.add_child(field)
+	spawn=button(v,"Начать прогулку",submit,true)
+	info=label(v,"",14,MUTED)
+	info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	label(v,"ТОЧКИ СТАРТА",13,MINT)
+	for i in Atlas.SPOTS.size():
+		var b=button(v,"   0%d     %s"%[i+1,["Отрадное","Останкино  ·  ВДНХ","Бабушкинский","Бибирево","Северный","Отрадное  ·  ул. Хачатуряна"][i]],atlas.choose.bind(i))
+		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	links=HBoxContainer.new()
+	v.add_child(links)
+	if OS.has_feature("web"):
+		button(links,"Классика",open_link.bind("classic.html"))
+		button(links,"Windows",open_link.bind("EarthWalk-Windows.zip"))
+		button(links,"Лицензии",open_link.bind("credits.txt"))
+	else:
+		button(links,"Лицензии",open_link.bind("https://septimath.github.io/GG/credits.txt"))
+	label(v,"© OpenStreetMap contributors\nOpenMapTiles   ·   Mapzen Terrain",13,MUTED)
+	zoom_box=VBoxContainer.new()
+	map_screen.add_child(zoom_box)
+	for s in ["+","-","СВАО"]:
+		button(zoom_box,s,zoom_map.bind(s))
+	banner=label(map_screen,"  Карта СВАО    /    Выбор места старта  ",15,Color.WHITE,true)
+	atlas.choose(0)
+	add_child(hud)
+	hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	status=label(hud,"EarthWalk",15,Color.WHITE,true)
+	note=label(hud,"",15,MINT,true)
+	stats=label(hud,"",14,Color.WHITE,true)
+	stats.hide()
+	dot=label(hud,"+",22)
+	meter=label(hud,"",16,Color.WHITE,true)
+	panel=button(hud,"Настройки   Esc",func():root.menu(not options.visible))
+	hud.add_child(options)
+	var menu=column(options)
+	button(menu,"Продолжить",func():root.menu(false),true)
+	button(menu,"Карта   ·   M",root.show_map)
+	label(menu,"ИЗОБРАЖЕНИЕ",13,MINT)
+	quality=choice(menu,"quality","Графика",["Эконом","Баланс","Высокая"],1)
+	choice(menu,"distance","Дальность",["320 м","490 м","700 м","950 м"],1)
+	choice(menu,"light","Свет",["День","Закат","Пасмурно","Ночь"],0)
+	choice(menu,"season","Покров",["Лето","Снег","Глубокий снег"],0)
+	choice(menu,"snow","Снегопад",["Нет","Лёгкий","Сильный","Метель"],0)
+	choice(menu,"labels","Места",["Скрыть","Показать"],1)
+	choice(menu,"traffic","Машины",["0","10","25","40","60"],1)
+	choice(menu,"people","Люди",["0","10","25","50","75","100","150","200"],0)
+	label(menu,"УПРАВЛЕНИЕ",13,MINT)
+	var row2=HBoxContainer.new()
+	menu.add_child(row2)
+	button(row2,"Камера  V",root.change_view)
+	button(row2,"Полёт  F",root.fly)
+	button(row2,"FPS  F3",func():stats.visible=not stats.visible)
+	label(menu,"WASD  ·  движение      Shift  ·  бег\nПробел ×2  ·  полёт      Ctrl  ·  быстрее\nПробел / Shift  ·  высота     C  ·  фасад",14,MUTED)
+	label(menu,"ГАРАЖ",13,MINT)
+	choice(menu,"model","Кузов",["Седан","Кроссовер"],0)
+	paint=ColorPickerButton.new()
+	paint.color=Color("297699")
+	paint.custom_minimum_size.y=32
+	menu.add_child(paint)
+	button(menu,"Подать машину   ·   G",root.vehicle)
+	var cars=HBoxContainer.new()
+	menu.add_child(cars)
+	button(cars,"На дорогу  R",root.reset_car)
+	button(cars,"Удалить",root.remove_car)
+	choice(menu,"audio","Двигатель",["Без звука","Со звуком"],0)
+	label(menu,"G  ·  вход / выход      H  ·  фары\nПробел  ·  ручной тормоз",14,MUTED)
+	button(menu,"Обновить окружение",root.refresh)
+	options.hide()
+	var edit=VBoxContainer.new()
+	hud.add_child(edit)
+	edit.name="Facade"
+	label(edit,"Цвет фасада",16,MINT,true)
+	edit.add_child(color)
+	color.custom_minimum_size=Vector2(210,44)
+	button(edit,"Сохранить",save_color.bind(false),true)
+	button(edit,"Сбросить цвет",save_color.bind(true))
+	button(edit,"Отмена",edit.hide)
+	edit.hide()
+	if DisplayServer.is_touchscreen_available():
+		for k in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_SPACE,KEY_SHIFT]:
+			var b=button(hud,["W","A","S","D","+","-"][touch.size()],func():pass)
+			touch[k]=b
+	hud.hide()
+	get_viewport().size_changed.connect(layout)
+	layout()
+
+func open_link(path):
+	if OS.has_feature("web"):
+		JavaScriptBridge.get_interface("window").open(path,"_blank")
+	else: OS.shell_open(path)
+
+func zoom_map(s):
+	if s=="СВАО":
+		atlas.center=Vector2.ZERO
+		atlas.zoom=minf(atlas.size.y/21000,atlas.size.x/15000)
+		atlas.queue_redraw()
+	else: atlas.scale_at(1.5 if s=="+" else .66667,atlas.size*.5)
+
+func pick(point):
+	if not root.region.contains(point):
+		info.text="Выберите место внутри границы СВАО"
+		return false
+	var geo=root.region.geo(point)
+	lat.text="%.6f"%geo.y
+	lon.text="%.6f"%geo.x
+	atlas.pin=point
+	atlas.queue_redraw()
+	info.text="Масштаб карты · колесо мыши"
+	return true
+
+func submit():
+	if not lat.text.is_valid_float() or not lon.text.is_valid_float() or absf(lat.text.to_float())>85:
+		info.text="Проверьте широту и долготу"
+		return
+	var pos=root.region.project(lon.text.to_float(),lat.text.to_float())
+	if pick(pos): root.enter(pos)
+
+func choice(v,key,title,items,index):
+	var row=HBoxContainer.new()
+	v.add_child(row)
+	var txt=label(row,title,15)
+	txt.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var sel=OptionButton.new()
+	sel.custom_minimum_size=Vector2(158,36)
+	for item in items: sel.add_item(item)
+	sel.select(index)
+	sel.focus_mode=Control.FOCUS_NONE
+	sel.add_theme_stylebox_override("normal",style(CARD,8,7))
+	row.add_child(sel)
+	settings[key]=index
+	sel.item_selected.connect(func(i):settings[key]=i;root.configure(key))
+	return sel
+
+func edit_facade(wall):
+	selected=wall[1]
+	color.color=wall[2]
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	hud.get_node("Facade").show()
+
+func save_color(reset):
+	root.city.paint(selected,"" if reset else color.color.to_html(false))
+	hud.get_node("Facade").hide()
+
+func layout():
+	var size=get_viewport().get_visible_rect().size
+	var w=size.x
+	var h=size.y
+	rect(map_screen,0,0,w,h)
+	rect(hud,0,0,w,h)
+	var small=w<730
+	if small:
+		rect(atlas,0,0,w,h*.48)
+		rect(side,0,h*.48,w,h*.52)
+	else:
+		rect(side,0,0,354,h)
+		rect(atlas,354,0,w-354,h)
+	rect(zoom_box,w-85,22,62,145)
+	banner.visible=w>840
+	rect(banner,380,22,300,42)
+	rect(status,16,15,200,40)
+	rect(stats,16,66,294,100)
+	rect(note,16,h-61,5,40)
+	rect(dot,w*.5-7,h*.5-15,18,32)
+	rect(panel,w-178,15,162,42)
+	rect(options,w-minf(362,w),0,minf(362,w),h)
+	rect(meter,w*.5-99,h-70,198,46)
+	rect(hud.get_node("Facade"),w*.5-110,h*.5-116,220,232)
+	var i=0
+	for k in touch:
+		rect(touch[k],24+[58,0,58,116,0,58][i],h-194+[0,55,55,55,-54,-54][i],52,50)
+		i+=1
