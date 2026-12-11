@@ -1,11 +1,12 @@
 """Compile OpenMapTiles + Terrarium into indexed, independently zipped city cells."""
-import json, math, zlib, collections, io, random
+import json, math, zlib, collections, random
 from pathlib import Path
 import mapbox_vector_tile, mapbox_earcut
 import numpy as np
 from PIL import Image, ImageDraw, ImageColor
 from scipy.ndimage import map_coordinates
 from shapely.geometry import box, shape
+import shapely
 from shapely import affinity
 
 SRC = Path('site/world')
@@ -54,6 +55,27 @@ def heights():
               for i in (-1,0,1) for j in (-1,0,1))/16
     assert 50 < avg.min() < avg.max() < 350, (avg.min(),avg.max())
     (OUT/'dem.bin').write_bytes(np.rint(avg*100).astype('<i2').tobytes())
+
+def vegetation_filter():
+    """Check exact distances including lanes across cell seams, after raster scatter."""
+    records=np.array([r for chunk in chunks.values() for r in chunk[1]])
+    lines=shapely.linestrings(records[:,:4].reshape((-1,2,2)))
+    widths=records[:,4]
+    # Half carriageway + modeled sidewalk + room for a trunk and nearby shrub.
+    clearance=widths*.5+np.where(widths>=6,1.65,0)+1.15
+    roads=shapely.STRtree(lines)
+    generated=np.array([row[:2] for c in chunks.values() for row in c[2] if row[2]<0])
+    keep=np.ones(len(generated),dtype=bool)
+    for offset in range(0,len(generated),20000):
+        points=shapely.points(generated[offset:offset+20000])
+        ti,ri=roads.query(points,predicate="dwithin",distance=clearance.max())
+        conflict=shapely.distance(points[ti],lines[ri])<clearance[ri]
+        keep[ti[conflict]+offset]=False
+    accepted=iter(keep)
+    for c in chunks.values():
+        c[2]=[row for row in c[2] if row[2]>=0 or next(accepted)]
+    assert next(accepted,None) is None
+    print('Procedural trees excluded from roads:',len(keep)-int(keep.sum()))
 
 def cell(x,y):
     return chunks[int(x//CELL),int(y//CELL)]
@@ -150,6 +172,7 @@ for i in range(-32,32):
             kind=scatter.getpixel(pixels([(x,y)])[0])
             if rng.random() < (0,.22,.43,.98)[kind]:
                 chunks[i,j][2].append([x,y,-rng.randint(4,17)])
+vegetation_filter()
 index={}
 with (OUT/'city.bin').open('wb') as out:
     for (i,j),data in sorted(chunks.items()):

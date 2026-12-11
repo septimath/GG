@@ -137,8 +137,12 @@ func configure(key):
 	city.mat.set_shader_parameter("snow",[0.,.68,1.][s.season])
 	traffic.auto_count=[0,10,25,40,60][s.traffic]
 	traffic.ped_count=[0,10,25,50,75,100,150,200][s.people]
-	if key in ["quality","distance","labels"] and active:
-		refresh()
+	if key=="labels" and active: refresh()
+	if key=="distance" and active:
+		city.last=Vector2i(999,999)
+		city.update_area(p)
+	if key=="quality" and active:
+		city.apply_quality(p)
 		frames.clear()
 		frame_time=0
 	if key in ["model"] and car.visible: car.mesh=Models.car(city.mat,ui.paint.color,s.model==1)

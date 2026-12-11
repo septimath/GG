@@ -32,9 +32,11 @@ func run():
 			g.reset_car()
 			g.vehicle()
 			g.remove_car()
+			var original=g.city.loaded.values()[0].node
 			for q in [0,2]:
 				g.ui.settings.quality=q
 				g.configure("quality")
+				if not require(is_instance_valid(original) and not original.is_queued_for_deletion(),"quality cache"):return
 				g.ui.settings.snow=q
 				g.configure("snow")
 				g.ui.settings.people=1

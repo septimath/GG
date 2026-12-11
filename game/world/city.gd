@@ -16,7 +16,6 @@ var radius=490
 var edits={}
 var names=true
 var failure=false
-var clock=0
 
 func setup(source):
 	region=source
@@ -71,6 +70,17 @@ func update_lod(id,p):
 	for pair in entry.woods:
 		pair[0].multimesh.mesh=trees[pair[1]] if near else far_trees[pair[1]]
 
+func apply_quality(p):
+	# Keep the decoded district, collision rings and meshes across preset changes.
+	for id in loaded:
+		var entry=loaded[id]
+		if entry.rails:
+			entry.rails.visible=quality!=0
+			entry.rails.visibility_range_end=265 if quality==1 else 385
+		for pair in entry.woods:
+			pair[0].multimesh.visible_instance_count=pair[2][quality]
+		update_lod(id,p)
+
 func pump():
 	var start=Time.get_ticks_usec()
 	while queue.size() and Time.get_ticks_usec()-start<4200:
@@ -81,7 +91,7 @@ func pump():
 			continue
 		var node=Node3D.new()
 		add_child(node)
-		var entry={"node":node,"walls":[],"roads":data[1],"balconies":[],"woods":[],"near":true}
+		var entry={"node":node,"walls":[],"roads":data[1],"rails":null,"balconies":[],"woods":[],"near":true}
 		loaded[id]=entry
 		var ground=Batch.new()
 		var base=Vector2(id)*256
@@ -103,21 +113,31 @@ func pump():
 		buildings.attach(node,mat)
 		if entry.balconies.size():
 			var rails=Models.instances(node,balcony,entry.balconies)
+			entry.rails=rails
+			rails.visible=quality!=0
 			rails.visibility_range_end=265 if quality==1 else 385
 			rails.visibility_range_end_margin=18
 			entry.balconies.clear()
 		Models.instances(node,lamp,lamps)
-		var poses=[[],[],[]]
+		var poses=[[[],[],[]],[[],[],[]],[[],[],[]]]
 		for row in data[2]:
 			var h=absf(row[2])
 			var seed_=absi(hash(Vector2(row[0],row[1])))
-			if row[2]<0 and seed_%100>=[30,68,100][quality]: continue
+			var tier=0 if row[2]>=0 or seed_%100<30 else (1 if seed_%100<68 else 2)
 			var xf=Transform3D(Basis(Vector3.UP,float(seed_%628)*.01).scaled(Vector3.ONE*h),region.point(Vector2(row[0],row[1])))
-			poses[seed_%3].append(xf)
-			if quality>0 and seed_%4==0:
-				poses[2].append(Transform3D(Basis.from_scale(Vector3(2.8,1.7,2.8)),xf.origin+Vector3(1,-.5,1)))
+			poses[seed_%3][tier].append(xf)
+			if seed_%4==0:
+				poses[2][maxi(tier,1)].append(Transform3D(Basis.from_scale(Vector3(2.8,1.7,2.8)),xf.origin+Vector3(1,-.5,1)))
 		for i in 3:
-			if not poses[i].is_empty(): entry.woods.append([Models.instances(node,trees[i],poses[i]),i])
+			var combined=[]
+			var counts=[]
+			for group in poses[i]:
+				combined.append_array(group)
+				counts.append(combined.size())
+			if counts[2]:
+				var grove=Models.instances(node,trees[i],combined)
+				grove.multimesh.visible_instance_count=counts[quality]
+				entry.woods.append([grove,i,counts])
 		update_lod(id,Vector2(last)*64+Vector2(32,32))
 		if names:
 			for row in data[3].slice(0,8):
@@ -185,7 +205,7 @@ func building(b,entry,poly):
 			var up=Vector3.UP*(top-bottom)
 			var n=(up.cross(d-a)).normalized()
 			var width=p.distance_to(q)
-			if quality and h>=11 and h<92 and width>14 and rings.size()==1:
+			if h>=11 and h<92 and width>14 and rings.size()==1:
 				var outward=n
 				if Geometry2D.is_point_in_polygon((p+q)*.5+Vector2(n.x,n.z)*.2,ring): outward=-n
 				var basis=Basis(Vector3.UP,atan2(outward.x,outward.z))
