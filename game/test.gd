@@ -33,7 +33,11 @@ func run():
 		if landmarks.has(i):
 			var wall=g.city.obstacle(landmarks[i][0])
 			if not require(wall and is_equal_approx(wall[3],landmarks[i][1]),"landmark "+str(i)):return
-		if i==7 and not require(g.city.district.props.has("subway_entrance") and g.city.district.props.has("bus_stop"),"transit"):return
+		if i==7 and not require(g.city.district.props.has("metro_0") and g.city.district.props.has("bus_stop"),"transit"):return
+		if i==11:
+			for j in 8:
+				if not require(g.city.district.props.has("metro_"+str(j)),"metro pavilion "+str(j)):return
+			if not require(g.city.obstacle(Vector2(-916,630))!=null,"metro collision"):return
 		if i==0:
 			g.change_view()
 			g.fly()

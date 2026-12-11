@@ -70,7 +70,7 @@ func _ready():
 	audio.volume_db=-16
 	print("EW MAP ",Time.get_ticks_msec())
 	if OS.has_feature("web"):
-		var places={"#fort":6,"#baikonur":7,"#park":8,"#avenue":9,"#shops":10}
+		var places={"#fort":6,"#baikonur":7,"#park":8,"#avenue":9,"#shops":10,"#metro":11}
 		var fragment=JavaScriptBridge.get_interface("window").location.hash
 		if places.has(fragment):
 			ui.atlas.choose(places[fragment])
@@ -86,7 +86,7 @@ func enter(pos):
 	vertical=0.
 	yaw=1.59
 	pitch=.09
-	for spot in [[6,2.76,.175],[7,-.18,.244],[8,-.516,.074],[9,-.512,.025],[10,.98,.23]]:
+	for spot in [[6,2.76,.175],[7,-.18,.244],[8,-.516,.074],[9,-.512,.025],[10,.98,.23],[11,2.625,.12]]:
 		var coords=ui.atlas.SPOTS[spot[0]]
 		if p.distance_to(region.project(coords[0],coords[1]))<2:
 			yaw=spot[1]

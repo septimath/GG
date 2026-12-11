@@ -1,4 +1,5 @@
 extends RefCounted
+const Metro=preload("res://art/metro.gd")
 const Batch=preload("res://world/batch.gd")
 const Models=preload("res://art/models.gd")
 const Street=preload("res://art/street.gd")
@@ -65,6 +66,11 @@ func populate(id,entry,data):
 			var key=r[2]
 			var yaw=r[3]
 			var p=region.point(point,.12)
+			if key=="subway_entrance":
+				var portal=Metro.entrance(r)
+				if portal>=0:
+					Metro.place(self,b,groups,entry,portal)
+					continue
 			add(groups,key,p,yaw)
 			if key=="subway_entrance":
 				for side in [0.,PI]:

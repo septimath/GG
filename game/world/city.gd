@@ -189,6 +189,7 @@ func building(b,entry,poly):
 	var pts=PackedVector2Array()
 	var xy=poly[4]
 	for i in range(0,xy.size(),2): pts.append(Vector2(xy[i],xy[i+1]))
+	if District.Metro.shell(pts,h): return
 	var key="%.1f,%.1f"%[xy[0],xy[1]]
 	var seed_=absi(hash(key))
 	var base=region.altitude(pts[0])

@@ -21,6 +21,13 @@ static func prop(key,mat):
 	var b=Batch.new()
 	match key:
 		"bench": bench(b,Vector3.ZERO)
+		"bin":
+			Models.limb(b,Vector3.ZERO,Vector3.UP*.8,.21,.26,STEEL)
+			Models.limb(b,Vector3.UP*.76,Vector3.UP*.82,.274,.274,PALE)
+			Models.limb(b,Vector3.UP*.82,Vector3.UP*.83,.21,.21,Color("171e20"))
+			for i in 12:
+				var a=i*TAU/12
+				b.box(Vector3(.24*sin(a),.44,.24*cos(a)),Vector3(.088,.63,.041),WOOD,a)
 		"light":
 			Models.limb(b,Vector3.ZERO,Vector3.UP*4.2,.072,.044,STEEL)
 			b.box(Vector3.UP*4.28,Vector3(.37,.23,.37),Color("fff0c2"),0,true)
