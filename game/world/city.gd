@@ -5,7 +5,9 @@ const PALETTE=["d4c8b5","b88067","e0d5bd","c1c3bd","b8b2a8","c6cccd","c8b79b","d
 var region
 var mat=ShaderMaterial.new()
 var trees=[]
+var far_trees=[]
 var lamp
+var balcony
 var loaded={}
 var queue=[]
 var last=Vector2i(999,999)
@@ -27,8 +29,11 @@ func setup(source):
 			if tex: mat.set_shader_parameter(name_+suffix,tex)
 			else: complete=false
 		mat.set_shader_parameter(name_,complete)
-	for i in 3: trees.append(Models.tree(mat,i))
+	for i in 3:
+		trees.append(Models.tree(mat,i))
+		far_trees.append(Models.tree(mat,i,true))
 	lamp=Models.lamp(mat)
+	balcony=Models.balcony(mat)
 	if FileAccess.file_exists("user://colors.json"):
 		edits=JSON.parse_string(FileAccess.get_file_as_string("user://colors.json"))
 
@@ -44,6 +49,7 @@ func update_area(p):
 	if last==center: return
 	last=center
 	var id=Vector2i((p/256).floor())
+	for key in loaded: update_lod(key,p)
 	queue.clear()
 	var r=ceili(radius/256.)+1
 	for i in range(-r,r+1):
@@ -57,6 +63,14 @@ func update_area(p):
 			loaded[key].node.queue_free()
 			loaded.erase(key)
 
+func update_lod(id,p):
+	var entry=loaded[id]
+	var near=(Vector2(id)*256+Vector2(128,128)).distance_to(p)<[0,255,375][quality]
+	if entry.near==near: return
+	entry.near=near
+	for pair in entry.woods:
+		pair[0].multimesh.mesh=trees[pair[1]] if near else far_trees[pair[1]]
+
 func pump():
 	var start=Time.get_ticks_usec()
 	while queue.size() and Time.get_ticks_usec()-start<4200:
@@ -67,7 +81,7 @@ func pump():
 			continue
 		var node=Node3D.new()
 		add_child(node)
-		var entry={"node":node,"walls":[],"roads":data[1],"labels":[]}
+		var entry={"node":node,"walls":[],"roads":data[1],"balconies":[],"woods":[],"near":true}
 		loaded[id]=entry
 		var ground=Batch.new()
 		var base=Vector2(id)*256
@@ -87,6 +101,11 @@ func pump():
 		var buildings=Batch.new()
 		for poly in data[0]: building(buildings,entry,poly)
 		buildings.attach(node,mat)
+		if entry.balconies.size():
+			var rails=Models.instances(node,balcony,entry.balconies)
+			rails.visibility_range_end=265 if quality==1 else 385
+			rails.visibility_range_end_margin=18
+			entry.balconies.clear()
 		Models.instances(node,lamp,lamps)
 		var poses=[[],[],[]]
 		for row in data[2]:
@@ -97,7 +116,9 @@ func pump():
 			poses[seed_%3].append(xf)
 			if quality>0 and seed_%4==0:
 				poses[2].append(Transform3D(Basis.from_scale(Vector3(2.8,1.7,2.8)),xf.origin+Vector3(1,-.5,1)))
-		for i in 3: Models.instances(node,trees[i],poses[i])
+		for i in 3:
+			if not poses[i].is_empty(): entry.woods.append([Models.instances(node,trees[i],poses[i]),i])
+		update_lod(id,Vector2(last)*64+Vector2(32,32))
 		if names:
 			for row in data[3].slice(0,8):
 				var label=Label3D.new()
@@ -164,6 +185,18 @@ func building(b,entry,poly):
 			var up=Vector3.UP*(top-bottom)
 			var n=(up.cross(d-a)).normalized()
 			var width=p.distance_to(q)
+			if quality and h>=11 and h<92 and width>14 and rings.size()==1:
+				var outward=n
+				if Geometry2D.is_point_in_polygon((p+q)*.5+Vector2(n.x,n.z)*.2,ring): outward=-n
+				var basis=Basis(Vector3.UP,atan2(outward.x,outward.z))
+				var bays=roundi(width/3.25)
+				for bay in range(bays):
+					if (bay+seed_%15)%5: continue
+					var mid=a.lerp(d,(bay+.5)/bays)+outward*.01
+					for floor_id in range(1,mini(26,floori(h/3.05))):
+						mid.y=base+floor_id*3.05+.19
+						if mid.y>bottom and entry.balconies.size()<240:
+							entry.balconies.append(Transform3D(basis,mid))
 			b.quad(a,d,d+up,a+up,n,Vector2(0,bottom-base),Vector2(maxf(1,roundf(width/3.25))*3.25,h))
 	entry.walls.append([rings,key,tint,h])
 	b.kind=Vector2(3 if h==0 else 4,0)

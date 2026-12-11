@@ -5,7 +5,7 @@ mkdir -p build/godot
 cd build/godot
 url=https://github.com/godotengine/godot-builds/releases/download/4.8-stable
 for archive in Godot_v4.8-stable_{linux.x86_64.zip,export_templates.tpz}; do
-  if ! grep -F "  $archive" ../../scripts/godot.sha512 | sha512sum -c -; then
+  if [[ ! -s "$archive" ]] || ! grep -F "  $archive" ../../scripts/godot.sha512 | sha512sum -c -; then
     curl -fSL --retry 3 --max-time 720 -o "$archive.tmp" "$url/$archive"
     mv "$archive.tmp" "$archive"
   fi

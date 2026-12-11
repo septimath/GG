@@ -4,6 +4,8 @@ from pathlib import Path
 site=Path('site')
 source=site/(sys.argv[1]+'.html')
 s=source.read_text().replace('lang="en"','lang="ru"')
+(site/'earthwalk.svg').write_bytes(Path('scripts/icon.svg').read_bytes())
+s=s.replace('</head>', '<link rel="icon" type="image/svg+xml" href="./earthwalk.svg"></head>')
 assert 'const GODOT_THREADS_ENABLED = false;' in s
 config=json.loads(re.search(r'const GODOT_CONFIG = (.*);',s)[1])
 for name,expected in config['fileSizes'].items():

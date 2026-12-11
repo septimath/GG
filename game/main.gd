@@ -30,8 +30,7 @@ var last_message=0
 var frames=[]
 var started=0
 var ready_ms=-1
-var max_cells=0
-var mobile=false
+var frame_time=0
 
 func _ready():
 	if not region.read():
@@ -51,6 +50,7 @@ func _ready():
 	lamp.visible=false
 	car.hide()
 	avatar.hide()
+	cam.set_cull_mask_value(2,false)
 	cam.near=.13
 	cam.fov=72
 	ui.setup(self)
@@ -85,6 +85,8 @@ func enter(pos):
 	active=true
 	ready_ms=-1
 	started=Time.get_ticks_msec()
+	frames.clear()
+	frame_time=0
 	ui.hud.show()
 	ui.map_screen.hide()
 	ui.options.hide()
@@ -97,7 +99,6 @@ func refresh():
 	traffic.clear()
 	city.reset()
 	city.update_area(p)
-	max_cells=city.queue.size()
 
 func show_map():
 	active=false
@@ -127,7 +128,7 @@ func configure(key):
 	city.radius=[320,490,700,950][s.distance]
 	city.names=s.labels==1
 	cam.far=city.radius+450
-	get_viewport().scaling_3d_scale=[.60,.82,1.][s.quality]
+	get_viewport().scaling_3d_scale=[.54,.80,1.][s.quality]
 	sky.apply(s.light,s.quality,city.radius)
 	sky.flakes.emitting=s.snow>0
 	sky.flakes.amount=[1,180,480,750][s.snow]
@@ -136,7 +137,10 @@ func configure(key):
 	city.mat.set_shader_parameter("snow",[0.,.68,1.][s.season])
 	traffic.auto_count=[0,10,25,40,60][s.traffic]
 	traffic.ped_count=[0,10,25,50,75,100,150,200][s.people]
-	if key in ["quality","distance","labels"] and active: refresh()
+	if key in ["quality","distance","labels"] and active:
+		refresh()
+		frames.clear()
+		frame_time=0
 	if key in ["model"] and car.visible: car.mesh=Models.car(city.mat,ui.paint.color,s.model==1)
 	sound()
 	print("EW SETTINGS ",key," ",s[key])
@@ -224,6 +228,7 @@ func vehicle():
 		p=car_pos
 		driving=true
 		lift=0.
+		vertical=0.
 		pitch=-.21
 		yaw=car_yaw
 		lamp.visible=ui.settings.light==3
@@ -251,6 +256,13 @@ func _input(e):
 		if k==KEY_ESCAPE:
 			menu(not ui.options.visible)
 			get_viewport().set_input_as_handled()
+			return
+		if k in [KEY_1,KEY_2,KEY_3]:
+			var preset=k-KEY_1
+			ui.quality.select(preset)
+			ui.settings.quality=preset
+			configure("quality")
+			tell("Графика   ·   "+ui.quality.get_item_text(preset))
 			return
 		if k==KEY_M: show_map();return
 		if k==KEY_F3:
@@ -332,7 +344,8 @@ func camera():
 	if car.mesh and (driving or car.visible):
 		car.position=region.point(car_pos,.17)
 		car.rotation.y=car_yaw
-		car.visible=not (driving and cabin)
+		car.visible=true
+		car.layers=2 if driving and cabin else 1
 	cam.rotation=Vector3(pitch,yaw,0)
 	var back=cam.basis.z
 	cam.position=point+Vector3.UP*1.78
@@ -350,9 +363,9 @@ func _process(delta):
 	city.pump()
 	if ready_ms<0 and city.queue.is_empty():
 		safe_spawn()
-		ready_ms=now-started
+		ready_ms=Time.get_ticks_msec()-started
 		print("EW WORLD ",ready_ms," ms ",city.loaded.size()," cells")
-	if ready_ms>=0 and not ui.options.visible and not ui.hud.get_node("Facade").visible:
+	if ready_ms>=0 and not city.failure and not ui.options.visible and not ui.hud.get_node("Facade").visible:
 		yaw+=axis(KEY_LEFT,KEY_RIGHT)*dt*1.6
 		pitch=clampf(pitch+axis(KEY_UP,KEY_DOWN)*dt,-1.42,1.42)
 		if driving: drive(dt)
@@ -360,19 +373,25 @@ func _process(delta):
 		traffic.tick(p,dt)
 	camera()
 	ui.meter.visible=driving and not ui.options.visible
+	ui.note.position.y=ui.hud.size.y-(132 if driving else 72)
 	ui.meter.text="    %03d км/ч       %s   "%[roundi(absf(speed)*3.6),"R" if speed<0 else "D"]
 	if now-last_message>6500: ui.note.hide()
-	frames.append(delta*1000)
+	if ready_ms<0:
+		ui.status.text="Подготовка улиц  ·  %d%%"%roundi(100.*city.loaded.size()/maxi(1,city.loaded.size()+city.queue.size()))
+	if frame_time and now-frame_time<2000: frames.append(now-frame_time)
+	frame_time=now
 	if frames.size()>180: frames.pop_front()
-	if now-last_stats>400:
+	if ready_ms>=0 and now-last_stats>400:
 		last_stats=now
 		var name_="Авто" if driving else ("Полёт" if flying else "Прогулка")
 		var geo=region.geo(p)
 		ui.status.text=" СВАО   /   %s    ·    %03d° "%[name_,posmod(roundi(-rad_to_deg(yaw)),360)]
 		if city.queue.size(): ui.status.text+="  %d/%d"%[city.loaded.size(),city.loaded.size()+city.queue.size()]
 		if city.failure: ui.status.text="Ошибка данных · Обновите окружение"
-		if ui.stats.visible:
+		if ui.stats.visible and frames.size():
 			var sorted=frames.duplicate()
 			sorted.sort()
-			ui.stats.text="FPS  %d    ·    P95  %.1f мс\n%.6f   %.6f   ·   %.1f м\nУчастки  %d    ·    Агенты  %d\nСтарт  %d мс    ·    Память  %.1f МиБ\nВызовы отрисовки  %d"%[Engine.get_frames_per_second(),sorted[int(.95*sorted.size())],geo.y,geo.x,region.altitude(p)+lift,city.loaded.size(),traffic.agents.size(),ready_ms,OS.get_static_memory_usage()/1048576.,RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
+			var memory=OS.get_static_memory_usage()
+			var memory_label="%.1f МиБ"%(memory/1048576.) if memory>0 else "н/д"
+			ui.stats.text="FPS  %d    ·    P95  %.1f мс\n%.6f   %.6f   ·   %.1f м\nУчастки  %d    ·    Агенты  %d\nСтарт  %d мс    ·    Память  %s\nВызовы отрисовки  %d"%[Engine.get_frames_per_second(),sorted[int(.95*sorted.size())],geo.y,geo.x,region.altitude(p)+lift,city.loaded.size(),traffic.agents.size(),ready_ms,memory_label,RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
 			print("EW STATS ",ui.stats.text.replace("\n"," "))

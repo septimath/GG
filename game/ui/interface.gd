@@ -121,6 +121,7 @@ func setup(game):
 	hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	status=label(hud,"EarthWalk",15,Color.WHITE,true)
 	note=label(hud,"",15,MINT,true)
+	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	stats=label(hud,"",14,Color.WHITE,true)
 	stats.hide()
 	dot=label(hud,"+",22)
@@ -130,7 +131,7 @@ func setup(game):
 	var menu=column(options)
 	button(menu,"Продолжить",func():root.menu(false),true)
 	button(menu,"Карта   ·   M",root.show_map)
-	label(menu,"ИЗОБРАЖЕНИЕ",13,MINT)
+	label(menu,"ИЗОБРАЖЕНИЕ   /   1   2   3",13,MINT)
 	quality=choice(menu,"quality","Графика",["Эконом","Баланс","Высокая"],1)
 	choice(menu,"distance","Дальность",["320 м","490 м","700 м","950 м"],1)
 	choice(menu,"light","Свет",["День","Закат","Пасмурно","Ночь"],0)
@@ -254,9 +255,10 @@ func layout():
 	rect(banner,380,22,300,42)
 	rect(status,16,15,200,40)
 	rect(stats,16,66,294,100)
-	rect(note,16,h-61,5,40)
+	rect(note,16,h-72,minf(w-32,548),42)
 	rect(dot,w*.5-7,h*.5-15,18,32)
-	rect(panel,w-178,15,162,42)
+	panel.text="Меню" if w<480 else "Настройки   Esc"
+	rect(panel,w-95 if w<480 else w-178,15,78 if w<480 else 162,42)
 	rect(options,w-minf(362,w),0,minf(362,w),h)
 	rect(meter,w*.5-99,h-70,198,46)
 	rect(hud.get_node("Facade"),w*.5-110,h*.5-116,220,232)

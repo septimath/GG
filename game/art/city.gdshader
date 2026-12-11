@@ -97,7 +97,17 @@ void fragment(){
 		METALLIC=.38;
 	}else{
 		cover=snow*max(0.,dot(NORMAL,VIEW_MATRIX[1].xyz));
-		if(kind>4.5) EMISSION=col*night*2.2;
+		if(kind>4.5 && kind<5.5) EMISSION=col*night*2.2;
+		if(kind>5.5 && kind<6.5){
+			rough=.11;
+			METALLIC=.45;
+			col*=vec3(.66,.84,.99);
+		}
+		if(kind>6.5) {
+			vec3 wp=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+			col*=.76+texture(grass_diff,(wp.xy+wp.zy*.65)*.9).g*.53;
+			rough=.88;
+		}
 	}
 	ALBEDO=mix(col,vec3(.86,.91,.98),clamp(cover,0.,1.));
 	ROUGHNESS=clamp(rough,.11,1.);
