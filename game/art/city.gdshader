@@ -16,7 +16,7 @@ uniform float night;
 uniform float signal_phase;
 varying vec3 pos;
 void vertex(){
-	if(UV2.x>12.5){
+	if(UV2.x>12.5 && UV2.x<13.5){
 		float hip=abs(UV2.y)>1.5 ? 1.34 : .86;
 		float angle=.39*sign(UV2.y)*sin(TIME*5.7+COLOR.r*9.);
 		float y=VERTEX.y-hip;
@@ -132,7 +132,7 @@ void fragment(){
 			col*=.86+.12*hash(floor(t));
 			if(concrete) col*=.68+.67*texture(concrete_diff,UV*.19).g;
 		}else if(kind>8.5 && kind<9.5){
-			vec2 t=vec2(UV.x,UV.y/1.78);
+			vec2 t=vec2(UV.x,(pos.y+.91)/1.78);
 			vec2 aa=clamp(fwidth(t)*.7,vec2(.004),vec2(.3));
 			float pane=inset(fract(t)-.5,vec2(.477),aa);
 			float seed=hash(floor(t));
@@ -155,6 +155,14 @@ void fragment(){
 			float lens=1.-smoothstep(.43,.51,length(UV-.5));
 			col=mix(vec3(.05),col*(.21+.79*lit),lens);
 			EMISSION=col*lit*lens*2.1;
+		}else if(kind>13.5 && kind<14.5){
+			vec2 t=vec2(dot(pos.xz,vec2(.867,.498)),pos.y)*vec2(1.7,4.4);
+			t.x+=.5*mod(floor(t.y),2.);
+			vec2 aa=clamp(fwidth(t)*.64,vec2(.004),vec2(.32));
+			col*=.76+.18*inset(fract(t)-.5,vec2(.478),aa);
+			col*=.88+.13*hash(floor(t));
+			rough=.34;
+			METALLIC=.13;
 		}else if(kind>11.5 && kind<12.5){
 			vec2 t=UV/vec2(.95,.56);
 			vec2 aa=clamp(fwidth(t)*.55,vec2(.006),vec2(.3));

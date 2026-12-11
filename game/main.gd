@@ -69,10 +69,13 @@ func _ready():
 	audio.stream=wave
 	audio.volume_db=-16
 	print("EW MAP ",Time.get_ticks_msec())
-	if OS.has_feature("web"):
-		var places={"#fort":6,"#baikonur":7,"#park":8,"#avenue":9,"#shops":10,"#metro":11}
+	if "--ew-bench" in OS.get_cmdline_user_args():
+		benchmark.call_deferred()
+	elif OS.has_feature("web"):
+		var places={"#fort":6,"#baikonur":7,"#park":8,"#avenue":9,"#shops":10,"#metro":11,"#otrada":12}
 		var fragment=JavaScriptBridge.get_interface("window").location.hash
-		if places.has(fragment):
+		if fragment=="#bench": benchmark.call_deferred()
+		elif places.has(fragment):
 			ui.atlas.choose(places[fragment])
 			ui.submit()
 
@@ -86,7 +89,7 @@ func enter(pos):
 	vertical=0.
 	yaw=1.59
 	pitch=.09
-	for spot in [[6,2.76,.175],[7,-.18,.244],[8,-.516,.074],[9,-.512,.025],[10,.98,.23],[11,2.625,.12]]:
+	for spot in [[6,2.76,.175],[7,-.18,.244],[8,-.516,.074],[9,-.512,.025],[10,.98,.23],[11,2.625,.12],[12,.867,-.068]]:
 		var coords=ui.atlas.SPOTS[spot[0]]
 		if p.distance_to(region.project(coords[0],coords[1]))<2:
 			yaw=spot[1]
@@ -379,6 +382,8 @@ func _process(delta):
 	city.pump()
 	if ready_ms<0 and city.queue.is_empty():
 		safe_spawn()
+		frames.clear()
+		frame_time=0
 		ready_ms=Time.get_ticks_msec()-started
 		print("EW WORLD ",ready_ms," ms ",city.loaded.size()," cells")
 	if ready_ms>=0 and not city.failure and not ui.options.visible and not ui.hud.get_node("Facade").visible:
@@ -411,3 +416,29 @@ func _process(delta):
 			var memory_label="%.1f МиБ"%(memory/1048576.) if memory>0 else "н/д"
 			ui.stats.text="FPS  %d    ·    P95  %.1f мс\n%.6f   %.6f   ·   %.1f м\nУчастки  %d    ·    Агенты  %d\nСтарт  %d мс    ·    Память  %s\nВызовы отрисовки  %d"%[Engine.get_frames_per_second(),sorted[int(.95*sorted.size())],geo.y,geo.x,region.altitude(p)+lift,city.loaded.size(),traffic.agents.size(),ready_ms,memory_label,RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
 			print("EW STATS ",ui.stats.text.replace("\n"," "))
+
+# Same fixed view for CI and local profiling. Wall time excludes load and warm-up.
+func benchmark():
+	ui.atlas.choose(11)
+	ui.submit()
+	for i in 500:
+		await get_tree().process_frame
+		if ready_ms>=0: break
+	if ready_ms<0 or city.failure or city.obstacle(p):
+		printerr("EW BENCH FAILED")
+		if not OS.has_feature("web"): get_tree().quit(1)
+		return
+	for i in 30: await get_tree().process_frame
+	var sample=[]
+	var start=Time.get_ticks_usec()
+	var last=start
+	for i in 60:
+		await get_tree().process_frame
+		var now=Time.get_ticks_usec()
+		sample.append((now-last)*.001)
+		last=now
+	sample.sort()
+	var context="headless" if DisplayServer.get_name()=="headless" else RenderingServer.get_video_adapter_name()
+	var fps="n/a" if context=="headless" else "%.2f"%(60000000./(last-start))
+	print("EW BENCH ",OS.get_name()," ",context," ",get_viewport().size," metro balanced frames=60 fps=",fps," p95_ms=%.2f"%sample[56]," load_ms=",ready_ms," agents=",traffic.agents.size())
+	if not OS.has_feature("web"): get_tree().quit()

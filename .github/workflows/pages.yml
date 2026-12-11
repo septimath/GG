@@ -53,8 +53,40 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
-  deploy:
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-client
+          path: site/EarthWalk-Windows.zip
+          compression-level: 0
+          retention-days: 3
+  windows:
     needs: build
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-client
+      - name: Start packaged game and measure metro scene
+        shell: pwsh
+        run: |
+          Expand-Archive EarthWalk-Windows.zip -DestinationPath client
+          cd client
+          function Invoke-EarthWalk([string]$mode, [string]$log) {
+            $proc = Start-Process -FilePath .\EarthWalk.exe -ArgumentList "$mode --log-file $log -- --ew-bench" -PassThru
+            if (-not $proc.WaitForExit(120000)) { $proc.Kill() }
+            if (Test-Path $log) {
+              Get-Content $log | Out-Host
+              return ($proc.ExitCode -eq 0 -and (Select-String -Path $log -Pattern 'EW BENCH Windows' -Quiet) -and !(Select-String -Path $log -Pattern 'SCRIPT ERROR:' -Quiet))
+            }
+            return $false
+          }
+          if (!(Invoke-EarthWalk '--headless' 'smoke.log')) { throw 'Windows smoke test failed' }
+          if (!(Invoke-EarthWalk '--resolution 960x640 --rendering-driver opengl3_angle --disable-vsync --audio-driver Dummy' 'render.log')) {
+            Write-Warning 'No rendered sample on this hosted runner. Do not report headless FPS.'
+          }
+  deploy:
+    needs: [build, windows]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

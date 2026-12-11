@@ -21,6 +21,40 @@ static func prop(key,mat):
 	var b=Batch.new()
 	match key:
 		"bench": bench(b,Vector3.ZERO)
+		"planter":
+			b.box(Vector3.UP*.25,Vector3(2.65,.5,.92),Color("83776d"))
+			b.box(Vector3.UP*.49,Vector3(2.72,.095,1.),Color("b3a898"))
+			b.box(Vector3.UP*.54,Vector3(2.56,.05,.86),Color("403b30"))
+			var rng=RandomNumberGenerator.new()
+			rng.seed=261
+			for j in 54:
+				var p=Vector3(rng.randf_range(-1.22,1.22),.54,rng.randf_range(-.39,.39))
+				var height=rng.randf_range(.18,.41)
+				var tip=p+Vector3.UP*height
+				for i in 4:
+					var radial=Vector3.RIGHT.rotated(Vector3.UP,j+i*PI*.5)
+					b.tint=Color("436535").lightened(rng.randf()*.14)
+					b.tri(p-radial*.074,p+radial*.074,tip+radial.cross(Vector3.UP)*.15)
+				b.tint=[Color("f8ece2"),Color("b83c69"),Color("8742a3")][j%3]
+				var span=Vector3(.065,0,0).rotated(Vector3.UP,j)
+				var v=Vector3.UP*.054
+				b.quad(tip-span-v,tip+span-v,tip+span+v,tip-span+v,Vector3.UP)
+		"terrace":
+			Models.limb(b,Vector3.ZERO,Vector3.UP*2.93,.044,.033,STEEL)
+			Models.limb(b,Vector3.UP*.71,Vector3.UP*.8,.68,.68,WOOD)
+			for i in 12:
+				var a=Vector3.RIGHT.rotated(Vector3.UP,TAU*i/12)*1.91+Vector3.UP*2.36
+				var c=a.rotated(Vector3.UP,TAU/12)
+				b.tint=Color("e9c1a4") if i%2 else Color("d7a481")
+				b.tri(a,c,Vector3.UP*2.95)
+				b.quad(a,c,c-Vector3.UP*.14,a-Vector3.UP*.14,Vector3.UP)
+			for i in 4:
+				var yaw=i*PI*.5
+				var p=Vector3.BACK.rotated(Vector3.UP,yaw)*1.07
+				b.box(p+Vector3.UP*.45,Vector3(.55,.095,.54),WOOD,yaw)
+				b.box(p*1.23+Vector3.UP*.74,Vector3(.55,.5,.077),WOOD,yaw)
+				for s in [-1,1]:
+					b.box(p+Vector3.UP*.23+Vector3.RIGHT.rotated(Vector3.UP,yaw)*s*.21,Vector3(.052,.46,.5),STEEL,yaw)
 		"bin":
 			Models.limb(b,Vector3.ZERO,Vector3.UP*.8,.21,.26,STEEL)
 			Models.limb(b,Vector3.UP*.76,Vector3.UP*.82,.274,.274,PALE)

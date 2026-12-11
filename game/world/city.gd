@@ -266,6 +266,8 @@ func building(b,entry,poly):
 			b.box(Vector3(p.x,top+1.62,p.y),Vector3(3.3,.13,2.7),Color("555962"))
 
 func obstacle(p,water=true):
+	if water and District.Otrada.in_water(p) and not District.Otrada.on_bridge(p):
+		return [[],"lihoborka",Color("326b79"),0.]
 	var cell_xy=Vector2i((p/256).floor())
 	for key in loaded:
 		if absi(key.x-cell_xy.x)>1 or absi(key.y-cell_xy.y)>1: continue

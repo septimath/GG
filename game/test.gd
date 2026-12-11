@@ -34,6 +34,11 @@ func run():
 			var wall=g.city.obstacle(landmarks[i][0])
 			if not require(wall and is_equal_approx(wall[3],landmarks[i][1]),"landmark "+str(i)):return
 		if i==7 and not require(g.city.district.props.has("metro_0") and g.city.district.props.has("bus_stop"),"transit"):return
+		if i==12:
+			if not require(g.city.obstacle(Vector2(-2081.4,2034.2))!=null,"river barrier"):return
+			for span in g.city.district.Otrada.BRIDGES:
+				for n in 21:
+					if not require(not g.city.obstacle(span[0].lerp(span[1],n/20.)),"bridge clearance"):return
 		if i==11:
 			for j in 8:
 				if not require(g.city.district.props.has("metro_"+str(j)),"metro pavilion "+str(j)):return

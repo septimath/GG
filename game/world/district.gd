@@ -1,4 +1,5 @@
 extends RefCounted
+const Otrada=preload("res://world/otrada.gd")
 const Metro=preload("res://art/metro.gd")
 const Batch=preload("res://world/batch.gd")
 const Models=preload("res://art/models.gd")
@@ -90,9 +91,12 @@ func populate(id,entry,data):
 					size=Vector2(16,10)
 					color=Color("929693")
 				paving(b,point,0.,size,color,.043,4)
+	Otrada.populate(self,id,b,groups)
 	if owns(id,FORT): fort(b,parent,groups)
-	if owns(id,BAIK): baikonur(b,parent,groups)
-	if owns(id,STORE): shops(b,parent)
+	if owns(id,BAIK):
+		baikonur(b,parent,groups)
+		forecourt(b,groups)
+	if owns(id,STORE): shops(b,parent,groups)
 	if owns(id,STAGE): theatre(b,parent,groups)
 	if owns(id,ROAD): crossing(b,parent)
 	if id.x>=-6 and id.x<=-5 and id.y>=3 and id.y<=5: boulevard(id,b,parent,groups)
@@ -179,6 +183,12 @@ func fort(b,parent,groups):
 	for row in [[-15,"М.ВИДЕО"],[12,"СПОРТ"],[41,"КИНО"],[69,"МАРКЕТ"]]:
 		b.box(at(p,yaw,row[0],11.3,1.2),Vector3(19,4.9,.25),MILK,yaw)
 		sign_text(parent,at(p,yaw,row[0],11.3,1.39),yaw,row[1],1.59,Color("c02f31"))
+	for h in [1.38,2.92]:
+		for x in [-9.3,9.3]:
+			b.box(at(entrance,yaw,x,h,3.13),Vector3(3.32,.061,.086),METAL,yaw)
+	for x in [-15,-10,10,15]:
+		var q=at(entrance,yaw,x,0,7.5)
+		add(groups,"planter",region.point(Vector2(q.x,q.z),.06),yaw)
 	for x in range(-80,81,5):
 		var q=at(p,yaw,x,0,9)
 		q=region.point(Vector2(q.x,q.z))
@@ -196,38 +206,74 @@ func fort(b,parent,groups):
 			rows[(n+j)%4].append(Transform3D(Basis(Vector3.UP,1.057+PI*(j%2)),origin))
 	for i in 4: Models.instances(parent,cars[i],rows[i])
 
+func forecourt(b,groups):
+	# Paved pedestrian link from the cinema to the northern entrances.
+	var yaw=-.521
+	paving(b,Vector2(-916,620),yaw,Vector2(41,42),Color("b9b1a6"),.086)
+	paving(b,Vector2(-886,629),yaw,Vector2(17,33),Color("aaa398"),.085)
+	for side in [-1,1]:
+		for i in 3:
+			var q=Vector2(-913.4,625.7)+Vector2(.867,.498)*side*5.3+Vector2(.5,-.866)*(3.8+6*i)
+			if side<0 and i==0: continue
+			var face=yaw+side*PI*.5
+			add(groups,"planter",region.point(q,.095),face)
+			if i==1: add(groups,"light",region.point(q+Vector2(1.26,-2.2),.09),face)
+	for i in 4:
+		var q=Vector2(-891,615)+Vector2(-5.22,9.1)*i
+		add(groups,"bench",region.point(q,.093),yaw-PI*.5)
+		add(groups,"bin",region.point(q+Vector2(.8,-1.4),.093),yaw)
+	for i in range(-3,4):
+		var q=Vector2(-913.4,625.7)+Vector2(.867,.498)*i*2.6+Vector2(8.4,-14.55)
+		paving(b,q,yaw,Vector2(.15,19),Color("766f65"),.094,4)
+
 func baikonur(b,parent,groups):
 	var yaw=-.521
 	var p=region.point(BAIK)
 	paving(b,BAIK+Vector2(-9,15),yaw,Vector2(67,34),Color("b8b0a3"))
-	curtain(b,at(p,yaw,0,-1.1,.14),yaw,43.3,6.05,28,1.7)
-	curtain(b,at(p,yaw,-4,4.9,.18),yaw,34,11.5,26,2.83)
-	for i in 40:
-		var x=i*1.1-21.45
-		var h=clampf(5.4+(x+10)*.7,5.4,16.35)
-		var z=.88+2.6*cos(x*.07)
-		b.box(at(p,yaw,x,(16.4+h)*.5,z),Vector3(1.14,16.65-h,.53),MILK,yaw+.18*sin(x*.07))
-		b.box(at(p,yaw,x,5,z),Vector3(1.18,.53,.65),MILK,yaw)
-		b.box(at(p,yaw,x,16.75,z),Vector3(1.14,.32,.63),METAL,yaw)
-	for x in [-18,-13,-8,-3,2,7,12,17]:
-		b.box(at(p,yaw,x,2.15,2.02),Vector3(.29,5,.33),MILK,yaw)
+	# Smooth diagonal ceramic skin around a continuous curved blue curtain wall.
+	var last=[]
+	for i in 57:
+		var x=43.3*(i/56.-.5)
+		var u=clampf((x+21.)/25.,0.,1.)
+		var h=4.85+10.07*(1.-u*u*(3.-2.*u))
+		var z=.49+2.45*cos(x*.070)
+		var row=[at(p,yaw,x,-.91,z),at(p,yaw,x,h,z),at(p,yaw,x,h,z+.24),at(p,yaw,x,16.88,z+.24)]
+		if i>0:
+			var normal=Vector3.BACK.rotated(Vector3.UP,yaw+.17*sin(x*.07))
+			b.kind=Vector2(9,0)
+			b.tint=GLASS
+			b.quad(last[0],row[0],row[1],last[1],normal,Vector2((i-1)*.5,0),Vector2(i*.5,h+.91))
+			b.kind=Vector2(14,0)
+			b.tint=Color("d6dadd")
+			b.quad(last[2],row[2],row[3],last[3],normal)
+			b.tint=METAL
+			b.kind=Vector2(4,0)
+			b.quad(last[1],row[1],row[2],last[2],Vector3.DOWN)
+		if i%2==0: b.box(at(p,yaw,x,(h-.9)/2,z+.02),Vector3(.069,h+.92,.105),DARK,yaw)
+		b.box(at(p,yaw,x,16.84,z+.18),Vector3(.79,.14,.54),METAL,yaw+.17*sin(x*.07))
+		last=row
+	for x in [-19,-14,-9,-4,1,6,11,16,21]:
+		b.box(at(p,yaw,x,1.94,1.95),Vector3(.16,5,.27),DARK,yaw)
 	b.box(at(p,yaw,0,12.2,-26),Vector3(36,15,38),Color("b6b7b7"),yaw)
-	b.box(at(p,yaw,0,4.2,3.03),Vector3(14,.22,3.43),DARK,yaw)
-	for x in [-9,-5,-1,3,7,11,15]:
-		b.box(at(p,yaw,x,17.71,4.08),Vector3(.095,2.09,.09),METAL,yaw)
-	for x in [-2.5,2.5]:
-		doors(b,at(p,yaw,x,.19,2.21),yaw)
-	sign_text(parent,at(p,yaw,-6,18.75,4.2),yaw,"Байконур",2.52,MILK,250)
-	sign_text(parent,at(p,yaw,9.8,18.8,4.2),yaw,"место\nвстречи",.96,MILK,200)
-	sign_text(parent,at(p,yaw,12,11.4,3.48),yaw,"КИНО",1.33,Color("bf4235"))
+	b.box(at(p,yaw,-13,4.04,3.),Vector3(14,.22,4.23),DARK,yaw)
+	for x in [-16.,-11.]:
+		doors(b,at(p,yaw,x,.02,2.94),yaw)
+	b.box(at(p,yaw,12,9,2.61),Vector3(15.8,1.86,.5),DARK,yaw+.123)
+	sign_text(parent,at(p,yaw,12,9,2.92),yaw+.123,"КИНО     •     КАФЕ     •     МАГАЗИНЫ",.57,LIGHT,140)
+	sign_text(parent,at(p,yaw,1.2,13.44,3.49),yaw,"Байконур",2.34,DARK,250)
+	sign_text(parent,at(p,yaw,1.2,11.61,3.46),yaw,"место встречи",.84,DARK,180)
+	for j in 4:
+		var q=at(p,yaw,1.5+j*4.85,0,6.7)
+		add(groups,"terrace",region.point(Vector2(q.x,q.z),.05),yaw)
 	for i in [-1,1]:
 		for j in 3:
-			var q=at(p,yaw,(j*5+8)*i,0,9)
+			var q=at(p,yaw,(j*5+8)*i,0,10.8)
 			q=region.point(Vector2(q.x,q.z),.06)
 			add(groups,"bench",q,yaw)
+			add(groups,"planter",at(q,yaw,0,0,-1),yaw)
 			add(groups,"light",at(q,yaw,2,0,0),yaw)
 
-func shops(b,parent):
+func shops(b,parent,shop_groups):
 	var yaw=.2685
 	var p=region.point(STORE)
 	paving(b,STORE+Vector2(1.3,4.7),yaw,Vector2(86,9.8),Color("aea69c"),.044)
@@ -238,6 +284,9 @@ func shops(b,parent):
 	b.box(at(p,yaw,0,4.61,.61),Vector3(85,.25,1.74),MILK,yaw)
 	for x in [-32,-16,-4,12,28]:
 		doors(b,at(p,yaw,x,-.11,.5),yaw)
+	for x in [-38,-22,3,20,37]:
+		var q=at(p,yaw,x,0,2.4)
+		add(shop_groups,"planter",region.point(Vector2(q.x,q.z),.05),yaw)
 	for row in [[-29,"АПТЕКА"],[-5,"АТЕЛЬЕ"],[24,"ЧАЙХАНА"]]:
 		sign_text(parent,at(p,yaw,row[0],3.79,1.47),yaw,row[1],.82,LIGHT)
 	var side=region.point(Vector2(-1604.5,1300.65))
@@ -347,6 +396,7 @@ func crossing(b,_parent):
 			for h in [.32,.94]: b.box(p+Vector3.UP*h,Vector3(2,.06,.06),METAL,.249)
 
 func clearance(q):
+	if Otrada.nearby(q) and (Otrada.in_water(q,1.6) or Otrada.on_bridge(q,1.)): return true
 	if q.x> -1800 and q.x< -870 and q.y>520 and q.y<1450:
 		if (q-BAIK).rotated(.521).abs().x<25 and absf((q-BAIK).rotated(.521).y-14)<16: return true
 		var plaza=(q-STAGE).rotated(.515)
@@ -358,6 +408,7 @@ func clearance(q):
 
 # These are illustrative plantings. Positive height keeps them visible on low.
 func greens(id,rows):
+	Otrada.grove(self,id,rows)
 	if id.x< -8 or id.x> -4 or id.y<2 or id.y>5: return
 	var rng=RandomNumberGenerator.new()
 	rng.seed=4623
