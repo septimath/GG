@@ -17,6 +17,8 @@ const KargopolskayaShop=preload("res://world/kargopolskaya_shop.gd")
 const Karg11=preload("res://world/kargopolskaya_11.gd")
 const OtradnoyeSouth=preload("res://world/otradnoye_south.gd")
 const OtradnoyeNorth=preload("res://world/otradnoye_north.gd")
+const Vdnh=preload("res://world/vdnh_landmarks.gd")
+const GreenPark=preload("res://world/greenpark.gd")
 const Seams=preload("res://world/building_seams.gd")
 var seams=Seams.new()
 var lowrise=Lowrise.new()
@@ -177,8 +179,12 @@ func pump():
 		var polys=data[0]
 		if not distant and id.x in [-6,-5,-4] and id.y in [-3,-2]: polys=Korsakova.remove_overlays(polys)
 		if not distant and id.y==5 and id.x in [-6,-7]: polys=Khachaturyana.replace(buildings,entry,polys,region,edits,mat)
+		if GreenPark.is_cell(id): polys=GreenPark.apply(id,buildings,entry,polys,region,edits,distant)
+		var vdnh_cell:bool=id in Vdnh.CELLS
+		if vdnh_cell: Vdnh.own(id,buildings,entry,region,distant)
 		var shape_patches:Dictionary=seams.patches.get(id,{})
 		for poly in polys:
+			if vdnh_cell and not Vdnh.kind_of(id,poly).is_empty(): continue
 			var seam:Dictionary=shape_patches.get(Seams.key(poly),{}) if not shape_patches.is_empty() else {}
 			if seam.is_empty() or poly!=seam.source:
 				building(buildings,entry,poly,distant)

@@ -30,6 +30,11 @@
 | [Воркаут в сквере](https://septimath.github.io/GG/#workout) | Открытые турники и отдельная зона тренажёров |
 | [Школа Гречанинова](https://septimath.github.io/GG/#grechaninov) | Северный бульвар, 7к1, плиточный фасад и синий вход |
 | [Тренажёры в сквере](https://septimath.github.io/GG/#gym) | Навесы над тренажёрами и теннисными столами |
+| [ВДНХ](https://septimath.github.io/GG/#vdnh) | Арка главного входа, [Центральный павильон](https://septimath.github.io/GG/#vdnh-center) и [фонтан](https://septimath.github.io/GG/#vdnh-fountain) |
+| [Останкинская башня](https://septimath.github.io/GG/#ostankino) | Сужающийся ствол, смотровые уровни и ступенчатая антенна |
+| [Green Park](https://septimath.github.io/GG/#greenpark) | Фасады на Сельскохозяйственной и [пешеходный бульвар](https://septimath.github.io/GG/#greenpark-boulevard) |
+| [Санникова / Хачатуряна](https://septimath.github.io/GG/#parkcorner) | Вход в сквер, три дорожки и посадки |
+| [Террасы у Байконура](https://septimath.github.io/GG/#north-terrace) | Цветники с бетонными кромками, скамьи и светильники |
 | [Санникова, 17](https://septimath.github.io/GG/#sann17) | Фасад жилого дома и полоса взрослых деревьев со стороны FORT |
 | [Двор Санникова, 17](https://septimath.github.io/GG/#sann17-yard) | Лиственные деревья вдоль проезда и у подхода к Декабристов, 8к4 |
 | [Северный бульвар](https://septimath.github.io/GG/#severnygreen) | Деревья и берёзы вдоль бульвара у школы Гречанинова |

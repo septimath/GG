@@ -2,6 +2,7 @@ extends RefCounted
 const Otradnoye=preload("res://world/otradnoye.gd")
 const StreetSolids=preload("res://world/street_solids.gd")
 const FortDetail=preload("res://world/fort_detail.gd")
+const NorthTerrace=preload("res://world/north_terrace.gd")
 const Otrada=preload("res://world/otrada.gd")
 const Metro=preload("res://art/metro.gd")
 const Batch=preload("res://world/batch.gd")
@@ -102,6 +103,7 @@ func populate(id,entry,data):
 	if owns(id,BAIK):
 		baikonur(b,parent,groups)
 		forecourt(b,groups)
+	if owns(id,NorthTerrace.CENTER): NorthTerrace.populate(self,b,entry.solids)
 	if owns(id,STORE): shops(b,parent,groups)
 	if id.x in [-6,-5] and id.y in [3,4]: Otradnoye.new(self,b,groups,entry).populate(id)
 	if owns(id,ROAD): crossing(b,parent,entry.solids)
@@ -330,6 +332,7 @@ func crossing(b,_parent,solids):
 			for h in [.32,.94]: b.box(p+Vector3.UP*h,Vector3(2,.06,.06),METAL,.249)
 
 func clearance(q):
+	if NorthTerrace.clears(q): return true
 	if Otrada.nearby(q) and (Otrada.in_water(q,1.6) or Otrada.on_bridge(q,1.)): return true
 	if q.x> -1800 and q.x< -870 and q.y>520 and q.y<1450:
 		if (q-BAIK).rotated(.521).abs().x<25 and absf((q-BAIK).rotated(.521).y-14)<16: return true
@@ -339,6 +342,7 @@ func clearance(q):
 
 # These are illustrative plantings. Positive height keeps them visible on low.
 func greens(id,rows):
+	if id.x==-4 and id.y in [1,2]: NorthTerrace.greens(id,rows)
 	Otrada.grove(self,id,rows)
 	if id.x in [-6,-5] and id.y in [3,4]: Otradnoye.grove(self,id,rows)
 	if id.x< -8 or id.x> -4 or id.y<2 or id.y>5: return

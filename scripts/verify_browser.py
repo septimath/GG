@@ -134,8 +134,15 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         expect('EW WORLD')
 
     for route,prefix,screenshot_var in [
+        ('vdnh', 'EW ENTER (1142.', 'VDNH_GATE_SCREENSHOT'),
+        ('vdnh-center', 'EW ENTER (897.', 'VDNH_CENTER_SCREENSHOT'),
+        ('vdnh-fountain', 'EW ENTER (691.', 'VDNH_FOUNTAIN_SCREENSHOT'),
+        ('ostankino', 'EW ENTER (-900.', 'OSTANKINO_SCREENSHOT'),
+        ('greenpark', 'EW ENTER (376.', 'GREENPARK_SCREENSHOT'),
+        ('greenpark-boulevard', 'EW ENTER (191.', 'GREENPARK_BOULEVARD_SCREENSHOT'),
         ('korsakova', 'EW ENTER (-1139.', 'KORSAKOVA_SCREENSHOT'),
         ('khachaturyana12', 'EW ENTER (-151', 'KHACHATURYANA_SCREENSHOT'),
+        ('parkcorner', 'EW ENTER (-1509.', 'PARK_CORNER_SCREENSHOT'),
         ('park', 'EW ENTER (-1191.', 'PARK_SCREENSHOT'),
         ('playground', 'EW ENTER (-128', 'PLAYGROUND_SCREENSHOT'),
         ('kargopolskaya', 'EW ENTER (-174', 'KARGOPOLSKAYA_SCREENSHOT'),
@@ -153,6 +160,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         ('foodcourt', 'EW FORT ENTER 0 floor 2', 'FOODCOURT_SCREENSHOT'),
         ('gym', 'EW ENTER (-120', 'GYM_SCREENSHOT'),
         ('sann17', 'EW ENTER (-1195.', 'SANNIKOVA_GREEN_SCREENSHOT'),
+        ('north-terrace', 'EW ENTER (-908.5', 'NORTH_TERRACE_SCREENSHOT'),
         ('sunset', 'EW ENTER (-929.', 'SUNSET_SCREENSHOT'),
         ('sann17-yard', 'EW ENTER (-127', 'SANNIKOVA_YARD_SCREENSHOT'),
         ('severnygreen', 'EW ENTER (-929.', 'SEVERNY_GREEN_SCREENSHOT'),

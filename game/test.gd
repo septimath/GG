@@ -143,6 +143,13 @@ func run():
 						if id==Vector2i(-5,3) and not row[3] and not require(g.city.prop_hit(row[0]),"new tree trunk solidity"):return
 			print("EW GREEN ",trees," trees ",shrubs," shrubs")
 			if not require(trees>=320 and trees<=535 and shrubs>=12 and shrubs<=72 and yard_trees>=40 and yard_trees<=80,"planting budget"):return
+		if g.ui.atlas.NAMES[i]=="Сквер · Санникова / Хачатуряна":
+			var corner=preload("res://world/park_corner.gd")
+			if not require(g.p.distance_to(corner.CAMERA)<.35 and absf(g.yaw+1.18)<.01,"park corner entry and orientation"):return
+			for arm in corner.ARMS:
+				for point in arm:
+					if not require(not g.city.obstacle(point) and not g.city.prop_hit(point),"three clear park paths"):return
+			if not require(g.city.prop_hit(Vector2(-1492,1192)),"park corner tree trunk"):return
 		if i==19:
 			var school=g.city.obstacle(Vector2(-907,358))
 			if not require(school!=null and school[3]>8.,"school shell and entrance collision"):return
@@ -222,5 +229,13 @@ func run():
 				if entry.far: far_cells+=1
 			if not require(far_cells>0,"distant lightweight layer prepared"):return
 		g.show_map()
+	var terrace=preload("res://world/north_terrace.gd")
+	g.enter(Vector2(-908.5,513.))
+	for frame in 300:
+		await process_frame
+		if g.ready_ms>=0: break
+	if not require(g.ready_ms>=0 and g.p.distance_to(Vector2(-908.5,513.))<.25,"Northern Boulevard terrace access"):return
+	if not require(g.city.prop_hit(terrace.q(-10.2,-4.9)) and not g.city.obstacle(terrace.CENTER),
+		"terrace retaining planters and open paved centre"):return
 	print("EW TEST OK")
 	quit()

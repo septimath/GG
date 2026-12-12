@@ -329,6 +329,56 @@ void fragment(){
 			col*=.88+.13*hash(floor(t));
 			rough=.34;
 			METALLIC=.13;
+		}else if(kind>18.5 && kind<21.5){
+			// Green Park: aluminium cassette reveals, true inclined bay faces
+			// and neutral panes. Geometry and shader share normalized bays.
+			vec2 f=vec2(fract(UV.x)-.5,UV.y-.5);
+			vec2 aa=clamp(fwidth(UV)*.63,vec2(.003),vec2(.25));
+			float mode=round(UV2.y);
+			float cell=hash(vec2(floor((pos.x+pos.z*.71)*.18),floor(pos.y*.32)));
+			float seam=inset(f,vec2(.488,.478),aa);
+			col*=.84+.16*seam;
+			if(kind<19.5 && mode!=2.0){
+				vec2 wh=mode==1.0?vec2(.299,.287):vec2(.345,.322);
+				if(mode==3.0) wh=vec2(.225,.322);
+				float frame=inset(f,wh+.026,aa);
+				float pane=inset(f,wh-.023,aa);
+				pane*=smoothstep(.006-aa.x,.021+aa.x,abs(f.x-.07))*
+					smoothstep(.004-aa.y,.018+aa.y,abs(f.y+.075));
+				if(mode==1.0 || mode==4.0){
+					float color_mask=inset(f-vec2(.393,0.),vec2(.078,.32),aa);
+					vec3 inset_color=mix(vec3(.51,.12,.24),vec3(.73,.47,.12),cell);
+					inset_color=mix(inset_color,vec3(.12,.40,.45),step(.60,cell));
+					col=mix(col,inset_color,color_mask*(mode==4.0 ? 1. : step(.51,cell)));
+				}
+				float reflection=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).y;
+				vec3 glass=mix(vec3(.035,.059,.072),vec3(.288,.418,.51),smoothstep(-.20,.29,reflection));
+				glass*=.58+.54*cell;
+				glass=mix(glass,vec3(.53,.49,.42),.42*step(.72,cell)*smoothstep(.11,.15,f.y));
+				col=mix(col,vec3(.083,.095,.10),frame);
+				col=mix(col,glass,pane);
+				rough=mix(.61,.19,pane);
+				EMISSION=vec3(.87,.55,.22)*night*pane*step(.79,cell)*(.33+.53*cell);
+			}else if(kind>19.5 && kind<20.5){
+				float frame=inset(f,vec2(.49,.486),aa);
+				float pane=inset(f,vec2(.467,.46),aa);
+				float rail=smoothstep(.012-aa.x,.026+aa.x,abs(f.x))*
+					smoothstep(.007-aa.y,.021+aa.y,abs(f.y-.277));
+				float refl=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).y;
+				vec3 glazing=mix(vec3(.046,.068,.073),vec3(.316,.467,.53),smoothstep(-.32,.37,refl));
+				float poster=inset(f+vec2(.225,.19),vec2(.082,.125),aa)*step(.48,cell)*(1.-mode);
+				glazing=mix(glazing,vec3(.67,.53,.29),.55*poster);
+				col=mix(vec3(.36,.38,.36),vec3(.072,.083,.086),frame);
+				col=mix(col,glazing,pane*rail);
+				if(mode>0.5)col=mix(col,vec3(.52,.55,.51),inset(f+vec2(.058,.015),vec2(.031,.011),aa));
+				rough=mix(.59,.20,pane);
+				EMISSION=vec3(.37,.22,.10)*night*pane*(.2+.35*cell);
+			}else if(kind>20.5){
+				// The AC recess is screened, not an open projecting balcony.
+				float louver=smoothstep(.30,.62,fract(UV.y*9.0));
+				col*=.46+.54*louver;
+				rough=.76;
+			}
 		}else if(kind>11.5 && kind<12.5){
 			vec2 t=UV/vec2(.95,.56);
 			vec2 aa=clamp(fwidth(t)*.55,vec2(.006),vec2(.3));

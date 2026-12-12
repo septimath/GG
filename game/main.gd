@@ -84,7 +84,7 @@ func _ready():
 	if "--ew-bench" in OS.get_cmdline_user_args():
 		benchmark.call_deferred()
 	elif OS.has_feature("web"):
-		var places={"#fort":6,"#baikonur":7,"#park":8,"#avenue":9,"#shops":10,"#metro":11,"#otrada":12,"#korsakova":13,"#khachaturyana12":14,"#kargopolskaya":15,"#chapel":16,"#sport":17,"#playground":18,"#grechaninov":19,"#workout":20,"#vvs":21,"#gym":22,"#fortmetro":23,"#sann17":24,"#school1411":25,"#school1411b":26,"#school962":27,"#pestelya5":28,"#pestelya9":29,"#dek26":30,"#severnygreen":31,"#kargopolskaya11":32,"#kargopolskaya11-front":33,"#sann17-yard":34}
+		var places={"#fort":6,"#baikonur":7,"#park":8,"#avenue":9,"#shops":10,"#metro":11,"#otrada":12,"#korsakova":13,"#khachaturyana12":14,"#kargopolskaya":15,"#chapel":16,"#sport":17,"#playground":18,"#grechaninov":19,"#workout":20,"#vvs":21,"#gym":22,"#fortmetro":23,"#sann17":24,"#school1411":25,"#school1411b":26,"#school962":27,"#pestelya5":28,"#pestelya9":29,"#dek26":30,"#severnygreen":31,"#kargopolskaya11":32,"#kargopolskaya11-front":33,"#sann17-yard":34,"#greenpark":36,"#greenpark-boulevard":37}
 		var fragment=JavaScriptBridge.get_interface("window").location.hash
 		if fragment=="#bench": benchmark.call_deferred()
 		elif fragment=="#korsakova-bench": benchmark.call_deferred(13)
@@ -94,6 +94,21 @@ func _ready():
 			mall.requested=fragment
 			ui.atlas.choose(6)
 			ui.submit()
+		elif fragment=="#parkcorner":
+			ui.atlas.choose(ui.atlas.NAMES.find("Сквер · Санникова / Хачатуряна"))
+			ui.submit()
+		elif fragment=="#north-terrace":
+			enter(Vector2(-908.5,513.))
+			yaw=-2.02
+			pitch=-.037
+		elif city.Vdnh.ROUTES.has(fragment):
+			var route:Array=city.Vdnh.ROUTES[fragment]
+			if ui.pick(route[0]):
+				enter(route[0])
+				var direction:Vector2=p.direction_to(route[1])
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=route[2]
+				camera()
 		elif fragment=="#sunset":
 			ui.settings.hour=20
 			ui.hour_picker.select(20)
@@ -114,11 +129,18 @@ func enter(pos):
 	vertical=0.
 	yaw=1.59
 	pitch=.09
-	for spot in [[6,2.48,.135],[7,-.18,.244],[8,-.516,.074],[9,-.512,.085],[10,.98,.23],[11,2.625,.12],[12,.867,-.068],[13,-.62,.37],[14,-2.76,.38],[15,-1.96,.07],[16,-.79,.17],[17,-2.99,.12],[18,-1.03,.018],[19,-2.67,.21],[20,-.33,-.055],[21,.54,.145],[22,-1.96,.045],[23,1.056,.234],[24,1.89,.225],[25,1.07157,.108],[26,.36968,.112],[27,1.552,.236],[28,.23929,.115],[29,1.4274,.102],[30,2.6151,.09],[31,1.367,.040],[32,1.79769,.055],[33,1.46,.065],[34,1.52,.026]]:
+	if p.distance_to(region.project(37.6358,55.8308))<2.:
+		var direction:Vector2=p.direction_to(city.Vdnh.FOUNTAIN)
+		yaw=atan2(-direction.x,-direction.y)
+		pitch=.04
+	for spot in [[6,2.48,.135],[7,-.18,.244],[8,-.516,.074],[9,-.512,.085],[10,.98,.23],[11,2.625,.12],[12,.867,-.068],[13,-.62,.37],[14,-2.76,.38],[15,-1.96,.07],[16,-.79,.17],[17,-2.99,.12],[18,-1.03,.018],[19,-2.67,.21],[20,-.33,-.055],[21,.54,.145],[22,-1.96,.045],[23,1.056,.234],[24,1.89,.225],[25,1.07157,.108],[26,.36968,.112],[27,1.552,.236],[28,.23929,.115],[29,1.4274,.102],[30,2.6151,.09],[31,1.367,.040],[32,1.79769,.055],[33,1.46,.065],[34,1.52,.026],[36,1.28,.42],[37,-.57,.30]]:
 		var coords=ui.atlas.SPOTS[spot[0]]
 		if p.distance_to(region.project(coords[0],coords[1]))<2:
 			yaw=spot[1]
 			pitch=spot[2]
+	if p.distance_to(Vector2(-1510,1219))<2.:
+		yaw=-1.18
+		pitch=.028
 	flying=false
 	third=false
 	heading=yaw

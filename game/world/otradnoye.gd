@@ -1,6 +1,7 @@
 extends RefCounted
 # Otradnoye between Sannikova and Khachaturyana. Not the Otrada river walk.
 # Coordinates are metres in the game's OSM frame. See docs/otradnoye-park.md.
+const Corner=preload("res://world/park_corner.gd")
 const Sport=preload("res://world/park_sport.gd")
 const Playground=preload("res://world/park_play.gd")
 const Batch=preload("res://world/batch.gd")
@@ -40,9 +41,10 @@ func populate(id):
 	if d.owns(id,BANDSTAND): bandstand()
 	if d.owns(id,d.STAGE): festival()
 	avenue(id)
+	if id==Corner.CELL: Corner.new(self).populate()
 
 static func clear(q,stage):
-	if Sport.clear(q) or Playground.clear(q): return true
+	if Corner.clear(q) or Sport.clear(q) or Playground.clear(q): return true
 	var left=(q-PLAZA).rotated(YAW)
 	if left.length_squared()<19.*19.: return true
 	if absf(left.x-1)<9.1 and left.y<0 and left.y> -366: return true
@@ -52,6 +54,7 @@ static func clear(q,stage):
 
 # Infill behind the plaza, set back from the radiating OSM footpaths.
 static func grove(district,id,rows):
+	if id==Corner.CELL: Corner.grove(rows)
 	if id.y==3:
 		Playground.grove(district,id,rows)
 		Sport.grove(district,id,rows)

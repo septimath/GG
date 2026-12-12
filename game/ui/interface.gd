@@ -118,6 +118,7 @@ func setup(game):
 	button(v,"Метро «Отрадное»",atlas.choose.bind(11))
 	button(v,"Отрада  ·  мост через Лихоборку",atlas.choose.bind(12))
 	button(v,"ЖК  ·  Римского-Корсакова, 11",atlas.choose.bind(13))
+	button(v,"ЖК  ·  Green Park",atlas.choose.bind(36))
 	button(v,"Каргопольская, 11к1 · угол",atlas.choose.bind(32))
 	button(v,"Каргопольская, 11к1 · витрины",atlas.choose.bind(33))
 	button(v,"Каргопольская, 14  ·  магазин",atlas.choose.bind(15))
