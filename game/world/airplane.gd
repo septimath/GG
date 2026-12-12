@@ -220,7 +220,7 @@ func reset(g,approach=false,entering=false):
 	cockpit=false
 	position=g.region.point(g.p,HUB+pavement+g.lift)
 	basis=attitude
-	briefing="Заход на посадку  ·  W — прервать" if approach else "W — взлёт  ·  ↓ нос вверх  ·  ↑ нос вниз  ·  A/D крен  ·  B выход"
+	briefing="Заход на посадку  ·  W — прервать" if approach else "W — взлёт  ·  Вниз: нос вверх  ·  Вверх: нос вниз  ·  A/D крен  ·  B выход"
 	print("EW PLANE ", "approach" if approach else "ready")
 
 func key(g,k):

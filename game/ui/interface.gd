@@ -198,7 +198,7 @@ func setup(game):
 	label(menu,"G  ·  вход / выход      H  ·  фары\nПробел  ·  дрифт      Shift  ·  нитро (спорткар)",14,MUTED)
 	label(menu,"АВИАЦИЯ",13,MINT)
 	button(menu,"Биплан  ·  подать на улицу / выйти  B",root.plane.toggle.bind(root))
-	label(menu,"W / S  ·  газ       A / D  ·  крен       Q / E  ·  курс\n↓ или Пробел  ·  нос вверх\n↑ или Shift  ·  нос вниз\nX  ·  горизонт      L  ·  заход на посадку\nR  ·  к старту      V  ·  камера",14,MUTED)
+	label(menu,"W / S  ·  газ       A / D  ·  крен       Q / E  ·  курс\nСтрелка вниз или Пробел  ·  нос вверх\nСтрелка вверх или Shift  ·  нос вниз\nX  ·  горизонт      L  ·  заход на посадку\nR  ·  к старту      V  ·  камера",14,MUTED)
 	button(menu,"Обновить окружение",root.refresh)
 	options.hide()
 	var edit=VBoxContainer.new()
