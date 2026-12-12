@@ -18,20 +18,7 @@ uniform float night;
 uniform float signal_phase;
 varying vec3 pos;
 void vertex(){
-	if(UV2.x>12.5 && UV2.x<13.5){
-		float hip=abs(UV2.y)>1.5 ? 1.34 : .86;
-		float phase=TIME*6.0+dot(MODEL_MATRIX[3].xz,vec2(.17,.13));
-		float cycle=sin(phase);
-		float angle=(abs(UV2.y)>1.5 ? .27 : .39)*sign(UV2.y)*cycle;
-		float y=VERTEX.y-hip;
-		VERTEX.y=hip+y*cos(angle)-VERTEX.z*sin(angle);
-		VERTEX.z=y*sin(angle)+VERTEX.z*cos(angle);
-		if(abs(UV2.y)<1.5) {
-			float ankle=1.-smoothstep(.15,.55,VERTEX.y);
-			VERTEX.y+=ankle*max(0.,cycle*sign(UV2.y))*.085;
-		}
-	}
-	pos = VERTEX;
+	pos=VERTEX;
 }
 float hash(vec2 p){return fract(sin(dot(p,vec2(21.17,54.93)))*1527.15);}
 float inset(vec2 p, vec2 wh,vec2 edge){
@@ -63,6 +50,19 @@ void fragment(){
 			NORMAL_MAP=texture(grass_nor_gl,t).rgb;
 			NORMAL_MAP_DEPTH=.42;
 			col*=.65+texture(grass_diff,uv*.016).g*.68;
+		}
+		if(season>1.5 && season<3.5){
+			vec2 tile=uv*4.2;
+			float seed=hash(floor(tile));
+			vec2 local=fract(tile)-.5;
+			float angle=seed*6.28;
+			vec2 axis=vec2(cos(angle),sin(angle));
+			vec2 leaf=vec2(dot(local,axis),dot(local,vec2(axis.y,-axis.x)));
+			float patch=smoothstep(.41,.9,seed+.17*sin(uv.x*1.9+uv.y));
+			float shape=length(leaf*vec2(3.7,7.1))+abs(leaf.x)*.75;
+			float aa=max(fwidth(shape),.02);
+			float mask=(1.-smoothstep(1.-aa,1.+aa,shape))*patch*(1.-smoothstep(.5,1.8,aa));
+			col=mix(col,mix(vec3(.17,.061,.018),vec3(.56,.23,.03),seed),mask);
 		}
 		cover=snow;
 		// The same terrain samples also break up snow, rather than painting

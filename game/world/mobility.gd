@@ -147,6 +147,7 @@ func create(p,kind):
 			var stature=rng.randf_range(.91,1.083)
 			node.scale=Vector3(stature*rng.randf_range(.91,1.08),stature,stature)
 		var a={"bus":use_bus,"dwell":0.,"last_stop":Vector2.INF,"node":node,"route":route,"kind":kind,"lane":lane,"t":t,"speed":rng.randf_range(5.,10.) if not kind else rng.randf_range(.9,1.6),"pos":pos}
+		if kind: a.gait=rng.randf()*TAU
 		agents.append(a)
 		place(a)
 		break
@@ -176,8 +177,14 @@ func place(a):
 	if a.kind and game.city.obstacle(a.pos):
 		a.pos=old
 		a.t=1.
-	a.node.position=game.region.point(a.pos,.16 if not a.kind else .07+.035*absf(sin(a.t*route[0].distance_to(route[1])*5)))
-	a.node.rotation.y=atan2(-dir.x,-dir.y)
+	a.node.position=game.region.point(a.pos,.16 if not a.kind else .085)
+	var facing=atan2(-dir.x,-dir.y)
+	if a.kind:
+		var distance=a.pos.distance_to(old)
+		a.gait=fposmod(a.gait+distance*TAU/(1.39*a.node.scale.y),TAU)
+		Models.Person.drive(a.node,a.gait,1. if distance>.00001 else 0.)
+		a.node.rotation.y=lerp_angle(a.node.rotation.y,facing,.29) if distance>0. else facing
+	else: a.node.rotation.y=facing
 
 func at_stop(a,dir,dt):
 	if a.dwell>0.:

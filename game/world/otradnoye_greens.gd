@@ -33,7 +33,7 @@ const SHRUB_BEDS=[
 	[Vector2(-1239,645),Vector2(-1310,782),6.5],
 ]
 const GRID=9
-const COVERAGE=[71,83,65,100,66,85]
+const COVERAGE=[82,90,77,100,79,99]
 var cache={}
 var crowns=[]
 var remote_crowns=[]

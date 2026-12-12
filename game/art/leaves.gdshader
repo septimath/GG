@@ -33,6 +33,12 @@ void fragment(){
 		vec3 wp=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
 		float bark=texture(canopy,fract(wp.xy*vec2(.8,.23)+wp.z*.32)).r;
 		color*=.75+bark*.39;
+		if(COLOR.r>.44){
+			// Pale birch bark, with narrow broken lenticels.
+			float scar=sin(wp.y*77.+3.*sin(wp.y*20.)+wp.x*3.);
+			color*=1.-.69*smoothstep(.86,.98,scar)*smoothstep(.22,.66,bark);
+		}
+		color=mix(color,vec3(.74,.79,.85),snow*.77*smoothstep(.24,.85,(INV_VIEW_MATRIX*vec4(NORMAL,0.)).y));
 	}
 	ALBEDO=color;
 	ROUGHNESS=1.;

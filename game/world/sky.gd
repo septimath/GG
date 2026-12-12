@@ -69,7 +69,7 @@ func precipitation(weather:int,snow:int,quality:int):
 	flakes.amount=[1,180,480,750][strength]
 	flakes.gravity=Vector3(strength*.48,-1.65,0.)
 	rain.emitting=weather==3
-	rain.amount=[260,480,720][quality]
+	rain.amount=[260,480,720,1024][quality]
 
 func advance(dt:float,weather:int,quality:int,radius:float)->bool:
 	clock=fposmod(clock+dt/30.,24.)
@@ -128,7 +128,8 @@ func apply(hour:float,weather:int,quality:int,radius:float,automatic:=false):
 	sun.light_specular=lerpf(.18,1.,smoothstep(.014,.175,absf(h)))
 	sun.shadow_enabled=quality>0 and sun_trans>.12
 	sun.shadow_opacity=(.14+.86*smoothstep(.012,.18,absf(h)))*(1.-grey*.55)
-	sun.directional_shadow_max_distance=140 if quality==2 else 76
+	sun.directional_shadow_max_distance=[0.,76.,140.,205.][quality]
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality==3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 
 	sky_mat.set_shader_parameter("horizon",horizon)
 	sky_mat.set_shader_parameter("sunset",sunset)
@@ -142,4 +143,4 @@ func apply(hour:float,weather:int,quality:int,radius:float,automatic:=false):
 	environment.ambient_light_energy=lerpf(.275,.44+grey*.24,daylight)*(1.-snow*.07)
 	environment.fog_light_color=horizon.lerp(sunset,.38)
 	environment.fog_depth_begin=radius*[.26,.23,.17,.10,.035,.15][w]
-	environment.fog_depth_end=radius*[.95,.91,.80,.62,.27,.65][w]
+	environment.fog_depth_end=radius*[1.,.98,.87,.64,.27,.65][w]

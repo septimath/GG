@@ -168,7 +168,22 @@ func lantern():
 	for piece in [[0,0,GOLD],[1,0,GOLD],[2,0,GOLD],[4,2,Color("5492ac")],[6,1,Color("387db0")],[5,3,Color("d06c4e")],[2,4,Color("e99142")],[7,4,Color("9fb9bb")]]:
 		box(57.16+piece[0]*1.34,2.45+piece[1]*2.7,.77,1.29,2.62,.16,piece[2])
 
+func parking_edge():
+	# Short scalloped metal screens between the pedestrian and vehicle gaps.
+	for j in range(5,80,3):
+		if j in [8,11,26,29,47,50,68,71]: continue
+		var p=district.region.point(ground(84.6,j),.05)
+		b.box(p+Vector3.UP*.97,Vector3(.095,1.95,.095),REVEAL,YAW)
+		b.box(p+front*3.+Vector3.UP*.97,Vector3(.095,1.95,.095),REVEAL,YAW)
+		for y in [.15,1.45]:
+			b.box(p+front*1.5+Vector3.UP*y,Vector3(.052,.064,3.),REVEAL,YAW)
+		for i in range(1,19):
+			var t=i/19.
+			var h=1.8+.18*cos(TAU*t)
+			b.box(p+front*t*3.+Vector3.UP*(h*.5+.08),Vector3(.028,h,.029),Color("858f95"),YAW)
+
 func approach(groups):
+	parking_edge()
 	# A neutral asphalt field sits BELOW existing OSM drive aisles. Paving
 	# and paint use the game's DEM subdivision, not a single floating plane.
 	b.kind=Vector2(1,4)

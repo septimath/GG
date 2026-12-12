@@ -5,6 +5,7 @@ const CARD=Color("203944")
 const MINT=Color("adf3bf")
 const MUTED=Color("acc5c9")
 var root
+var guide=preload("res://ui/fort_guide.gd").new()
 var map_screen=Control.new()
 var atlas=Atlas.new()
 var side=ScrollContainer.new()
@@ -106,6 +107,8 @@ func setup(game):
 		for i in pair:
 			var place=button(places,["ТЦ  FORT","Байконур","Парк · сцена","Аллея"][i-6],atlas.choose.bind(i))
 			place.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	button(v,"Войти в FORT   /   Галерея",start_mall.bind("#mall"))
+	button(v,"FORT   /   Фудкорт, 2 этаж",start_mall.bind("#foodcourt"))
 	button(v,"Сквер  ·  Аэропорт",atlas.choose.bind(18))
 	button(v,"Сквер  ·  Воркаут",atlas.choose.bind(20))
 	button(v,"Сквер  ·  Тренажёры",atlas.choose.bind(22))
@@ -162,9 +165,9 @@ func setup(game):
 	var menu=column(options)
 	button(menu,"Продолжить",func():root.menu(false),true)
 	button(menu,"Карта   ·   M",root.show_map)
-	label(menu,"ИЗОБРАЖЕНИЕ   /   1   2   3",13,MINT)
-	quality=choice(menu,"quality","Графика",["Эконом","Баланс","Высокая"],1)
-	choice(menu,"distance","Дальность",["320 м","490 м","700 м","1 км"],3)
+	label(menu,"ИЗОБРАЖЕНИЕ   /   1   2   3   4",13,MINT)
+	quality=choice(menu,"quality","Графика",["Эконом","Баланс","Высокая","Ультра"],1)
+	choice(menu,"distance","Дальность",["320 м","490 м","700 м","1 км","2 км"],3)
 	choice(menu,"light","Ход времени",["Фиксированное","Сутки · 12 мин"],0)
 	var hours=[]
 	for h in 24: hours.append("%02d:00"%h)
@@ -214,6 +217,8 @@ func setup(game):
 		for k in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_SPACE,KEY_SHIFT]:
 			var b=button(hud,["W","A","S","D","+","-"][touch.size()],func():pass)
 			touch[k]=b
+	guide.setup(self)
+	root.mall.add_child(guide.marks)
 	hud.hide()
 	get_viewport().size_changed.connect(layout)
 	layout()
@@ -241,6 +246,11 @@ func pick(point):
 	atlas.queue_redraw()
 	info.text="Масштаб карты · колесо мыши"
 	return true
+
+func start_mall(route):
+	atlas.choose(6)
+	root.mall.requested=route
+	submit()
 
 func submit():
 	if not lat.text.is_valid_float() or not lon.text.is_valid_float() or absf(lat.text.to_float())>85:
@@ -281,6 +291,7 @@ func layout():
 	var h=size.y
 	rect(map_screen,0,0,w,h)
 	rect(hud,0,0,w,h)
+	guide.layout(w,h)
 	var small=w<730
 	if small:
 		rect(atlas,0,0,w,h*.48)

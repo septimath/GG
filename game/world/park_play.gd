@@ -56,6 +56,8 @@ func populate(owner,id):
 		select(AIR,-1.15)
 		pad(AIR,10.2,APRICOT,RUBBER)
 		airport()
+		select(AIR+Vector2(-5.6,3.75),.54)
+		elephant()
 		park.instance("bench",AIR+Vector2(6.,8.65),-2.53)
 		park.instance("light",AIR+Vector2(7.5,8.),0.)
 	if park.d.owns(id,PLANE):
@@ -165,6 +167,30 @@ func slide(x,z,height,length):
 				face(prev[j]-UP*.055,row[j]-UP*.055,row[j]+UP*.21,prev[j]+UP*.21,BLUE)
 				tube(prev[j]+UP*.21,row[j]+UP*.21,.038,BLUE)
 		prev=row
+
+func elephant():
+	# Spring toy beside the airport island, modelled from the playground view.
+	var grey=Color("92a1af")
+	var prev=at(.104,.04,0)
+	for i in range(1,49):
+		var a=TAU*i/12.
+		var point=at(.104*cos(a),.04+.32*i/48.,.104*sin(a))
+		tube(prev,point,.025,BLUE)
+		prev=point
+	box(0,.423,0,.62,.11,.345,Color("edb22f"))
+	box(-.035,.508,0,.41,.068,.32,BLUE)
+	for s in [-1.,1.]:
+		var z=s*.16
+		box(-.05,.437,z,.63,.274,.048,grey)
+		box(.28,.668,z,.285,.44,.055,grey)
+		box(.085,.679,z+s*.04,.206,.26,.052,STEEL)
+		box(.34,.754,z+s*.041,.045,.05,.021,PIPE)
+		box(-.32,.298,z,.12,.235,.05,grey)
+		tube(at(.38,.69,z),at(.51,.441,z),.064,grey)
+		tube(at(.51,.441,z),at(.61,.492,z),.051,grey)
+	tube(at(.19,.815,-.3),at(.19,.815,.3),.027,BLUE)
+	tube(at(.12,.326,-.28),at(.12,.326,.28),.036,BLUE)
+	solid(.05,0,1.,.58,"play-elephant")
 
 func airport():
 	# Slender timber frame, octagonal control tower, roof facets and radar.

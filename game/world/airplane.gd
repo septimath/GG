@@ -146,6 +146,7 @@ func find_launch(g)->bool:
 	return false
 
 func toggle(g):
+	if g.mall.active: return
 	if g.ui.options.visible: g.menu(false)
 	if active:
 		stop(g,true)

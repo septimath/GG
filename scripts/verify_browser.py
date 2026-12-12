@@ -97,6 +97,8 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         ('workout', 'EW ENTER (-1263.', 'WORKOUT_SCREENSHOT'),
         ('vvs', 'EW ENTER (-98', 'VVS_SCREENSHOT'),
         ('fortmetro', 'EW ENTER (-1017.', 'FORT_METRO_SCREENSHOT'),
+        ('mall', 'EW FORT ENTER 0 floor 1', 'FORT_INSIDE_SCREENSHOT'),
+        ('foodcourt', 'EW FORT ENTER 0 floor 2', 'FOODCOURT_SCREENSHOT'),
         ('gym', 'EW ENTER (-120', 'GYM_SCREENSHOT'),
         ('sann17', 'EW ENTER (-1195.', 'SANNIKOVA_GREEN_SCREENSHOT'),
         ('severnygreen', 'EW ENTER (-929.', 'SEVERNY_GREEN_SCREENSHOT'),

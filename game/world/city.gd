@@ -11,6 +11,7 @@ const District=preload("res://world/district.gd")
 const GreenInfill=preload("res://world/otradnoye_greens.gd")
 const Korsakova=preload("res://world/korsakova.gd")
 const Khachaturyana=preload("res://world/khachaturyana.gd")
+const Quarters=preload("res://world/quarters.gd")
 const Lowrise=preload("res://world/lowrise.gd")
 const KargopolskayaShop=preload("res://world/kargopolskaya_shop.gd")
 const Karg11=preload("res://world/kargopolskaya_11.gd")
@@ -86,7 +87,8 @@ func update_area(p):
 		for j in range(-r,r+1):
 			var key=id+Vector2i(i,j)
 			var distance=(Vector2(key)*256+Vector2(128,128)).distance_to(p)
-			if distance<radius+188 and (not loaded.has(key) or loaded[key].far and distance<FULL_DISTANCE):
+			if distance<radius+188 and (not loaded.has(key) or loaded[key].far and distance<FULL_DISTANCE
+				or not loaded[key].far and distance>FULL_DISTANCE+192.):
 				queue.append(key)
 	queue.sort_custom(func(a,b):return (Vector2(a)*256+Vector2(128,128)).distance_squared_to(p)<(Vector2(b)*256+Vector2(128,128)).distance_squared_to(p))
 	for key in loaded.keys():
@@ -101,8 +103,10 @@ func near_ready(p:Vector2)->bool:
 
 func update_lod(id,p):
 	var entry=loaded[id]
-	var near=(Vector2(id)*256+Vector2(128,128)).distance_to(p)<[0,255,375][quality]
-	if entry.near==near: return
+	var near=(Vector2(id)*256+Vector2(128,128)).distance_to(p)<[0,255,375,475][quality]
+	if entry.near==near:
+		green.quality_changed(entry,quality)
+		return
 	entry.near=near
 	green.quality_changed(entry,quality)
 	for pair in entry.woods:
@@ -115,9 +119,9 @@ func apply_quality(p):
 		var entry=loaded[id]
 		if entry.rails:
 			entry.rails.visible=quality!=0
-			entry.rails.visibility_range_end=265 if quality==1 else 385
+			entry.rails.visibility_range_end=[0,265,385,490][quality]
 		for pair in entry.woods:
-			pair[0].multimesh.visible_instance_count=pair[2][quality]
+			pair[0].multimesh.visible_instance_count=pair[2][mini(quality,2)]
 		update_lod(id,p)
 
 func pump():
@@ -164,6 +168,7 @@ func pump():
 		surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var buildings=Batch.new()
 		if not distant:
+			entry.detail=Batch.new()
 			entry.paving=[]
 			buildings.paving=entry.paving
 		var polys=data[0]
@@ -172,13 +177,20 @@ func pump():
 		for poly in polys: building(buildings,entry,poly,distant)
 		var skyline=buildings.attach(node,mat)
 		if distant and skyline: skyline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if not distant: district.populate(id,entry,data)
+		if not distant:
+			var kit=entry.detail.attach(node,mat)
+			entry.erase("detail")
+			if kit:
+				kit.visibility_range_end=196.
+				kit.visibility_range_end_margin=28.
+				kit.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			district.populate(id,entry,data)
 		index_walls(entry)
 		if entry.balconies.size():
 			var rails=Models.instances(node,balcony,entry.balconies)
 			entry.rails=rails
 			rails.visible=quality!=0
-			rails.visibility_range_end=265 if quality==1 else 385
+			rails.visibility_range_end=[0,265,385,490][quality]
 			rails.visibility_range_end_margin=18
 			entry.balconies.clear()
 		var lamp_group=null if distant else Models.instances(node,lamp,lamps)
@@ -210,7 +222,7 @@ func pump():
 				counts.append(combined.size())
 			if counts[2]:
 				var grove=Models.instances(node,trees[i],combined)
-				grove.multimesh.visible_instance_count=counts[quality]
+				grove.multimesh.visible_instance_count=counts[mini(quality,2)]
 				entry.woods.append([grove,i,counts])
 		update_lod(id,Vector2(last)*64+Vector2(32,32))
 		if names and not distant:
@@ -342,6 +354,9 @@ func building(b,entry,poly,distant=false):
 				if Geometry2D.is_point_in_polygon((p+q)*.5+Vector2(n.x,n.z)*.2,ring): outward=-n
 				var basis=Basis(Vector3.UP,atan2(outward.x,outward.z))
 				var bays=roundi(width/3.25)
+				var center=(p+q)*.5
+				if poly[1]<=.01 and poly[3].size()==1 and h>14. and width>18. and entry.detail.count<20000 and lowrise.limits.has_point(center) and Geometry2D.is_point_in_polygon(center,lowrise.outline):
+					Quarters.detail(entry.detail,a,d,outward,base,h,bays,seed_,region)
 				for bay in range(bays):
 					if (bay+pattern)%5 and not (landmark=="panel" and bay%5==1): continue
 					var mid=a.lerp(d,(bay+.5)/bays)+outward*.01

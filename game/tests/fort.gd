@@ -1,0 +1,87 @@
+extends SceneTree
+func _initialize():
+	run.call_deferred()
+
+func check(ok,message):
+	if not ok:
+		printerr("FAILED ",message)
+		quit(1)
+	return ok
+
+func run():
+	var g=load("res://main.tscn").instantiate()
+	root.add_child(g)
+	await process_frame
+	g.ui.atlas.choose(6)
+	g.ui.submit()
+	while g.ready_ms<0: await process_frame
+	var m=g.mall
+	var guide=g.ui.guide
+	for i in 2:
+		g.p=m.street(m.DOORS[i]+m.NORMALS[i]*3.2)
+		if not check(not g.city.obstacle(g.p) and m.nearby(g.p,4.)==i,"street threshold"): return
+		m.interact(g)
+		if not check(m.active and not g.city.visible and not m.blocked(m.pos,0),"enter door %d"%i): return
+		for j in 22:
+			if m.active: m.walk(g,m.NORMALS[i].rotated(-m.YAW),.08,false)
+		if not check(not m.active and g.city.visible and not g.city.obstacle(g.p),"walk out"): return
+	m.enter(g,0,"#mall")
+	if not check(m.units.size()==113 and m.crowd.size()==25 and m.belts.size()==4,"interior data"): return
+	for i in 2:
+		var grid=m.paths[i]
+		var start=Vector2i(60,-25)
+		for unit in m.units:
+			if unit[1]!=i: continue
+			for k in [2,3]:
+				var v=unit[k]
+				var p=Vector2(v.x,v.z)
+				if not check(not m.blocked(p,i),"blocked "+unit[0]): return
+				var cell=Vector2i((p/m.CELL).round())
+				var found=false
+				for offset in [Vector2i.ZERO,Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+					if grid.is_point_solid(cell+offset): continue
+					if not grid.get_id_path(start,cell+offset).is_empty():
+						found=true
+						break
+				if not check(found,"disconnected "+unit[0]): return
+	guide.toggle()
+	if not check(guide.listings.item_count==116,"complete directory"):return
+	guide.filter_list("перекресток")
+	if not check(guide.listings.item_count==1,"search by name"):return
+	guide.filter_list("Фудкорт")
+	guide.select_current()
+	guide.update_path()
+	if not check(guide.target[1]==1 and guide.marks.multimesh.visible_instance_count>1,"guide to escalator"): return
+	var old=m.crowd[0].pos
+	for j in 20: m.animate(.067,g)
+	if not check(m.crowd[0].pos.distance_to(old)>.4,"walking visitor"): return
+	for side in [1,-1]:
+		for direction in [1,-1]:
+			m.pos=Vector2(side*(34.95 if direction==1 else 17.05),-17.+direction*1.02)
+			m.walk(g,Vector2(-direction*side,0).rotated(-m.YAW),.05,false)
+			if not check(m.ride==direction,"board"): return
+			for j in 105: m.walk(g,Vector2.ZERO,.085,false)
+			if not check(not m.ride and m.level==(1 if direction==1 else 0) and not m.blocked(m.pos,m.level),"landing"):return
+			guide.update_path()
+			if not check(guide.marks.multimesh.visible_instance_count>0,"route after landing"): return
+	g.fly()
+	if not check(not g.flying,"no flight indoors"): return
+	g.ui.settings.people=0
+	g.configure("people")
+	if not check(m.crowd.is_empty(),"visitor setting"):return
+	m.leave(g,0)
+	g.change_view()
+	g.fly()
+	for j in 10: g.pose(g.p,.05)
+	if not check(g.flight_blend==1. and g.third and guide.target.is_empty(),"airborne pose and reset"): return
+	g.ui.settings.distance=4
+	g.ui.settings.quality=3
+	g.configure("distance")
+	g.configure("quality")
+	while not g.city.queue.is_empty(): g.city.pump()
+	print("EW ULTRA ",g.city.loaded.size()," cells")
+	if not check(g.city.loaded.size()>200 and not g.city.failure and g.city.radius==2000,"2 km streaming"): return
+	g.show_map()
+	await process_frame
+	print("EW FORT TEST OK")
+	quit()

@@ -2,6 +2,7 @@ extends Node3D
 
 const Models=preload("res://art/models.gd")
 var lawn=preload("res://world/lawn.gd").new()
+var mall=preload("res://world/fort_walk.gd").new()
 var city=preload("res://world/city.gd").new()
 var region=preload("res://world/region.gd").new()
 var sky=preload("res://world/sky.gd").new()
@@ -10,6 +11,12 @@ var ui=preload("res://ui/interface.gd").new()
 var plane=preload("res://world/airplane.gd").new()
 var cam=Camera3D.new()
 var avatar=MeshInstance3D.new()
+var gait=0.
+var blend=0.
+var sprint=0.
+var flight_blend=0.
+var banking=0.
+var heading=0.
 var car=MeshInstance3D.new()
 const VehiclePack=preload("res://art/vehicle_pack.gd")
 var drivetrain=preload("res://world/driving.gd").new()
@@ -42,9 +49,10 @@ func _ready():
 		err.text="Не удалось прочитать карту. Перезагрузите страницу."
 		add_child(err)
 		return
-	for node in [sky,city,lawn,traffic,cam,avatar,car,ui,audio,plane]: add_child(node)
+	for node in [sky,city,lawn,mall,traffic,cam,avatar,car,ui,audio,plane]: add_child(node)
 	city.setup(region)
 	traffic.setup(self)
+	mall.setup(self)
 	avatar.mesh=Models.human(city.mat,Color("b85330"))
 	car.add_child(lamp)
 	lamp.position=Vector3(0,.94,-2.27)
@@ -82,6 +90,10 @@ func _ready():
 		elif fragment=="#korsakova-bench": benchmark.call_deferred(13)
 		elif fragment=="#khachaturyana12-bench": benchmark.call_deferred(14)
 		elif fragment=="#biplane": plane.quick_start(self)
+		elif fragment in ["#mall","#foodcourt"]:
+			mall.requested=fragment
+			ui.atlas.choose(6)
+			ui.submit()
 		elif fragment=="#sunset":
 			ui.settings.hour=20
 			ui.hour_picker.select(20)
@@ -109,6 +121,9 @@ func enter(pos):
 			pitch=spot[2]
 	flying=false
 	third=false
+	heading=yaw
+	blend=0.
+	flight_blend=0.
 	active=true
 	ready_ms=-1
 	started=Time.get_ticks_msec()
@@ -123,11 +138,13 @@ func enter(pos):
 	print("EW ENTER ",p)
 
 func refresh():
+	if mall.active: return
 	traffic.clear()
 	city.reset()
 	city.update_area(p)
 
 func show_map():
+	mall.close(self)
 	lawn.hide()
 	plane.stop(self)
 	active=false
@@ -145,6 +162,7 @@ func show_map():
 	print("EW MAP ",region.geo(p))
 
 func menu(on):
+	if ui.guide.visible: ui.guide.toggle()
 	ui.options.visible=on
 	ui.panel.visible=not on
 	ui.hud.get_node("Facade").hide()
@@ -154,10 +172,11 @@ func menu(on):
 func configure(key):
 	var s=ui.settings
 	city.quality=s.quality
-	city.radius=[320,490,700,1000][s.distance]
+	city.radius=[320,490,700,1000,2000][s.distance]
 	city.names=s.labels==1
 	cam.far=city.radius+450
-	get_viewport().scaling_3d_scale=[.54,.80,1.][s.quality]
+	get_viewport().scaling_3d_scale=[.54,.80,1.,1.][s.quality]
+	get_viewport().msaa_3d=Viewport.MSAA_4X if s.quality==3 else Viewport.MSAA_DISABLED
 	if key in ["hour","light"]: sky.clock=float(s.hour)
 	sky.season=s.season
 	sky.apply(s.hour,s.weather,s.quality,city.radius,s.light==1)
@@ -171,7 +190,10 @@ func configure(key):
 	city.mat.set_shader_parameter("season",float(s.season))
 	traffic.auto_count=[0,10,25,40,60][s.traffic]
 	traffic.ped_count=[0,10,25,50,75,100,150,200][s.people]
-	if key=="labels" and active: refresh()
+	if key=="people" and mall.active: mall.sync_people(self)
+	if key=="labels" and active:
+		if mall.active: mall.labels_changed=true
+		else: refresh()
 	if key=="distance" and active:
 		city.last=Vector2i(999,999)
 		city.update_area(p)
@@ -179,7 +201,7 @@ func configure(key):
 		city.apply_quality(p)
 		frames.clear()
 		frame_time=0
-	if key=="model" and car.visible:
+	if key=="model" and (car.visible or mall.active and mall.restored_car):
 		VehiclePack.mount(car,ui.paint.color,s.model)
 		drivetrain.reset()
 		speed=0.
@@ -200,6 +222,7 @@ func change_view():
 	print("EW VIEW ",third," ",cabin)
 
 func fly():
+	if mall.active: return
 	if plane.active: return
 	if driving: return
 	flying=not flying
@@ -224,6 +247,7 @@ func sound():
 	else: audio.stop()
 
 func reset_car():
+	if mall.active: return false
 	if plane.active: return false
 	var best=INF
 	var target
@@ -262,6 +286,7 @@ func reset_car():
 	return true
 
 func vehicle():
+	if mall.active: return
 	if plane.active: return
 	if flying:
 		tell("Для посадки выключите полёт")
@@ -309,11 +334,20 @@ func _input(e):
 	if not active: return
 	if e is InputEventKey and e.pressed and not e.echo:
 		var k=e.physical_keycode
+		if ui.guide.visible:
+			if k==KEY_ESCAPE:
+				ui.guide.toggle()
+				get_viewport().set_input_as_handled()
+			return
+		if k==KEY_J and mall.active and not ui.options.visible:
+			ui.guide.toggle()
+			get_viewport().set_input_as_handled()
+			return
 		if k==KEY_ESCAPE:
 			menu(not ui.options.visible)
 			get_viewport().set_input_as_handled()
 			return
-		if k in [KEY_1,KEY_2,KEY_3]:
+		if k in [KEY_1,KEY_2,KEY_3,KEY_4]:
 			var preset=k-KEY_1
 			ui.quality.select(preset)
 			ui.settings.quality=preset
@@ -326,6 +360,10 @@ func _input(e):
 			get_viewport().set_input_as_handled()
 			return
 		if ui.options.visible or ui.hud.get_node("Facade").visible: return
+		if k==KEY_E and not plane.active: mall.interact(self);return
+		if mall.active and k in [KEY_B,KEY_F,KEY_G,KEY_C,KEY_SPACE]:
+			tell("Внутри FORT доступна пешая прогулка   ·   V камера")
+			return
 		if k==KEY_B: plane.toggle(self);return
 		if plane.active: plane.key(self,k);return
 		match k:
@@ -353,7 +391,7 @@ func _input(e):
 
 func _unhandled_input(e):
 	if plane.active: return
-	if not active or ui.options.visible or ui.hud.get_node("Facade").visible: return
+	if not active or ui.guide.visible or ui.options.visible or ui.hud.get_node("Facade").visible: return
 	if e is InputEventMouseButton and e.pressed and e.button_index==1 and not DisplayServer.is_touchscreen_available():
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 	if (e is InputEventMouseMotion and (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or e.button_mask&1)) or e is InputEventScreenDrag:
@@ -366,10 +404,18 @@ func walk(dt):
 	var fast=held(KEY_SHIFT)
 	var boost=held(KEY_CTRL)
 	var motion=Vector2(s,-f).normalized().rotated(-yaw)
-	var step=motion*dt*((85 if boost else 24) if flying else (7.1 if fast else 3.7))
+	if mall.active:
+		mall.walk(self,motion,dt,fast)
+		return
+	var step=motion*dt*((85 if boost else 24) if flying else (5.96 if fast else 1.94))
 	for delta in [Vector2(step.x,0),Vector2(0,step.y)]:
 		if delta==Vector2.ZERO: continue
 		var q=p+delta
+		if not flying and lift<.36:
+			var door=mall.nearby(q,2.31)
+			if door>=0 and delta.dot(mall.NORMALS[door].rotated(-mall.YAW))<0.:
+				mall.enter(self,door)
+				return
 		if region.contains(q) and (flying or not city.obstacle(q)): p=q
 	if flying: lift=clampf(lift+axis(KEY_SPACE,KEY_SHIFT)*dt*(35 if boost else 12),0.,800.)
 	else:
@@ -377,29 +423,59 @@ func walk(dt):
 		lift=maxf(0.,lift+vertical*dt)
 		if lift==0.: vertical=0.
 
+func pose(before:Vector2,dt):
+	var delta=p-before
+	var strides=not (mall.active and mall.ride) and not driving and not plane.active
+	var distance=delta.length() if strides and delta.length()<8. else 0.
+	var moving=distance>.0001
+	var run=held(KEY_SHIFT) and not flying
+	var face=atan2(-delta.x,-delta.y) if moving else yaw
+	var turning=angle_difference(heading,face)
+	var ease=1.-exp(-dt*10.)
+	heading=lerp_angle(heading,face,ease)
+	blend=lerpf(blend,1. if moving else 0.,ease)
+	sprint=lerpf(sprint,1. if run else 0.,ease)
+	flight_blend=move_toward(flight_blend,1. if flying else 0.,dt*3.3)
+	banking=lerpf(banking,clampf(-turning*.47,-.46,.46),ease)
+	if not flying: gait=fposmod(gait+distance*TAU/lerpf(1.62,2.98,sprint),TAU)
+	if third:
+		Models.Person.drive(avatar,gait,blend,sprint,smoothstep(0.,1.,flight_blend),banking,axis(KEY_SPACE,KEY_SHIFT)*.41)
+
 func drive(dt):
 	drivetrain.step(self,dt,axis(KEY_W,KEY_S),axis(KEY_A,KEY_D),held(KEY_SPACE),held(KEY_SHIFT))
 
 func camera():
 	var point=region.point(p,lift)
+	if mall.active: point.y=mall.position.y+mall.elevation+.029
 	sky.flakes.position=point+Vector3(0,10,0)
 	sky.rain.position=point+Vector3(0,12,0)
 	if plane.active: plane.camera(self);return
 	avatar.visible=third and not driving
 	avatar.position=point
-	avatar.rotation.y=yaw
-	if car.mesh and (driving or car.visible):
+	avatar.rotation.y=heading
+	if not mall.active and car.mesh and (driving or car.visible):
 		car.position=region.point(car_pos,.115)
 		car.visible=true
 		car.layers=2 if driving and cabin else 1
 		drivetrain.pose(self)
 	cam.rotation=Vector3(pitch,yaw,0)
 	var back=cam.basis.z
-	cam.position=point+Vector3.UP*1.78
+	cam.position=point+Vector3.UP*1.67
 	if driving:
 		if cabin: cam.position=car.to_global(Vector3(-.34,drivetrain.EYE[ui.settings.model],-.42))
 		else: cam.position+=back*7.3+Vector3.UP*.95
-	elif third: cam.position+=back*4.1+Vector3.UP*.63
+	elif mall.active:
+		if third:
+			var eye=cam.position
+			cam.position=mall.camera_limit(eye,eye+back*3.17+Vector3.UP*.39)
+			cam.rotation.x=clampf(pitch-.16,-1.48,1.42)
+			avatar.visible=cam.position.distance_to(eye)>.81
+		return
+	elif third:
+		var t=smoothstep(0.,1.,flight_blend)
+		cam.position+=back*(3.52+.28*t)+Vector3.UP*(.43+.84*t)+cam.basis.x*(1.11*t)
+		cam.rotation.x=clampf(pitch-.135-.17*t,-1.48,1.42)
+		cam.rotation.y+=.166*t
 	cam.position.y=maxf(cam.position.y,region.altitude(Vector2(cam.position.x,cam.position.z))+.48)
 
 func _process(delta):
@@ -408,24 +484,32 @@ func _process(delta):
 	var now=Time.get_ticks_msec()
 	if ui.settings.light==1 and sky.advance(delta,ui.settings.weather,city.quality,city.radius):
 		city.mat.set_shader_parameter("night",sky.night)
-	city.update_area(p)
-	city.pump()
+	if not mall.active:
+		city.update_area(p)
+		city.pump()
 	if ready_ms<0 and city.near_ready(p):
 		safe_spawn()
 		frames.clear()
 		frame_time=0
 		ready_ms=Time.get_ticks_msec()-started
+		if mall.requested!="":
+			mall.enter(self,0,mall.requested)
+			mall.requested=""
 		print("EW WORLD ",ready_ms," ms ",city.loaded.size()," cells")
-	if ready_ms>=0 and not city.failure and not ui.options.visible and not ui.hud.get_node("Facade").visible:
+	if ready_ms>=0 and not city.failure and not ui.guide.visible and not ui.options.visible and not ui.hud.get_node("Facade").visible:
+		var before=p
 		if plane.active: plane.tick(self,dt)
 		else:
 			yaw+=axis(KEY_LEFT,KEY_RIGHT)*dt*1.6
 			pitch=clampf(pitch+axis(KEY_UP,KEY_DOWN)*dt,-1.42,1.42)
 			if driving: drive(dt)
 			else: walk(dt)
-		traffic.tick(p,dt)
+		pose(before,dt)
+		if mall.active: mall.animate(dt,self)
+		else: traffic.tick(p,dt)
 	camera()
-	lawn.follow(city,cam.position,ready_ms>=0 and ui.settings.season==1 and not plane.active and lift<10.)
+	lawn.follow(city,cam.position,not mall.active and ready_ms>=0 and ui.settings.season==1 and not plane.active and lift<10.)
+	ui.guide.update_path()
 	ui.meter.visible=driving and not ui.options.visible
 	ui.note.position.y=ui.hud.size.y-(132 if driving else 72)
 	if driving: ui.meter.text=drivetrain.meter(speed,ui.settings.model)
@@ -440,16 +524,18 @@ func _process(delta):
 		last_stats=now
 		var name_="Авто" if driving else ("Полёт" if flying else "Прогулка")
 		if plane.active: name_="Биплан"
+		elif mall.active: name_="FORT   /   "+("Эскалатор" if mall.ride else "Этаж 0"+str(mall.level+1))
+		elif not flying and not driving and mall.nearby(p,9.)>=0: name_="FORT   ·   E войти"
 		var geo=region.geo(p)
 		ui.status.text=" СВАО   /   %s    ·    %03d° "%[name_,posmod(roundi(-rad_to_deg(yaw)),360)]
-		if city.queue.size(): ui.status.text+="  %d/%d"%[city.loaded.size(),city.loaded.size()+city.queue.size()]
+		if not mall.active and city.queue.size(): ui.status.text+="  %d/%d"%[city.loaded.size(),city.loaded.size()+city.queue.size()]
 		if city.failure: ui.status.text="Ошибка данных · Обновите окружение"
 		if ui.stats.visible and frames.size():
 			var sorted=frames.duplicate()
 			sorted.sort()
 			var memory=OS.get_static_memory_usage()
 			var memory_label="%.1f МиБ"%(memory/1048576.) if memory>0 else "н/д"
-			ui.stats.text="FPS  %d    ·    P95  %.1f мс\n%.6f   %.6f   ·   %.1f м\nУчастки  %d    ·    Агенты  %d\nСтарт  %d мс    ·    Память  %s\nВызовы отрисовки  %d"%[Engine.get_frames_per_second(),sorted[int(.95*sorted.size())],geo.y,geo.x,region.altitude(p)+lift,city.loaded.size(),traffic.agents.size(),ready_ms,memory_label,RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
+			ui.stats.text="FPS  %d    ·    P95  %.1f мс\n%.6f   %.6f   ·   %.1f м\nУчастки  %d    ·    Агенты  %d\nСтарт  %d мс    ·    Память  %s\nВызовы отрисовки  %d"%[Engine.get_frames_per_second(),sorted[int(.95*sorted.size())],geo.y,geo.x,cam.position.y-1.67 if mall.active else region.altitude(p)+lift,city.loaded.size(),mall.crowd.size() if mall.active else traffic.agents.size(),ready_ms,memory_label,RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
 			print("EW STATS ",ui.stats.text.replace("\n"," "))
 
 # Same fixed view for CI and local profiling. Wall time excludes load and warm-up.

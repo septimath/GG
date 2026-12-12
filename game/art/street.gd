@@ -95,6 +95,21 @@ static func prop(key,mat):
 			b.box(Vector3.UP*.94,Vector3(.036,.16,1.59),PALE)
 			b.box(Vector3.UP*.86,Vector3(2.74,.012,.03),PALE)
 		"playground":
+			bench(b,Vector3(2.31,0,-3.99))
+			# Low sand box, coloured corners and an abacus at toddler height.
+			var sand=Vector3(-2.9,.106,-2.86)
+			b.box(sand,Vector3(2.46,.19,1.82),Color("dbc08d"))
+			for s in [-1.,1.]:
+				b.box(sand+Vector3(1.22*s,.036,0),Vector3(.12,.3,1.98),BLUE)
+				b.box(sand+Vector3(0,.036,.93*s),Vector3(2.56,.3,.114),RED)
+				for t in [-1.,1.]:
+					b.box(sand+Vector3(1.034*s,.216,.736*t),Vector3(.5,.064,.52),GOLD)
+				b.box(Vector3(.77*s,.54,-2.98),Vector3(.071,1.08,.073),STEEL)
+			for j in 3:
+				b.box(Vector3(0,.39+j*.26,-2.98),Vector3(1.58,.035,.035),PALE)
+				for k in 7:
+					var x=-.64+.134*k+(.52 if k>j+1 else 0.)
+					b.box(Vector3(x,.39+j*.26,-2.98),Vector3(.103,.176,.14),[BLUE,GOLD,RED][j])
 			for x in [-1,1]:
 				for z in [-.7,.7]:
 					b.box(Vector3(x,1.36,z),Vector3(.13,2.72,.13),BLUE)

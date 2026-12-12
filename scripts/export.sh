@@ -18,6 +18,9 @@ done
 timeout 120 "$godot" --headless --path game --script res://test.gd 2>&1 | tee build/test.log
 grep -q 'EW TEST OK' build/test.log
 if grep -q 'ERROR:' build/test.log; then exit 1; fi
+timeout 90 "$godot" --headless --path game --script res://tests/fort.gd 2>&1 | tee build/fort-test.log
+grep -q "EW FORT TEST OK" build/fort-test.log
+if grep -q "ERROR:" build/fort-test.log; then exit 1; fi
 timeout 90 "$godot" --headless --path game --script res://tests/driving.gd 2>&1 | tee build/driving-test.log
 grep -q 'EW DRIVE OK' build/driving-test.log
 timeout 90 "$godot" --headless --path game --script res://flight_test.gd 2>&1 | tee build/flight-test.log
