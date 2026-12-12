@@ -6,6 +6,7 @@ uniform float lean;
 uniform float climb;
 uniform float sitting;
 uniform float serving;
+uniform float falling;
 varying vec3 rest;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(vec2(c,s),vec2(-s,c));}
 void vertex(){
@@ -26,6 +27,8 @@ void vertex(){
 		float hip=(.14+swing*(.43+.32*run)+max(0.,bend)*.21)*moving;
 		knee-=flight*(side>0.?.08:.38);
 		hip+=flight*(side>0.?-.05:.15);
+		knee=mix(knee,-0.83+0.25*sin(phase+side*1.7),falling);
+		hip=mix(hip,0.57+0.25*cos(phase*0.83+side),falling);
 		hip=mix(hip,1.536,sitting);
 		knee=mix(knee,-1.575,sitting);
 		float shin=1.-smoothstep(.43,.53,VERTEX.y);
@@ -44,6 +47,9 @@ void vertex(){
 			float arm=-.14-moving*(.14+.3*run+swing*(.35+.33*run));
 			arm=mix(arm,side>0.?2.99:-.48+.045*breath,flight);
 			elbow=mix(elbow,side>0.?.12:.83,flight);
+			arm=mix(arm,0.90+0.45*sin(phase+side*1.3),falling);
+			elbow=mix(elbow,0.82+0.12*cos(phase+side),falling);
+			VERTEX.x+=falling*side*max(0.0,1.34-VERTEX.y)*0.64;
 			arm=mix(arm,.36+.1*gesture,sitting);
 		elbow=mix(elbow,1.29+.34*gesture,sitting);
 		arm=mix(arm,.18+.37*gesture,serving);
@@ -59,7 +65,7 @@ void vertex(){
 			mat2 look=rot((1.-flight)*sin(TIME*1.07+phase*.043)*.078);
 			VERTEX.xz=look*VERTEX.xz;
 			NORMAL.xz=look*NORMAL.xz;
-			mat2 head=rot(1.12*flight+torso*.6);
+			mat2 head=rot(1.12*flight+torso*.6+falling*.22);
 			VERTEX.yz=head*(VERTEX.yz-vec2(1.51,0.))+vec2(1.51,0.);
 			NORMAL.yz=head*NORMAL.yz;
 		}
@@ -73,8 +79,8 @@ void vertex(){
 	VERTEX.z-=sitting*(.12+.07*gesture)*max(0.,VERTEX.y-.62);
 	VERTEX.y+=moving*(.018-.024*cos(phase*2.));
 	VERTEX.x+=.028*sin(phase)*moving;
-	mat2 dive=rot(flight*(-1.48+climb));
-	mat2 bank=rot(flight*lean);
+	mat2 dive=rot(flight*(-1.48+climb)+falling*(0.72+0.40*sin(phase*0.68)));
+	mat2 bank=rot(flight*lean+falling*(0.28+0.52*sin(phase*0.91)));
 	VERTEX.yz=dive*(VERTEX.yz-vec2(.99,.0))+vec2(.99+.048*flight*breath,.0);
 	VERTEX.xy=bank*(VERTEX.xy-vec2(0.,.99))+vec2(0.,.99);
 	NORMAL.yz=dive*NORMAL.yz;

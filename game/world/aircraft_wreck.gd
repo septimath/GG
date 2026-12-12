@@ -1,11 +1,12 @@
 extends Node3D
 ## Short, non-graphic arcade wreck: one fixed pool, no bodies or physics nodes.
-const PARTS=8
+const PARTS=10
 const SMOKE=6
 const DURATION=12.4
 const FADE_AT=9.15
 const FragmentShader=preload("res://art/wreck_dissolve.gdshader")
 const Haze=preload("res://art/wreck_puff.gdshader")
+const Fire=preload("res://art/wreck_fire.gdshader")
 const COLORS=[
 	[Color("d8a345"),Color("d99e36"),Color("9d6326"),Color("d2b56f")],
 	[Color("6a92ac"),Color("8aabbf"),Color("263b47"),Color("a44846")]]
@@ -15,6 +16,7 @@ var last_tick:=0
 var parts:Array[MeshInstance3D]=[]
 var puffs:Array[MeshInstance3D]=[]
 var burst:MeshInstance3D
+var flare:MeshInstance3D
 var launch_origin:=Vector3.ZERO
 var heading:=Vector3.FORWARD
 var velocities:=PackedVector3Array()
@@ -32,7 +34,8 @@ func init_pool():
 	sphere.rings=5
 	for i in SMOKE:
 		puffs.append(add_piece(sphere,Haze))
-	burst=add_piece(sphere,Haze)
+	burst=add_piece(sphere,Fire)
+	flare=add_piece(sphere,Fire)
 	velocities.resize(PARTS)
 	spins.resize(PARTS)
 	positions.resize(PARTS)
@@ -75,7 +78,7 @@ func tri(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3):
 		st.set_uv(Vector2(point.x,clampf(point.y+.4,0.,1.)))
 		st.add_vertex(point)
 
-func start(region_,city_,center:Vector3,fwd:Vector3,kind:int):
+func start(region_,city_,center:Vector3,fwd:Vector3,kind:int,approach_speed:=0.,wall_hit:=false):
 	if parts.is_empty(): init_pool()
 	region=region_
 	city=city_
@@ -83,23 +86,27 @@ func start(region_,city_,center:Vector3,fwd:Vector3,kind:int):
 	heading=Vector3(fwd.x,0.,fwd.z).normalized()
 	if heading.length_squared()<.5: heading=Vector3.FORWARD
 	var side:=heading.cross(Vector3.UP)
+	var forward_impulse:=minf(13.,approach_speed*.054)
+	var size_factor:=1.25 if kind==1 else .94
 	age=0.
 	last_tick=Time.get_ticks_usec()
 	playback=true
 	show()
 	for i in PARTS:
 		var phase:=i*2.40
-		var width:float=[1.22,.95,1.36,1.12,.85,.56,.41,.27][i]
-		var signed:=sin(phase)
-		var retreat:=cos(phase)
-		positions[i]=center+side*signed*.8-heading*(.55+i*.13)+Vector3.UP*(.38+retreat*.28)
-		velocities[i]=side*signed*(2.6+i*.24)-heading*(2.6+retreat*2.2)+Vector3.UP*(1.35+absf(retreat)*3.2)
-		spins[i]=Vector3(.36+signed,.44+retreat*1.5,signed*1.29)
+		var width:float=[2.15,1.67,1.93,1.73,1.25,.87,.72,.58,.43,.32][i]
+		var lateral:=sin(phase)
+		var longitudinal:=cos(phase)
+		positions[i]=center+side*lateral*(.88+width*.36)+heading*longitudinal*(.93+width*.25)+Vector3.UP*(.24+longitudinal*.28)
+		var spread:=8.2+float(i)*.89
+		var drift:float=-6.3 if wall_hit else forward_impulse
+		velocities[i]=side*lateral*spread+heading*(longitudinal*spread+drift)+Vector3.UP*(1.9+absf(lateral)*6.2+float(i%3)*1.15)
+		spins[i]=Vector3(.64+lateral*1.2,.58+longitudinal*1.6,lateral*1.65)
 		at_rest[i]=0
 		var node:=parts[i]
 		node.position=positions[i]
 		node.rotation=Vector3(phase*.6,.3+phase*.4,phase*.3)
-		node.scale=Vector3(width,width,width) * (1.21 if kind==1 else 1.)
+		node.scale=Vector3(width,width*.75,width*1.16)*size_factor
 		node.show()
 		var mat:=node.material_override as ShaderMaterial
 		mat.set_shader_parameter("surface_color",COLORS[kind][i%4].lerp(Color("2d2824"),.12+float(i%3)*.12))
@@ -110,12 +117,15 @@ func start(region_,city_,center:Vector3,fwd:Vector3,kind:int):
 		puffs[i].material_override.set_shader_parameter("tint",Color("484953").lerp(Color("96918a"),float(i)*.12))
 		puffs[i].material_override.set_shader_parameter("warm",Color("fdab61"))
 	burst.position=center
-	burst.scale=Vector3.ONE*1.8
-	burst.material_override.set_shader_parameter("tint",Color("ff7528"))
-	burst.material_override.set_shader_parameter("warm",Color("fff4b5"))
-	burst.material_override.set_shader_parameter("opacity",.92)
-	burst.material_override.set_shader_parameter("glow",1.)
+	burst.scale=Vector3.ONE*3.7
+	burst.material_override.set_shader_parameter("phase",0.)
+	burst.material_override.set_shader_parameter("intensity",1.)
 	burst.show()
+	flare.position=center+Vector3.UP*.36
+	flare.scale=Vector3(2.6,2.2,2.6)
+	flare.material_override.set_shader_parameter("phase",.09)
+	flare.material_override.set_shader_parameter("intensity",.94)
+	flare.show()
 	print("EW WRECK on ",kind," ",center)
 
 func _process(_delta:float):
@@ -147,18 +157,32 @@ func advance(delta:float):
 		var mat:=node.material_override as ShaderMaterial
 		mat.set_shader_parameter("presence",life)
 		mat.set_shader_parameter("spark",(1.-smoothstep(.05,1.25,age))*(.63 if i>=5 else .12))
-	if age<.43:
-		burst.scale=Vector3.ONE*(1.8+age*14.2)
-		burst.material_override.set_shader_parameter("opacity",.93*(1.-smoothstep(.05,.43,age)))
-	else: burst.hide()
+	var fire_time:=1.22
+	if age<fire_time:
+		var flame:float=clampf(age/fire_time,0.,1.)
+		burst.position=launch_origin+Vector3.UP*(age*.94)
+		burst.scale=Vector3(1.16,1.08,1.)*(3.7+age*11.3)
+		burst.material_override.set_shader_parameter("phase",flame)
+		burst.material_override.set_shader_parameter("intensity",.96*(1.-smoothstep(.12,1.,flame)))
+		flare.position=launch_origin+Vector3.UP*(age*2.28+.36)-heading*age*.54
+		flare.scale=Vector3(.86,1.32,.93)*(2.7+age*7.8)
+		flare.material_override.set_shader_parameter("phase",minf(1.,flame+.15))
+		flare.material_override.set_shader_parameter("intensity",.92*(1.-smoothstep(.08,.84,flame)))
+	else:
+		burst.hide()
+		flare.hide()
 	for i in SMOKE:
 		var t:=age-float(i)*.185
 		if t<0.:
 			continue
 		var puff:=puffs[i]
 		puff.show()
-		puff.position=launch_origin+Vector3(sin(i*2.4)*t*.46,t*(.87+i*.096),cos(i*2.4)*t*.45)-heading*(.6+float(i)*.43+t*.47)
-		puff.scale=Vector3(1.,.82+.09*i,1.)*(2.5+.72*t)
+		var source:=launch_origin
+		# Mix the initial bloom with light trails on the major falling pieces.
+		if i>=4:
+			source=positions[i-4]-velocities[i-4]*minf(t*.27,.64)
+		puff.position=source+Vector3(sin(i*2.4)*t*.67,t*(1.02+i*.095),cos(i*2.4)*t*.53)-heading*(.6+float(i)*.46+t*.52)
+		puff.scale=Vector3(1.,.82+.09*i,1.)*(3.75+.79*t)
 		var mat:=puff.material_override as ShaderMaterial
 		mat.set_shader_parameter("glow",1.-smoothstep(.07,.76,t))
 		mat.set_shader_parameter("opacity",(.50-i*.044)*smoothstep(0.,.38,t)*(1.-smoothstep(2.7,8.7,t))*life)
@@ -167,16 +191,20 @@ func advance_debris(step:float):
 	for i in PARTS:
 		var node:=parts[i]
 		if not at_rest[i]:
-			velocities[i].y-=10.2*step
+			velocities[i].y-=16.1*step
 			var next:=positions[i]+velocities[i]*step
 			var q:=Vector2(next.x,next.z)
 			var ground:float=region.altitude(q)+.17+node.scale.x*.15
 			var wall=city.obstacle(q,false)
 			if wall and next.y<ground+float(wall[3])+.15:
-				velocities[i].x*=-.28
-				velocities[i].z*=-.28
-				next.x=positions[i].x
-				next.z=positions[i].z
+				var roof:=ground+float(wall[3])+.15
+				if positions[i].y>=roof:
+					ground=roof
+				else:
+					velocities[i].x*=-.28
+					velocities[i].z*=-.28
+					next.x=positions[i].x
+					next.z=positions[i].z
 			if next.y<=ground:
 				next.y=ground
 				if absf(velocities[i].y)<2.5:
@@ -193,7 +221,7 @@ func advance_debris(step:float):
 
 # Search only the local, already streamed ground. Offset from both building
 # polygons and street props; leave room for the player's first steps.
-static func nearby_ground(g,hit:Vector2,away:Vector2,last:Vector2)->Vector2:
+static func nearby_ground(g,hit:Vector2,away:Vector2,last:Vector2,allow_outside:=false)->Vector2:
 	var backward:=away.normalized()
 	if backward.length_squared()<.5: backward=Vector2.DOWN
 	# Prefer slightly to the side of the inbound line so the debris flies
@@ -201,18 +229,18 @@ static func nearby_ground(g,hit:Vector2,away:Vector2,last:Vector2)->Vector2:
 	for distance in [11.,14.,18.,24.,32.,42.,54.,69.,90.,118.,146.,7.]:
 		for degrees in [37.,-37.,58.,-58.,12.,-12.,84.,-84.,0.,124.,-124.,180.]:
 			var point:Vector2=hit+backward.rotated(deg_to_rad(degrees))*distance
-			if clear_ground(g,point):
+			if clear_ground(g,point,allow_outside):
 				return point
-	if clear_ground(g,last): return last
+	if clear_ground(g,last,allow_outside): return last
 	# Rare giant parcels: walk back along the inbound segment, not to a pad.
 	for distance in range(150,401,8):
 		var point:=hit+backward*float(distance)
-		if clear_ground(g,point): return point
+		if clear_ground(g,point,allow_outside): return point
 	return last
 
-static func clear_ground(g,p:Vector2)->bool:
+static func clear_ground(g,p:Vector2,allow_outside:=false)->bool:
 	var id:=Vector2i((p/256.).floor())
-	if not g.city.loaded.has(id) or g.city.loaded[id].far or not g.region.contains(p): return false
+	if not g.city.loaded.has(id) or g.city.loaded[id].far or (not allow_outside and not g.region.contains(p)): return false
 	for offset in [Vector2.ZERO,Vector2.LEFT*.72,Vector2.RIGHT*.72,Vector2.UP*.72,Vector2.DOWN*.72]:
 		if g.city.obstacle(p+offset): return false
 	return true

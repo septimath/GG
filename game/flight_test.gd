@@ -35,13 +35,57 @@ func takeoff(g):
 	var took=-1.
 	key(KEY_W,true)
 	for i in 260:
+		var pitch_before:float=-a.attitude.z.y
 		a.tick(g,.02)
+		if absf(-a.attitude.z.y-pitch_before)>.045:
+			key(KEY_W,false)
+			return -2.
 		if a.impact or g.ready_ms<0: break
 		if not a.grounded:
 			took=(i+1)*.02
 			break
 	key(KEY_W,false)
 	return took
+
+func open_flight(g,a):
+	var here:Vector2=g.p
+	var lifted=takeoff(g)
+	if not check(lifted>=3. and lifted<=5.,"open-flight actual takeoff W input"): return false
+	key(KEY_W,true)
+	for i in 350: a.tick(g,.02)
+	key(KEY_W,false)
+	if not check(a.active and not a.grounded and g.lift>65.,"open-flight departure"): return false
+	press(KEY_X)
+	key(KEY_W,true)
+	key(KEY_SHIFT,true)
+	var left_district=false
+	var left_dem=false
+	var travelled=0.
+	for i in 2200:
+		var before:Vector2=g.p
+		a.tick(g,.05)
+		var delta:float=g.p.distance_to(before)
+		if delta>18. or not a.active or a.grounded or a.impact or g.ready_ms<0: break
+		travelled+=delta
+		if not g.region.contains(g.p): left_district=true
+		if g.region.terrain_flat(g.p,g.p): left_dem=true
+		if left_dem and travelled>13500.: break
+	key(KEY_W,false)
+	key(KEY_SHIFT,false)
+	if not check(left_district and left_dem and travelled>13500. and a.active and not a.grounded and g.p.distance_to(here)>12000.,"unbroken flight across district and DEM edges: "+str([travelled,g.p])): return false
+	# Force the ordinary city streamer to replace the distant tiles and prove
+	# it has a visible, finite local terrain ring with no growing data cache.
+	g.city.update_area(g.p,a.stream_lead())
+	for i in 150:
+		g.city.pump()
+		if g.city.queue.is_empty(): break
+	if not check(not g.city.failure and g.city.queue.is_empty() and g.city.loaded.size()>5 and g.city.loaded.size()<180,"bounded fallback terrain streaming"): return false
+	var edge=Vector2(g.region.HALF.x,100.)
+	if not check(absf(g.region.altitude(edge+Vector2(.2,0.))-g.region.altitude(edge-Vector2(.2,0.)))<.25,"smooth DEM join"): return false
+	if not check(is_equal_approx(g.region.altitude(Vector2(50000.,-50000.)),g.region.FALLBACK_Y),"bounded fallback y"): return false
+	print("EW OPEN FLIGHT OK: ",roundi(travelled)," m, ",g.city.loaded.size()," local terrain cells")
+	press(KEY_B)
+	return await start(g)
 
 func each_site(g,a):
 	for kind in [0,1,2]:
@@ -212,9 +256,10 @@ func run():
 	g.show_map()
 	a.quick_start(g,1)
 	if not check(await start(g) and a.active and a.selected==1,"jet deep link"): return
-	if not check(a.inside(g.region,Vector2(-897.2866,651.2219)) and not a.inside(g.region,Vector2(7000.,0.)),"flight boundary"): return
 	if not verify_boost(g,a): return
-	a.stop(g,true)
+	a.reset(g)
+	if not check(await start(g),"open-flight reset load"): return
+	if not await open_flight(g,a): return
 	if not check(g.cam.fov==a.BASE_FOV,"camera restored after boost"): return
 	if not check(await start(g),"deep-link exit load"): return
 	if not await each_site(g,a): return

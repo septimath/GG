@@ -2,12 +2,12 @@ extends RefCounted
 ## Original display-only aircraft. No stores or combat gear. These curves are
 ## for the in-game silhouette and have no relation to real technical drawings.
 const Batch=preload("res://world/batch.gd")
-const CLOUD=Color("acbcc4")
-const ICE=Color("6e8ca3")
-const BLUE=Color("4a6586")
+const CLOUD=Color("adbac1")
+const ICE=Color("426b93")
+const BLUE=Color("2a486e")
 const STEEL=Color("40546a")
-const LIGHT=Color("e4e5db")
-const RED=Color("c04438")
+const LIGHT=Color("f0ecdf")
+const RED=Color("b62c32")
 const DARK=Color("202936")
 const TITANIUM=Color("81766e")
 const SILVER=Color("a1a8a8")
@@ -51,10 +51,12 @@ func loft(rows:Array,colors:Array,sides:int,mode:=0,pattern:=0,flip:=false) -> v
 			var paint:int=mini(int(float(j)*colors.size()/sides),colors.size()-1)
 			var col:Color=colors[paint]
 			if pattern==1:
-				var camo:=[0,0,0,0,0,1,1,0,0,0,0,0,0,1,1,1,0,0]
-				var angle:=mini(j,sides-1-j)
-				if i<3: col=DARK.lerp(STEEL,.20+float(i)*.11)
-				elif paint!=3 and paint!=4 and camo[(i+angle/3+angle*2)%camo.size()]!=0: col=col.lerp(BLUE,.31)
+				var edge:int=mini(j,sides-1-j)
+				if i<4: col=DARK.lerp(STEEL,.12+float(i)*.12)
+				elif edge==5 or edge==6:
+					col=LIGHT if edge==5 else RED
+				else:
+					col=BLUE.lerp(ICE,.45) if edge<5 else CLOUD.lerp(ICE,.19)
 			elif pattern==2 and i>=rows.size()-5:
 				col=[TITANIUM,SILVER,TITANIUM.darkened(.27),DARK][i-(rows.size()-5)]
 			var u:=point(rows[i],a)
@@ -89,8 +91,8 @@ func ribbon(a:Vector3,c:Vector3,r:float,up:Vector3,col:Color,mode:=3) -> void:
 	face(a+lateral,c+lateral,c-lateral,a-lateral,up,col,mode)
 
 func fuselage() -> void:
-	loft([[-8.16,0,.01,.011,.016],[-7.82,0,-.032,.145,.115],[-7.33,0,-.033,.301,.217],
-		[-6.74,0,-.005,.493,.315],[-5.87,0,.064,.629,.44],[-4.94,0,.143,.756,.548],
+	loft([[-8.16,0,.01,.011,.016],[-7.82,0,-.064,.119,.095],[-7.33,0,-.053,.270,.176],
+		[-6.74,0,-.009,.451,.291],[-5.87,0,.039,.628,.423],[-4.94,0,.143,.756,.548],
 		[-4.11,0,.176,.851,.599],[-3.32,0,.174,.941,.596],[-2.41,0,.139,1.069,.54],
 		[-1.27,0,.125,1.279,.47],[.03,0,.078,1.49,.41],[1.62,0,.028,1.59,.36],
 		[2.95,0,-.006,1.52,.305],[4.03,0,-.015,1.37,.228],[5.02,0,-.033,.886,.225],
@@ -98,9 +100,9 @@ func fuselage() -> void:
 		[7.44,0,-.045,.018,.027]], [CLOUD,ICE,BLUE,CLOUD,CLOUD,BLUE,ICE,CLOUD],28,0,1)
 	# Compound canopy with a distinct raised windscreen and long tapered glazing.
 	var hood:=[[-5.47,0,.448,.082,.044],[-5.21,0,.507,.222,.111],
-		[-4.91,0,.612,.353,.209],[-4.62,0,.724,.439,.315],
-		[-4.28,0,.804,.467,.389],[-3.92,0,.824,.474,.414],
-		[-3.47,0,.798,.455,.368],[-3.02,0,.736,.407,.306],
+		[-4.91,0,.607,.35,.218],[-4.62,0,.735,.430,.345],
+		[-4.28,0,.845,.478,.409],[-3.92,0,.847,.492,.447],
+		[-3.47,0,.804,.474,.397],[-3.02,0,.736,.407,.306],
 		[-2.61,0,.663,.355,.246],[-2.15,0,.632,.27,.173],[-1.79,0,.583,.12,.066]]
 	loft(hood,[GLASS,GLASS,GLASS,DARK,DARK,GLASS,GLASS,GLASS],24,1)
 	for side in [-1,1]:
@@ -111,15 +113,19 @@ func fuselage() -> void:
 			var a:=s*float(i)*.146
 			var c:=s*float(i+1)*.146
 			ribbon(point(hood[3],a)+Vector3.UP*.007,point(hood[3],c)+Vector3.UP*.007,.025,Vector3(s*sin(a),cos(a),0),STEEL)
-		# Inlaid two-colour demonstration stripe wraps around the front quarters.
-		var nose_mark:=[Vector3(.615*s,.23,-5.87),Vector3(.738*s,.28,-4.94),
-			Vector3(.837*s,.28,-4.11),Vector3(.922*s,.28,-3.32)]
-		for i in range(nose_mark.size()-1):
-			var n:=Vector3(s,.20,0)
-			ribbon(nose_mark[i],nose_mark[i+1],.055,n,LIGHT)
-			ribbon(nose_mark[i]+Vector3(s*.006,-.084,0),nose_mark[i+1]+Vector3(s*.006,-.084,0),.031,n,RED)
+		# The lower glazing gasket and windscreen bow follow the canopy, rather
+		# than floating across the curved nose. Fine details share the skin batch.
+		for station in [8]:
+			for i in 9:
+				var a:=s*float(i)*.146
+				var c:=s*float(i+1)*.146
+				ribbon(point(hood[station],a)+Vector3.UP*.008,point(hood[station],c)+Vector3.UP*.008,.012,Vector3(sin(a),cos(a),0),DARK)
+		for i in 5:
+			var vz:float=-4.86+i*.12
+			var vx:float=(.741+i*.014)*s
+			ribbon(Vector3(vx,-.059,vz),Vector3(vx+.035*s,.061,vz+.04),.011,Vector3(s,0,0),STEEL)
 	# Flush nose-ring and highlight; no spike or added equipment.
-	loft([[-6.76,0,-.005,.491,.313],[-6.73,0,-.003,.496,.317],[-6.71,0,-.001,.501,.32]],[STEEL],28,2)
+	loft([[-6.76,0,-.011,.446,.288],[-6.73,0,-.009,.456,.295],[-6.71,0,-.007,.463,.302]],[STEEL],28,2)
 
 func nacelle(s:float) -> void:
 	# Squared scoop transitions gradually to a round, nested rear bell.
@@ -172,23 +178,29 @@ func wing(rows:Array,side:float,tail:bool) -> void:
 				var p1:=wing_point(rows[i+1],t,side,upper)
 				var p2:=wing_point(rows[i+1],u,side,upper)
 				var p3:=wing_point(rows[i],u,side,upper)
-				var col:=CLOUD
-				if upper:
-					var patches:=[0,1,1,0,0,2,2,0,0,1,0,0,2,2,2,0,1,0,1,1,2,0]
-					var tone:int=patches[(int(i/2)*3+int(j/3)+int(side<0)*4)%patches.size()]
-					col=[ICE,ICE.lerp(BLUE,.58),ICE.lerp(CLOUD,.42)][tone]
-				if j in [0,1]: col=col.lerp(CLOUD,.21)
-				if j==8 and i>=2: col=col.darkened(.33)
-				if not tail and i>=rows.size()-3: col=RED if i==rows.size()-2 else LIGHT
-				if not tail and i in [6,7] and j in [10,11]: col=BLUE
-				var n:=((p2-p0).cross(p1-p0)*side).normalized()
-				if n.y*(1. if upper else -1.)<0.: n=-n
-				face(p0,p1,p2,p3,n,col)
+				var col:=LIGHT if upper else CLOUD
+				var mode:=5 if upper else 0
+				if j in [0,1]:
+					col=TITANIUM.lerp(SILVER,.69)
+					mode=2
+				if j==8 and i>=2: col=STEEL
+				if (not tail and i>=rows.size()-3) or (tail and i==rows.size()-2):
+					col=RED if i==rows.size()-2 else LIGHT
+					mode=3
+				skin([p0,p1,p2,p3],[
+					wing_normal(rows,i,t,side,upper),wing_normal(rows,i+1,t,side,upper),
+					wing_normal(rows,i+1,u,side,upper),wing_normal(rows,i,u,side,upper)],col,mode)
 	var end:Array=rows.back()
 	for j in range(steps.size()-1):
 		face(wing_point(end,steps[j],side,true),wing_point(end,steps[j+1],side,true),
 			wing_point(end,steps[j+1],side,false),wing_point(end,steps[j],side,false),
 			Vector3.RIGHT*side,RED if not tail else BLUE)
+
+func wing_normal(rows:Array,i:int,t:float,side:float,upper:bool) -> Vector3:
+	var row:Array=rows[i]
+	var span:=wing_point(rows[mini(i+1,rows.size()-1)],t,side,upper)-wing_point(rows[maxi(0,i-1)],t,side,upper)
+	var chord:=wing_point(row,minf(t+.002,1.),side,upper)-wing_point(row,maxf(t-.002,0.),side,upper)
+	return chord.cross(span).normalized()*(side if upper else -side)
 
 func fin(s:float) -> void:
 	# Taller canted tail with sculpted root fairing and distinct rudder gap.
@@ -200,11 +212,10 @@ func fin(s:float) -> void:
 	for side in [-1,1]:
 		for i in range(rows.size()-1):
 			for j in range(cuts.size()-1):
-				var color:=ICE if i%3==0 else BLUE.lerp(ICE,.45)
+				var color:=BLUE.lerp(ICE,.26) if j<5 else ICE
 				if j==5: color=color.darkened(.46)
-				if i in [2,3,4] and j==2: color=ICE.lerp(LIGHT,.70)
-				if i==5: color=LIGHT
-				if i>=6: color=RED
+				if (i==2 and j==1) or (i==3 and j==2) or (i==4 and j==3) or (i==5 and j==4): color=LIGHT
+				if i>=5 and j<=3: color=RED
 				face(fin_point(rows[i],cuts[j],s,side),
 					fin_point(rows[i+1],cuts[j],s,side),fin_point(rows[i+1],cuts[j+1],s,side),
 					fin_point(rows[i],cuts[j+1],s,side),Vector3(s*side,-.13*side,.025),color)
@@ -269,8 +280,8 @@ func airframe(parent:Node3D) -> MeshInstance3D:
 		var s:=float(k)
 		nacelle(s)
 		wing([[.63,.21,-4.58,3.38,.168],[1.02,.23,-4.14,3.40,.188],
-			[1.53,.25,-3.16,3.18,.174],[2.17,.226,-2.16,2.65,.147],[2.86,.20,-1.49,2.52,.118],
-			[3.82,.164,-.86,2.37,.097],[4.92,.147,-.07,2.16,.069],
+			[1.53,.25,-3.24,3.13,.174],[2.17,.226,-2.19,2.71,.151],[2.86,.20,-1.67,2.56,.124],
+			[3.82,.164,-1.02,2.37,.094],[4.92,.147,-.13,2.14,.067],
 			[5.63,.143,.45,2.04,.041],[5.91,.143,.725,1.89,.027],
 			[6.01,.142,.846,1.73,.018],[6.065,.143,.973,1.59,.012]],s,false)
 		fin(s)

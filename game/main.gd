@@ -174,12 +174,15 @@ func _ready():
 		elif places.has(fragment):
 			ui.atlas.choose(places[fragment])
 			ui.submit()
+		else:
+			ui.open_modes()
 
 func release():
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-	if active: tell("Щёлкните, чтобы продолжить  ·  Esc  настройки")
+	if active: tell("Щёлкните, чтобы продолжить  ·  F2  настройки")
 
 func enter(pos):
+	plane.pilot_fall.cancel()
 	p=pos
 	lift=0.
 	vertical=0.
@@ -212,7 +215,7 @@ func enter(pos):
 	ui.options.hide()
 	refresh()
 	camera()
-	tell("WASD ходьба  ·  F полёт  ·  V вид  ·  G авто  ·  B авиация  ·  M карта")
+	tell("WASD ходьба  ·  F полёт  ·  V вид  ·  G авто  ·  B авиация  ·  M карта  ·  F2 меню")
 	print("EW ENTER ",p)
 
 func refresh():
@@ -240,6 +243,7 @@ func show_map():
 	print("EW MAP ",region.geo(p))
 
 func menu(on):
+	print("EW SETTINGS MENU ",on)
 	if ui.guide.visible: ui.guide.toggle()
 	ui.options.visible=on
 	ui.panel.visible=not on
@@ -308,6 +312,7 @@ func change_view():
 	print("EW VIEW ",third," ",cabin)
 
 func fly():
+	if plane.pilot_fall.active: return
 	if mall.active: return
 	if plane.active: return
 	if driving: return
@@ -318,7 +323,7 @@ func fly():
 	print("EW FLY ",flying)
 
 func safe_spawn():
-	if plane.active or not city.obstacle(p): return
+	if plane.active or plane.pilot_fall.active or not city.obstacle(p): return
 	for i in range(1,86):
 		for k in 12:
 			var q=p+Vector2(i*1.6,0).rotated(k*TAU/12)
@@ -372,6 +377,7 @@ func reset_car():
 	return true
 
 func vehicle():
+	if plane.pilot_fall.active: return
 	if mall.active: return
 	if plane.active: return
 	if flying:
@@ -429,7 +435,7 @@ func _input(e):
 			ui.guide.toggle()
 			get_viewport().set_input_as_handled()
 			return
-		if k==KEY_ESCAPE:
+		if k==KEY_F2:
 			menu(not ui.options.visible)
 			get_viewport().set_input_as_handled()
 			return
@@ -485,6 +491,9 @@ func _unhandled_input(e):
 		pitch=clampf(pitch-e.relative.y*.0027,-1.42,1.42)
 
 func walk(dt):
+	if plane.pilot_fall.active:
+		plane.pilot_fall.step(self,dt)
+		return
 	var f=axis(KEY_W,KEY_S)
 	var s=axis(KEY_D,KEY_A)
 	var fast=held(KEY_SHIFT)
@@ -525,7 +534,14 @@ func pose(before:Vector2,dt):
 	banking=lerpf(banking,clampf(-turning*.47,-.46,.46),ease)
 	if not flying: gait=fposmod(gait+distance*TAU/lerpf(1.62,2.98,sprint),TAU)
 	if third:
-		Models.Person.drive(avatar,gait,blend,sprint,smoothstep(0.,1.,flight_blend),banking,axis(KEY_SPACE,KEY_SHIFT)*.41)
+		if plane.pilot_fall.active:
+			var phase:float=plane.pilot_fall.age
+			Models.Person.drive(avatar,phase*2.8,0.)
+			var tuck:float=clampf((-plane.pilot_fall.descending+2.)/18.,.64,.96)
+			avatar.material_override.set_shader_parameter("falling",tuck)
+		else:
+			Models.Person.drive(avatar,gait,blend,sprint,smoothstep(0.,1.,flight_blend),banking,axis(KEY_SPACE,KEY_SHIFT)*.41)
+			avatar.material_override.set_shader_parameter("falling",0.)
 
 func drive(dt):
 	drivetrain.step(self,dt,axis(KEY_W,KEY_S),axis(KEY_A,KEY_D),held(KEY_SPACE),held(KEY_SHIFT))
@@ -558,6 +574,10 @@ func camera():
 			avatar.visible=cam.position.distance_to(eye)>.81
 		return
 	elif third:
+		if plane.pilot_fall.active:
+			cam.position+=back*5.3+cam.basis.x*1.02+Vector3.UP*.62
+			cam.look_at(point+Vector3.UP*.86)
+			return
 		var t=smoothstep(0.,1.,flight_blend)
 		cam.position+=back*(3.52+.28*t)+Vector3.UP*(.43+.84*t)+cam.basis.x*(1.11*t)
 		cam.rotation.x=clampf(pitch-.135-.17*t,-1.48,1.42)

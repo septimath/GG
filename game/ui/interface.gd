@@ -1,9 +1,19 @@
 extends CanvasLayer
 const Atlas=preload("res://ui/atlas.gd")
-const BG=Color("10232c")
-const CARD=Color("203944")
-const MINT=Color("adf3bf")
-const MUTED=Color("acc5c9")
+const BG=Color("25323b")
+const CARD=Color("394c57")
+const EDGE=Color("121a20")
+const MINT=Color("e5c98b")
+const MUTED=Color("c4d0d2")
+const PAPER=Color("f4efe2")
+signal online_host_requested(nick: String)
+signal online_join_requested(nick: String, code: String)
+signal online_leave_requested()
+var session_menu=preload("res://ui/session_menu.gd").new()
+var mode_switch:Button
+var roster:Label
+var online_code=""
+var online_players:Array=[]
 var root
 var guide=preload("res://ui/fort_guide.gd").new()
 var map_screen=Control.new()
@@ -37,10 +47,15 @@ func rect(node,x,y,w,h):
 	node.position=Vector2(x,y)
 	node.size=Vector2(w,h)
 
-func style(bg,r=9,pad=12):
+func style(bg,_r=0,pad=12):
 	var s=StyleBoxFlat.new()
 	s.bg_color=bg
-	s.set_corner_radius_all(r)
+	s.set_corner_radius_all(2)
+	s.set_border_width_all(2)
+	s.border_color=EDGE
+	s.shadow_color=Color(0.045,0.07,0.08,0.42)
+	s.shadow_size=3
+	s.shadow_offset=Vector2(2,2)
 	s.set_content_margin_all(pad)
 	return s
 
@@ -49,7 +64,7 @@ func label(parent,title,fs=16,col=Color.WHITE,boxed=false):
 	l.text=title
 	l.add_theme_color_override("font_color",col)
 	l.add_theme_font_size_override("font_size",fs)
-	if boxed: l.add_theme_stylebox_override("normal",style(Color("0e222dec"),9,10))
+	if boxed: l.add_theme_stylebox_override("normal",style(Color("26333af2"),0,10))
 	parent.add_child(l)
 	return l
 
@@ -63,7 +78,7 @@ func button(parent,title,action,primary=false):
 	for state in ["normal","hover","pressed","focus"]:
 		var bg=MINT if primary else CARD
 		b.add_theme_stylebox_override(state,style(bg if state=="normal" else bg.lightened(.15),9,8))
-		b.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",BG if primary else Color.WHITE)
+		b.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",BG if primary else PAPER)
 	parent.add_child(b)
 	b.pressed.connect(action)
 	return b
@@ -88,7 +103,7 @@ func setup(game):
 	map_screen.add_child(side)
 	var v=column(side)
 	label(v,"МОСКВА     /     СВАО",14,MINT)
-	label(v,"EarthWalk",41)
+	label(v,"EarthWalk / Карта",34)
 	label(v,"Выберите точку на карте",16,MUTED)
 	var row=HBoxContainer.new()
 	v.add_child(row)
@@ -151,7 +166,11 @@ func setup(game):
 	map_screen.add_child(zoom_box)
 	for s in ["+","-","СВАО"]:
 		button(zoom_box,s,zoom_map.bind(s))
-	banner=label(map_screen,"  Карта СВАО    /    Выбор места старта  ",15,Color.WHITE,true)
+	banner=label(map_screen,"  Карта СВАО    /    Выбор места старта  ",15,PAPER,true)
+	mode_switch=button(map_screen,"Режимы",open_modes)
+	add_child(session_menu)
+	session_menu.setup(self)
+	session_menu.hide()
 	atlas.choose(0)
 	add_child(hud)
 	hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -162,10 +181,15 @@ func setup(game):
 	stats.hide()
 	dot=label(hud,"+",22)
 	meter=label(hud,"",16,Color.WHITE,true)
-	panel=button(hud,"Настройки   Esc",func():root.menu(not options.visible))
+	panel=button(hud,"Настройки   F2",func():root.menu(not options.visible))
+	roster=label(hud,"",14,PAPER,true)
+	roster.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	roster.hide()
 	hud.add_child(options)
 	var menu=column(options)
-	button(menu,"Продолжить",func():root.menu(false),true)
+	label(menu,"EARTHWALK / УПРАВЛЕНИЕ",12,MINT)
+	label(menu,"Настройки",28,PAPER)
+	button(menu,"Продолжить    F2",func():root.menu(false),true)
 	button(menu,"Карта   ·   M",root.show_map)
 	label(menu,"ИЗОБРАЖЕНИЕ   /   1   2   3   4",13,MINT)
 	quality=choice(menu,"quality","Графика",["Эконом","Баланс","Высокая","Ультра"],1)
@@ -227,6 +251,64 @@ func setup(game):
 	hud.hide()
 	get_viewport().size_changed.connect(layout)
 	layout()
+
+func open_modes():
+	if root.active: root.show_map()
+	map_screen.hide()
+	session_menu.show()
+	session_menu.show_landing()
+
+func open_singleplayer():
+	online_code=""
+	online_players.clear()
+	roster.hide()
+	session_menu.hide()
+	map_screen.show()
+	print("EW MODE SINGLE")
+
+func open_online_world():
+	session_menu.hide()
+	map_screen.show()
+	print("EW MODE ONLINE ",online_code)
+
+func close_online_lobby():
+	online_code=""
+	online_players.clear()
+	roster.hide()
+	if not online_leave_requested.get_connections().is_empty(): online_leave_requested.emit()
+
+func request_online(make_room:bool,nick:String,code:String):
+	var connected:bool=not (online_host_requested if make_room else online_join_requested).get_connections().is_empty()
+	if not connected:
+		online_state("error","Сетевой режим пока недоступен в этой сборке.")
+		return
+	online_state("connecting")
+	if make_room: online_host_requested.emit(nick)
+	else: online_join_requested.emit(nick,code)
+
+func online_state(state:String,detail:String="",code:String=""):
+	if state=="ready":
+		online_code=code
+		set_roster(online_players)
+	elif state=="disconnected":
+		online_code=""
+		roster.hide()
+		if root.active: root.tell(detail if not detail.is_empty() else "Соединение с лобби закрыто")
+	session_menu.network_state(state,detail,code)
+
+func set_roster(players:Array):
+	online_players=players.duplicate()
+	if online_code.is_empty():
+		roster.hide()
+		return
+	var lines:Array[String]=["ЛОББИ  "+online_code+"   /   "+str(online_players.size())]
+	for data in online_players.slice(0,8):
+		if not data is Dictionary: continue
+		var name_text=str(data.get("name","Игрок")).left(24)
+		lines.append(name_text+"   ·   "+("вы" if data.get("local",false) else str(maxi(0,roundi(float(data.get("distance",0.)))))+" м"))
+	if online_players.size()>8: lines.append("+"+str(online_players.size()-8)+" ещё")
+	roster.text="\n".join(lines)
+	roster.show()
 
 func open_link(path):
 	if OS.has_feature("web"):
@@ -297,6 +379,7 @@ func layout():
 	rect(map_screen,0,0,w,h)
 	rect(hud,0,0,w,h)
 	guide.layout(w,h)
+	session_menu.fit(w,h)
 	var small=w<730
 	if small:
 		rect(atlas,0,0,w,h*.48)
@@ -305,14 +388,17 @@ func layout():
 		rect(side,0,0,354,h)
 		rect(atlas,354,0,w-354,h)
 	rect(zoom_box,w-85,22,62,145)
+	rect(mode_switch,w-135,171,112,39)
 	banner.visible=w>840
 	rect(banner,380,22,300,42)
 	rect(status,16,15,200,40)
 	rect(stats,16,66,294,100)
 	rect(note,16,h-72,minf(w-32,548),42)
 	rect(dot,w*.5-7,h*.5-15,18,32)
-	panel.text="Меню" if w<480 else "Настройки   Esc"
-	rect(panel,w-95 if w<480 else w-178,15,78 if w<480 else 162,42)
+	panel.text="F2 · Меню" if w<480 else "Настройки   F2"
+	rect(panel,w-112 if w<480 else w-178,15,96 if w<480 else 162,42)
+	rect(roster,w-186,66,170,42)
+	roster.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	rect(options,w-minf(362,w),0,minf(362,w),h)
 	rect(meter,w*.5-150,h-70,300,46)
 	rect(hud.get_node("Facade"),w*.5-110,h*.5-116,220,232)

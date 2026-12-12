@@ -13,6 +13,7 @@ const JET_CRUISE=120.
 const JET_BOOST=285.
 const BASE_FOV=72.
 const Wreck=preload("res://world/aircraft_wreck.gd")
+var pilot_fall=preload("res://world/pilot_fall.gd").new()
 var launch:Vector2
 var along:Vector2
 var heading:float
@@ -62,9 +63,6 @@ func quick_start(g,kind:int=0):
 		await g.get_tree().process_frame
 	if g.active and not active and not g.ui.options.visible: toggle(g)
 
-func inside(region,q:Vector2)->bool:
-	return region.contains(q) or (region.contains(q+Vector2(0,.03)) and region.contains(q-Vector2(0,.03)))
-
 func reserves(g,q:Vector2,kind:int,bus:bool)->bool:
 	if road_phase<2 or (grounded and speed<.1) or (road_phase==2 and g.lift>9.): return false
 	var offset:Vector2=q-road_landing.p
@@ -86,7 +84,7 @@ func road_window(g,p:Vector2,d:Vector2,roads:Array)->bool:
 	# Check the whole contact/rollout corridor, not just a point at touchdown.
 	for metre in range(-12,37,4):
 		var q=p+d*metre
-		if not road_loaded(g,q) or not inside(g.region,q): return false
+		if not road_loaded(g,q): return false
 		if absf(g.region.altitude(q)-height)>2.3: return false
 		var paved=false
 		for line in nearby:
@@ -132,7 +130,6 @@ func road_plan(g)->Dictionary:
 		if dir.dot(forward)<0.: dir=-dir
 		for d in [dir,-dir]:
 			var entry=p-d*ROAD_ENTRY
-			if not inside(g.region,entry): continue
 			if not road_window(g,p,d,roads): continue
 			var y:float=g.region.altitude(p)+.05+site.width*.009+HUBS[selected]
 			var clear=true
@@ -280,6 +277,9 @@ func prepare_model(g):
 		visuals[i].visible=i==selected
 
 func toggle(g):
+	if pilot_fall.active:
+		g.tell("Сначала дождитесь приземления")
+		return
 	if g.mall.active: return
 	if g.ui.options.visible: g.menu(false)
 	if active:
@@ -422,8 +422,7 @@ func tick(g,dt):
 	for i in n:
 		step(g,dt/n,power,pitch_input,roll_input,turn,boost_requested)
 		if impact:
-			if wall_impact:
-				crash_into_obstacle(g)
+			if selected!=2 and crash_in_air(g,position):
 				return
 			reset(g)
 			briefing="Возврат к месту старта   ·   W — взлёт"
@@ -433,29 +432,30 @@ func tick(g,dt):
 	if selected==1: models[selected].set_afterburner(boost)
 	g.cam.fov=lerpf(g.cam.fov,BASE_FOV+10.*boost,1.-exp(-dt*3.8))
 
-func crash_into_obstacle(g):
+# For local or validated online arcade contact. The supplied point only
+# anchors the cosmetic effect; the pilot always leaves their own aircraft.
+func crash_in_air(g,contact:Vector3=Vector3.INF)->bool:
+	if not active or selected==2 or pilot_fall.active: return false
 	var inbound:Vector3=-attitude.z
 	var away:=Vector2(-inbound.x,-inbound.z)
-	var previous_position:Vector2=g.p
-	var safe_point:=Wreck.nearby_ground(g,impact_point,away,previous_position)
+	if away.length_squared()<.04: away=Vector2.UP.rotated(-g.yaw)
+	var from_body:Vector3=position
+	var saved_speed:float=speed
+	var is_wall:=wall_impact
 	if crash_fx==null:
 		crash_fx=Wreck.new()
 		g.add_child(crash_fx)
-	var center:Vector3=position-inbound*.45
-	crash_fx.start(g.region,g.city,center,inbound,selected)
-	var witness:Vector2=Vector2(center.x,center.z)-safe_point
-	g.release()
+	var center:=from_body if not contact.is_finite() else from_body.lerp(contact,clampf(4./maxf(4.,from_body.distance_to(contact)),0.,1.))
+	if is_wall: center-=inbound*.42
+	crash_fx.start(g.region,g.city,center,inbound,selected,saved_speed,is_wall)
+	var was_third:bool=bool(previous[3]) if previous!=null else g.third
 	stop(g,false)
-	g.p=safe_point
-	g.yaw=atan2(-witness.x,-witness.y) if witness.length_squared()>.1 else g.yaw
-	g.pitch=-.105
-	g.third=previous[3]
-	g.lift=clampf(center.y-g.region.altitude(safe_point),1.45,6.5)
-	g.vertical=-1.7
+	pilot_fall.start(g,from_body,inbound*saved_speed,away,is_wall,was_third)
 	impact=false
 	wall_impact=false
-	g.tell("Вы покинули самолёт  ·  B — выбрать новую площадку")
-	print("EW PILOT EXIT ",g.p)
+	g.tell("Аварийный выход  ·  дождитесь приземления")
+	print("EW PILOT EXIT ",g.p," height=",snappedf(g.lift,.1))
+	return true
 
 func stream_lead() -> Vector2:
 	if not active or selected!=1 or grounded or speed<85.: return Vector2.ZERO
@@ -469,6 +469,7 @@ func step(g,dt,power,pitch_input,roll_input,turn,boost_requested=false):
 	var boosting:bool=jet and boost_requested and not grounded and g.lift>12. and assistance!=2 and road_phase==0
 	boost=move_toward(boost,1. if boosting else 0.,dt*(2.7 if boosting else 4.))
 	var climb_pitch=.83 if jet else .66
+	var rotation_speed=17. if jet else 15.
 	if road_phase in [1,2] and power>0.:
 		cancel_road(g,"Заход отменён. Ручное управление")
 		throttle=.58
@@ -485,13 +486,15 @@ func step(g,dt,power,pitch_input,roll_input,turn,boost_requested=false):
 			throttle=0.
 			speed=move_toward(speed,0.,7.4*dt)
 		else:
-			speed=move_toward(speed,throttle*(50. if jet else 30.),dt*(10. if power<0 else (5.36 if jet else 4.9)))
+			var acceleration=10. if power<0 else (5.36 if jet else 4.9)*lerpf(.33,1.,smoothstep(.0,.50,throttle))
+			speed=move_toward(speed,throttle*(50. if jet else 30.),dt*acceleration)
 		g.yaw+=(turn+roll_input)*dt*minf(1.37,speed*.18)
-		attitude=Basis(Vector3.UP,g.yaw)*Basis(Vector3.RIGHT,0. if jet else lerpf(.151,.04,clampf(speed/14.,0.,1.)))
-		if speed>=(17. if jet else 15.) and throttle>.56:
+		var resting_pitch=0. if jet else lerpf(.151,.04,clampf(speed/14.,0.,1.))
+		var rotate=smoothstep(rotation_speed*.68,rotation_speed,speed) if assistance!=3 else 0.
+		attitude=Basis(Vector3.UP,g.yaw)*Basis(Vector3.RIGHT,resting_pitch+.17*rotate)
+		if speed>=rotation_speed and throttle>.56:
 			grounded=false
 			assistance=1
-			attitude=Basis(Vector3.UP,g.yaw)*Basis(Vector3.RIGHT,climb_pitch)
 			g.tell("A/D — бочка  ·  Пробел — петля  ·  X — горизонт  ·  L — посадка"+("  ·  Shift — форсаж" if jet else ""))
 			print("EW PLANE airborne")
 	var sink=0.
@@ -516,8 +519,11 @@ func step(g,dt,power,pitch_input,roll_input,turn,boost_requested=false):
 				acceleration=lerpf(13. if speed>target_speed else 9.,78.,boost)
 			speed=clampf(move_toward(speed,target_speed,dt*acceleration)+attitude.z.y*dt*4.8,5.,(JET_BOOST if jet else 62.))
 			if assistance==1:
-				attitude=Basis(Vector3.UP,g.yaw)*Basis(Vector3.RIGHT,climb_pitch*clampf((119.-g.lift)/27.,0.,1.))
-				if g.lift>=118.: assistance=0
+				var current_pitch=asin(clampf(-attitude.z.y,-1.,1.))
+				var desired_pitch=climb_pitch*clampf((119.-g.lift)/27.,0.,1.)
+				var rising_pitch=move_toward(current_pitch,desired_pitch,dt*(1.34 if jet else 1.06))
+				attitude=Basis(Vector3.UP,g.yaw)*Basis(Vector3.RIGHT,rising_pitch)
+				if g.lift>=118. and absf(rising_pitch)<.09: assistance=0
 			else:
 				attitude=attitude*Basis(Vector3.RIGHT,rates.x*dt)*Basis(Vector3.UP,rates.y*dt)*Basis(Vector3.BACK,rates.z*dt)
 				attitude=Basis(Vector3.UP,attitude.x.y*clampf(attitude.y.y,0.,1.)*.47*dt)*attitude
@@ -526,9 +532,6 @@ func step(g,dt,power,pitch_input,roll_input,turn,boost_requested=false):
 		if road_phase not in [1,2] and absf(attitude.z.y)<.98: g.yaw=atan2(attitude.z.x,attitude.z.z)
 	var vel=-attitude.z*speed
 	var target=g.p+Vector2(vel.x,vel.z)*dt
-	if not inside(g.region,target):
-		impact=true
-		return
 	floor_y=get_floor(g,target)
 	if road_phase>=2:
 		var offset:Vector2=target-road_landing.p
@@ -570,8 +573,8 @@ func step(g,dt,power,pitch_input,roll_input,turn,boost_requested=false):
 			var wall=g.city.obstacle(q)
 			if wall and g.region.altitude(q)+maxf(1.,wall[3])>next_y+attitude.x.y*i-.46:
 				impact=true
-				# Buildings have a footprint. Bounds, rough landing and props
-				# keep their existing fallback; helicopters stay unchanged.
+				# A wall causes outward ejection drift rather than the
+				# normal sideways drift used for other fixed-wing impacts.
 				if not wall[0].is_empty():
 					wall_impact=true
 					impact_point=q
@@ -597,9 +600,6 @@ func helicopter_step(g,dt,power,pitch_input,roll_input,turn):
 	speed=move_toward(speed,desired_speed,dt*11.)
 	if grounded and power<=0.: speed=0.
 	var next=g.p-Vector2(level.z.x,level.z.z)*speed*dt
-	if not inside(g.region,next):
-		impact=true
-		return
 	var roof=landing_roof(next)
 	floor_y=float(roof.asl if not roof.is_empty() else g.region.altitude(next))+HUBS[2]
 	vertical_speed=move_toward(vertical_speed,power*7.3,dt*15.)

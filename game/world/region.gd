@@ -2,6 +2,8 @@ extends RefCounted
 
 const CENTER = Vector2(37.62, 55.87)
 const HALF = Vector2(8192, 10752)
+const FALLBACK_Y=154.
+const DEM_BLEND=1792.
 var rings = []
 var cells: Dictionary
 var scale_m: float
@@ -63,15 +65,23 @@ func cell(id):
 
 # Same diagonal and interpolant as the terrain triangles.
 func altitude(p: Vector2) -> float:
+	var outside=(p.abs()-HALF).max(Vector2.ZERO).length()
+	if outside>=DEM_BLEND: return FALLBACK_Y
 	var q = ((p+HALF)/16).clamp(Vector2.ZERO,Vector2(1023.999,1343.999))
 	var i = (int(q.y)*1025+int(q.x))*2
 	var x = q.x-floorf(q.x)
 	var y = q.y-floorf(q.y)
 	var a = raw.decode_s16(i)
 	var d = raw.decode_s16(i+2052)
-	if x>y:
-		return (a*(1-x)+raw.decode_s16(i+2)*(x-y)+d*y)*.01
-	return (a*(1-y)+raw.decode_s16(i+2050)*(y-x)+d*x)*.01
+	var y_dem=(a*(1-x)+raw.decode_s16(i+2)*(x-y)+d*y)*.01 if x>y else (a*(1-y)+raw.decode_s16(i+2050)*(y-x)+d*x)*.01
+	if outside==0.: return y_dem
+	return lerpf(y_dem,FALLBACK_Y,smoothstep(0.,DEM_BLEND,outside))
 
 func point(p: Vector2,h: float=0.0) -> Vector3:
 	return Vector3(p.x,altitude(p)+h,p.y)
+
+# Nearest point of the tile rectangle to the DEM bounds. Never approximate
+# a mixed tile: the full raster/interpolant still governs the transition.
+func terrain_flat(low:Vector2,high:Vector2)->bool:
+	var nearest=Vector2.ZERO.clamp(low,high)
+	return (nearest.abs()-HALF).max(Vector2.ZERO).length_squared()>=DEM_BLEND*DEM_BLEND

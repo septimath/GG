@@ -166,19 +166,27 @@ func pump():
 		var ground=Batch.new()
 		var base=Vector2(id)*256
 		ground.kind=Vector2.ZERO
-		# One height lookup per grid point; keep per-face normals and diagonals.
-		var grid:=PackedVector3Array()
-		grid.resize(17*17)
-		for x in 17:
-			for z in 17: grid[x*17+z]=region.point(base+Vector2(x,z)*16)
-		for x in 16:
-			for z in 16:
-				var j:=x*17+z
-				var a:=grid[j]
-				var b:=grid[j+17]
-				var c:=grid[j+18]
-				var d:=grid[j+1]
-				ground.quad(a,b,c,d,(d-a).cross(b-a).normalized())
+		var wholly_flat=region.terrain_flat(base,base+Vector2(256.,256.))
+		if wholly_flat:
+			var a=region.point(base)
+			var b=region.point(base+Vector2(256.,0.))
+			var c=region.point(base+Vector2(256.,256.))
+			var d=region.point(base+Vector2(0.,256.))
+			ground.quad(a,b,c,d,Vector3.UP)
+		else:
+			# One height lookup per grid point; keep per-face normals and diagonals.
+			var grid:=PackedVector3Array()
+			grid.resize(17*17)
+			for x in 17:
+				for z in 17: grid[x*17+z]=region.point(base+Vector2(x,z)*16)
+			for x in 16:
+				for z in 16:
+					var j:=x*17+z
+					var a:=grid[j]
+					var b:=grid[j+17]
+					var c:=grid[j+18]
+					var d:=grid[j+1]
+					ground.quad(a,b,c,d,(d-a).cross(b-a).normalized())
 		var lamps=[]
 		for line in data[1]: road(ground,line,lamps)
 		if not distant:
