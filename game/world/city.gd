@@ -185,7 +185,7 @@ func pump():
 			for pole in lamps: StreetSolids.fixture(entry.solids,"light",pole)
 		DividedRoad.median(ground,region,id)
 		var air_strips:=FlightPads.strips_in(id)
-		FlightPads.draw_strips(ground,region,id,air_strips)
+		FlightPads.draw_strips(ground,region,id,air_strips,distant)
 		var surface=ground.attach(node,mat)
 		surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var buildings=Batch.new()
@@ -217,7 +217,7 @@ func pump():
 				# while gameplay and paint retain the original two records.
 				entry.walls.append([[Seams.ring(poly)],Seams.key(poly),tint,poly[0]])
 				if not seam.joined.is_empty(): building(buildings,entry,seam.joined,distant,seam,paint_key)
-		FlightPads.draw_roofs(buildings,region,id)
+		FlightPads.draw_roofs(buildings,region,id,distant)
 		var skyline=buildings.attach(node,mat)
 		if distant and skyline: skyline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if not distant:

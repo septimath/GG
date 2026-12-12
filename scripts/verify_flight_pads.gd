@@ -3,6 +3,7 @@ extends SceneTree
 const PADS=preload("res://world/flight_pads.gd")
 const REGION=preload("res://world/region.gd")
 const CITY=preload("res://world/city.gd")
+const BATCH=preload("res://world/batch.gd")
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -145,6 +146,34 @@ func verify_roof(region, site: Dictionary, city) -> String:
 				return "obstruction above deck: %s" % site.name
 	return ""
 
+# Test both renderer branches in isolation: each site stays one surface,
+# retains visible emissive geometry, and drops the extra detail at distance.
+func detail(region, site: Dictionary) -> Vector2i:
+	var count:=Vector2i.ZERO
+	for lod in 2:
+		var batch=BATCH.new()
+		var cell:=PADS.cell(site.center)
+		if site.kind==PADS.STRIP:
+			PADS.draw_strips(batch,region,cell,[PADS.STRIPS[site.id]],lod==1)
+		else:
+			PADS.draw_roofs(batch,region,cell,lod==1)
+		var mesh:Mesh=batch.mesh(null)
+		if not mesh or mesh.get_surface_count()!=1: return Vector2i.ZERO
+		var arrays:=mesh.surface_get_arrays(0)
+		var props:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+		var uv2:PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV2]
+		var lamps:=0
+		for i in uv2.size():
+			if uv2[i].x==5.: lamps+=1
+			var point:=Vector2(props[i].x,props[i].z)
+			if site.kind==PADS.STRIP:
+				if not PADS.within(PADS.STRIPS[site.id],point,.008): return Vector2i.ZERO
+			elif point.distance_to(site.center)>site.radius+.013:
+				return Vector2i.ZERO
+		if lamps<100: return Vector2i.ZERO
+		count[lod]=props.size()
+	return count
+
 func run() -> void:
 	var region=REGION.new()
 	if not region.read():
@@ -157,6 +186,7 @@ func run() -> void:
 	var city=CITY.new()
 	root.add_child(city)
 	city.setup(region)
+	var highest:=Vector2i.ZERO
 	for kind in [PADS.STRIP,PADS.ROOF]:
 		var sites=PADS.all(region,kind)
 		if sites.size()!=10:
@@ -178,6 +208,11 @@ func run() -> void:
 					if p.distance_squared_to(other.p)+.03<p.distance_squared_to(chosen.p):
 						fail("nearby selection did not choose closest same-kind site")
 						return
+			var vertices:=detail(region,site)
+			if vertices.y==0 or vertices.x>4200 or vertices.y>int(vertices.x*.57):
+				fail("scenery geometry/Lod budget or lights: %s %s" % [site.name,vertices])
+				return
+			highest=highest.max(vertices)
 			var error:=verify_strip(region,site,city) if kind==PADS.STRIP else verify_roof(region,site,city)
 			if not error.is_empty():
 				fail(error)
@@ -186,7 +221,7 @@ func run() -> void:
 		if local!=5:
 			fail("expected five sites inside and five outside Otradnoye per kind")
 			return
-	print("EW FLIGHT PADS OK: 10 strips + 10 roofs, 5+5 per district, nearest and support, close/far LOD, clearance, no FORT use")
+	print("EW FLIGHT PADS OK: 10 strips + 10 roofs, 5+5 per district, nearest and support, close/far LOD, clearance, no FORT use; max pad vertices near/far ",highest)
 	city.queue_free()
 	await process_frame
 	quit()

@@ -116,45 +116,136 @@ static func strip_quad(b, region, c: Vector2, d: Vector2, x: float, z: float, xx
 	top_quad(b,region.point(local_point(c,d,x,z),dy),region.point(local_point(c,d,xx,z),dy),
 		region.point(local_point(c,d,xx,zz),dy),region.point(local_point(c,d,x,zz),dy))
 
-static func draw_strips(b, region, id: Vector2i, rows: Array) -> void:
+# Painted numbers are mesh stencils rather than billboard text or extra draws.
+const DIGITS=[0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f]
+const SEGMENTS=[
+	Vector4(.72,-.24,.85,.24),Vector4(.13,.25,.69,.37),
+	Vector4(-.69,.25,-.13,.37),Vector4(-.85,-.24,-.72,.24),
+	Vector4(-.69,-.37,-.13,-.25),Vector4(.13,-.37,.69,-.25),
+	Vector4(-.065,-.24,.065,.24)]
+const TRIM=["bd9456","78979c","aa8d70","879598","b3a070","a89066","8e9f9b","948998","9b8768","7e98a1"]
+const TAR=["535a5f","485156","55575c","495356","4e5458","545458","465257","54515a","545658","4a5259"]
+
+static func stencil(b,region,c:Vector2,d:Vector2,y:float,number:int,size:float,on_ground:bool) -> void:
+	b.kind=Vector2(4,0)
+	for i in 2:
+		var digit:=floori(float(number)/10.) if i==0 else number%10
+		var side:float=(-.48+i*.96)*size
+		for j in SEGMENTS.size():
+			if not (DIGITS[digit] & (1<<j)): continue
+			var k:Vector4=SEGMENTS[j]*size
+			if on_ground:
+				strip_quad(b,region,c,d,k.x,side+k.y,k.z,side+k.w,y)
+			else:
+				paint_quad(b,c,d,y,k.x,side+k.y,k.z,side+k.w)
+
+static func strip_edges(b,region,c:Vector2,d:Vector2,half:float,n:int,distant:bool,trim:Color) -> void:
+	# Light shoulders read as rolled aggregate with a scored line and flush edge.
+	for side in [-1,1]:
+		var inner:float=4.19 if side>0 else -HALF_WIDTH
+		var outer:float=HALF_WIDTH if side>0 else -4.19
+		for i in n:
+			var a:=lerpf(-half,half,float(i)/n)
+			var z:=lerpf(-half,half,float(i+1)/n)
+			b.kind=Vector2(22,0)
+			b.tint=Color("7e827e").lerp(trim,.17).darkened(.035*(i%3))
+			strip_quad(b,region,c,d,a,inner,z,outer,STRIP_RISE+.018)
+			if not distant:
+				b.kind=Vector2(4,0)
+				b.tint=Color("354043")
+				if i>0:
+					strip_quad(b,region,c,d,a-.021,inner,a+.019,outer,STRIP_RISE+.04)
+				var lip:float=side*(HALF_WIDTH-.025)
+				var bottom_a:Vector3=region.point(local_point(c,d,a,lip),.012)
+				var bottom_z:Vector3=region.point(local_point(c,d,z,lip),.012)
+				var outward:Vector3=Vector3(-d.y,0,d.x)*side
+				var rise:=Vector3.UP*(STRIP_RISE+.005)
+				if side>0: b.quad(bottom_z,bottom_a,bottom_a+rise,bottom_z+rise,outward)
+				else: b.quad(bottom_a,bottom_z,bottom_z+rise,bottom_a+rise,outward)
+
+static func strip_paint(b,region,c:Vector2,d:Vector2,half:float,n:int,distant:bool,number:int,trim:Color) -> void:
+	var y:=STRIP_RISE+.036
+	b.kind=Vector2(4,0)
+	b.tint=Color("efefe3")
+	for side in [-1,1]:
+		var z:float=3.92*side
+		for i in n:
+			strip_quad(b,region,c,d,lerpf(-half+.36,half-.36,float(i)/n),z-.13,
+				lerpf(-half+.36,half-.36,float(i+1)/n),z+.13,y)
+	for end in [-1,1]:
+		for j in range(-4,5):
+			if j==0: continue
+			var x:float=(half-1.75)*end-.60
+			strip_quad(b,region,c,d,x,j*.64-.17,x+1.20,j*.64+.17,y)
+		# Across the ends: a thin ochre inset beyond the white stencils.
+		b.tint=trim.lightened(.30)
+		var x:float=(half-.49)*end
+		for j in 4:
+			strip_quad(b,region,c,d,x-.075,lerpf(-3.8,3.8,j*.25),x+.075,lerpf(-3.8,3.8,(j+1)*.25),y)
+		b.tint=Color("efefe3")
+	for i in ceili((half*2.-15.)/5.2):
+		var x:float=-half+8.2+i*5.2
+		strip_quad(b,region,c,d,x,-.115,x+2.6,.115,y+.004)
+	for end in [-1,1]:
+		var origin:=local_point(c,d,(half-4.9)*end,0.)
+		b.tint=Color("eff2dd")
+		stencil(b,region,origin,-d*end,y+.005,number,1.02,true)
+		if distant: continue
+		b.tint=trim
+		for side in [-1,1]:
+			var z:float=3.28*side
+			var x:float=(half-2.83)*end
+			strip_quad(b,region,c,d,x-.24,z-.08,x+.24,z+.08,y+.005)
+
+static func strip_surface(b,region,c:Vector2,d:Vector2,half:float,n:int,distant:bool,asphalt:Color,seed_:int) -> void:
+	var lanes:=PackedFloat32Array([-HALF_WIDTH,-2.5,-1.28,0.,1.28,2.5,HALF_WIDTH])
+	if distant: lanes=PackedFloat32Array([-HALF_WIDTH,0.,HALF_WIDTH])
+	for i in n:
+		var a:=lerpf(-half,half,float(i)/n)
+		var z:=lerpf(-half,half,float(i+1)/n)
+		b.kind=Vector2(22,0)
+		for j in lanes.size()-1:
+			var tint:=asphalt.lightened(.006*((i+3*j+seed_)%5))
+			if not distant and (j==2 or j==3):
+				tint=tint.darkened(.095*(.70+.30*sin(float(i)*.48)))
+			b.tint=tint
+			strip_quad(b,region,c,d,a,lanes[j],z,lanes[j+1],STRIP_RISE)
+		if distant: continue
+		# Randomized maintenance joints and dark resurfacing patches; all flush.
+		var offset:=STRIP_RISE+.021
+		if i%3==seed_%3:
+			b.kind=Vector2(22,0)
+			var lateral:float=2.32 if (i+seed_)%2==0 else -3.11
+			b.tint=asphalt.darkened(.14)
+			strip_quad(b,region,c,d,a+.10,lateral,z-.25,lateral+.70,offset)
+			b.tint=asphalt.darkened(.48)
+			strip_quad(b,region,c,d,a+.10,lateral,a+.138,lateral+.70,offset+.007)
+		if i%6==seed_%6 and i>0:
+			b.kind=Vector2(4,0)
+			b.tint=asphalt.darkened(.38)
+			for j in range(1,lanes.size()-2):
+				strip_quad(b,region,c,d,a-.022,lanes[j],a+.022,lanes[j+1],offset+.006)
+
+static func draw_strips(b, region, id: Vector2i, rows: Array, distant:=false) -> void:
 	for row in rows:
 		var c:Vector2=row[1]
 		if cell(c)!=id: continue
+		var site_number:=STRIPS.find(row)+1
 		var d:=Vector2.RIGHT.rotated(deg_to_rad(row[2]))
 		var half:float=row[3]*.5
-		b.kind=Vector2(22,0)
-		b.tint=Color("535b60")
-		var n:=ceili(row[3]/3.)
-		for i in n:
-			var x:=lerpf(-half,half,float(i)/n)
-			var xx:=lerpf(-half,half,float(i+1)/n)
-			# Discretization tracks the existing terrain grade across the pavement.
-			for j in 4:
-				strip_quad(b,region,c,d,x,lerpf(-HALF_WIDTH,HALF_WIDTH,j*.25),xx,
-					lerpf(-HALF_WIDTH,HALF_WIDTH,(j+1)*.25),STRIP_RISE)
-		b.kind=Vector2(4,0)
-		b.tint=Color("d9dad1")
-		for side in [-1,1]:
-			var start:float=3.93*side-.085
-			for i in n:
-				strip_quad(b,region,c,d,lerpf(-half+.4,half-.4,float(i)/n),start,
-					lerpf(-half+.4,half-.4,float(i+1)/n),start+.17,STRIP_RISE+.036)
-		for j in range(-3,4):
-			if j==0: continue
+		var n:=ceili(row[3]/2.75)
+		var trim:=Color(TRIM[site_number-1])
+		strip_surface(b,region,c,d,half,n,distant,Color(TAR[site_number-1]),site_number)
+		strip_edges(b,region,c,d,half,n,distant,trim)
+		strip_paint(b,region,c,d,half,n,distant,site_number,trim)
+		var lights:=5 if distant else (7 if half<23. else 9)
+		for i in lights:
+			var x:=lerpf(-half+.56,half-.56,float(i)/(lights-1))
 			for side in [-1,1]:
-				var x:float=(half-1.65)*side-.44
-				strip_quad(b,region,c,d,x,j*.59-.135,x+.88,j*.59+.135,STRIP_RISE+.036)
-		for i in range(ceili((row[3]-4.8)/5.2)):
-			var x:float=-half+3.4+i*5.2
-			strip_quad(b,region,c,d,x,-.075,x+2.2,.075,STRIP_RISE+.039)
-		for i in 7:
-			var x:=lerpf(-half+.46,half-.46,float(i)/6.)
-			for side in [-1,1]:
-				var pos:Vector2=local_point(c,d,x,4.47*side)
-				var rim:Vector3=region.point(pos,STRIP_RISE)
-				b.box(rim+Vector3.UP*.043,Vector3(.27,.095,.27),Color("313c46"))
-				var color:Color=Color("81edb0") if i==0 else (Color("ff8363") if i==6 else Color("e4f2fa"))
-				b.box(rim+Vector3.UP*.104,Vector3(.15,.052,.15),color,0.,true)
+				var pos:Vector2=local_point(c,d,x,4.45*side)
+				var rim:Vector3=region.point(pos,STRIP_RISE+.017)
+				var color:Color=Color("67ffd0") if i==0 else (Color("ff7158") if i==lights-1 else Color("d6edff"))
+				lamp(b,rim,color,1.22,distant)
 
 static func flat(p: Vector2, y: float) -> Vector3:
 	return Vector3(p.x,y,p.y)
@@ -170,35 +261,97 @@ static func blocks_vent(p: Vector2) -> bool:
 		if p.distance_squared_to(row[1])<VENT_CLEAR_SQ: return true
 	return false
 
-static func draw_roofs(b, region, id: Vector2i) -> void:
+static func band(b,c:Vector2,d1:Vector2,d2:Vector2,y:float,r1:float,r2:float) -> void:
+	top_quad(b,flat(c+d1*r1,y),flat(c+d1*r2,y),flat(c+d2*r2,y),flat(c+d2*r1,y))
+
+static func lamp(b,p:Vector3,color:Color,scale_:float,distant:bool) -> void:
+	if distant:
+		b.box(p+Vector3.UP*.096*scale_,Vector3(.20,.062,.20)*scale_,color,0.,true)
+		return
+	var ctr:=Vector2(p.x,p.z)
+	var base_y:=p.y
+	b.box(p+Vector3.UP*.025*scale_,Vector3(.32,.045,.32)*scale_,Color("363c3d"),PI*.25)
+	for j in 8:
+		var d1:=Vector2.RIGHT.rotated(j*TAU/8.)
+		var d2:=Vector2.RIGHT.rotated((j+1)*TAU/8.)
+		var r1:=.144*scale_
+		var r2:=.104*scale_
+		var low:=base_y+.036*scale_
+		var bevel:=base_y+.073*scale_
+		var lens:=base_y+.119*scale_
+		b.kind=Vector2(4,0)
+		b.tint=Color("626b69")
+		b.quad(flat(ctr+d1*r1,low),flat(ctr+d2*r1,low),flat(ctr+d2*r2,bevel),flat(ctr+d1*r2,bevel),
+			Vector3(d1.x+d2.x,.8,d1.y+d2.y).normalized())
+		b.kind=Vector2(5,0)
+		b.tint=color
+		b.quad(flat(ctr+d1*r2,bevel),flat(ctr+d2*r2,bevel),flat(ctr+d2*r2*.77,lens),flat(ctr+d1*r2*.77,lens),
+			Vector3(d1.x+d2.x,.35,d1.y+d2.y).normalized())
+		b.tint=color.lightened(.18)
+		b.tri(flat(ctr,lens),flat(ctr+d1*r2*.77,lens),flat(ctr+d2*r2*.77,lens))
+
+static func roof_deck(b,c:Vector2,y:float,roof_y:float,number:int,distant:bool) -> void:
+	var sectors:=24 if distant else 48
+	var body:=Color("404d53").lerp(Color(TAR[number-1]),.32)
+	for i in sectors:
+		var n:=Vector2.RIGHT.rotated(TAU*i/sectors)
+		var m:=Vector2.RIGHT.rotated(TAU*(i+1)/sectors)
+		var p:=c+n*ROOF_RADIUS
+		var q:=c+m*ROOF_RADIUS
+		b.kind=Vector2(4,0)
+		b.tint=Color("272f31")
+		b.quad(flat(p,roof_y),flat(q,roof_y),flat(q,y-.064),flat(p,y-.064),Vector3(n.x+m.x,0,n.y+m.y).normalized())
+		b.tint=Color("7c8789")
+		b.quad(flat(p,y-.064),flat(q,y-.064),flat(c+m*(ROOF_RADIUS-.061),y),
+			flat(c+n*(ROOF_RADIUS-.061),y),Vector3(n.x+m.x,.8,n.y+m.y).normalized())
+		b.kind=Vector2(22,0)
+		b.tint=body.lightened(.025*(floori(i/float(sectors)*8.)%4))
+		b.tri(flat(c,y),flat(p,y),flat(q,y))
+		b.kind=Vector2(4,0)
+		b.tint=Color("aa2924").lerp(Color("dd5048"),float(floori(i/float(sectors)*8.)%3)*.33)
+		band(b,c,n,m,y+.011,ROOF_RADIUS-.79,ROOF_RADIUS-.17)
+		b.tint=Color("e4ccb4")
+		band(b,c,n,m,y+.014,ROOF_RADIUS-.85,ROOF_RADIUS-.795)
+		if distant: continue
+		b.tint=Color("adabab")
+		band(b,c,n,m,y+.012,ROOF_RADIUS-.14,ROOF_RADIUS-.095)
+		if i%6==0:
+			# Flush sealed break between deck sections; no raised rails or obstacles.
+			b.tint=Color("212a31")
+			band(b,c,n,n.rotated(.010),y+.014,2.58,ROOF_RADIUS-.87)
+
+static func draw_roofs(b, region, id: Vector2i, distant:=false) -> void:
 	for row in ROOFS:
 		var c:Vector2=row[1]
 		if cell(c)!=id: continue
+		var number:=ROOFS.find(row)+1
 		var d:=Vector2.RIGHT.rotated(deg_to_rad(row[2]))
 		var roof_y:float=region.altitude(row[3])+row[4]
 		var y:float=roof_y+ROOF_RISE
-		for i in 32:
-			var n:=Vector2.RIGHT.rotated(TAU*i/32.)
-			var m:=Vector2.RIGHT.rotated(TAU*(i+1)/32.)
-			var p:=c+n*ROOF_RADIUS
-			var q:=c+m*ROOF_RADIUS
-			b.kind=Vector2(4,0)
-			b.tint=Color("242c30")
-			b.quad(flat(p,roof_y),flat(q,roof_y),flat(q,y),flat(p,y),Vector3(n.x+m.x,0,n.y+m.y).normalized())
-			b.kind=Vector2(22,0)
-			b.tint=Color("39444b")
-			b.tri(flat(c,y),flat(p,y),flat(q,y))
-			b.kind=Vector2(4,0)
-			b.tint=Color("ce3e35")
-			var a:=c+n*(ROOF_RADIUS-.72)
-			var aa:=c+m*(ROOF_RADIUS-.72)
-			top_quad(b,flat(a,y+.013),flat(p,y+.013),flat(q,y+.013),flat(aa,y+.013))
+		roof_deck(b,c,y,roof_y,number,distant)
 		b.kind=Vector2(4,0)
-		b.tint=Color("f0eee0")
-		paint_quad(b,c,d,y+.023,-1.72,-2.15,-1.15,2.15)
-		paint_quad(b,c,d,y+.023,1.15,-2.15,1.72,2.15)
-		paint_quad(b,c,d,y+.023,-1.15,-.30,1.15,.30)
-		for i in 8:
-			var k:=c+d.rotated(TAU*i/8.)*(ROOF_RADIUS-.32)
-			b.box(flat(k,y+.037),Vector3(.23,.066,.23),Color("293034"))
-			b.box(flat(k,y+.091),Vector3(.126,.047,.126),Color("ffc15f"),0.,true)
+		b.tint=Color("f9eed4")
+		paint_quad(b,c,d,y+.028,-1.83,-2.23,-1.16,2.23)
+		paint_quad(b,c,d,y+.028,1.16,-2.23,1.83,2.23)
+		paint_quad(b,c,d,y+.028,-1.16,-.34,1.16,.34)
+		for side in [-1,1]:
+			var label:=local_point(c,d,3.58*side,0.)
+			b.tint=Color("e7d9bc")
+			stencil(b,region,label,-d*side,y+.028,number,.61,false)
+			if not distant:
+				b.tint=Color(TRIM[number-1]).lightened(.25)
+				for lateral in [-1,1]:
+					var a:float=side*3.12
+					var z:float=lateral*2.63
+					paint_quad(b,c,d,y+.023,a-.39,z-.057,a+.39,z+.057)
+		var fixtures:=8 if distant else 12
+		for i in fixtures:
+			var k:=c+d.rotated(TAU*i/fixtures)*(ROOF_RADIUS-.39)
+			lamp(b,flat(k,y+.008),Color("ffba6a"),.99,distant)
+		if not distant:
+			# Recessed attachment-plate faces between the flush perimeter lanterns.
+			for i in 12:
+				var v:=d.rotated(TAU*(i+.5)/12.)
+				var k:=c+v*(ROOF_RADIUS-1.04)
+				b.tint=Color("778185")
+				paint_quad(b,k,v,y+.016,-.075,-.15,.075,.15)
