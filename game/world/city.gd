@@ -17,6 +17,8 @@ const KargopolskayaShop=preload("res://world/kargopolskaya_shop.gd")
 const Karg11=preload("res://world/kargopolskaya_11.gd")
 const OtradnoyeSouth=preload("res://world/otradnoye_south.gd")
 const OtradnoyeNorth=preload("res://world/otradnoye_north.gd")
+const Seams=preload("res://world/building_seams.gd")
+var seams=Seams.new()
 var lowrise=Lowrise.new()
 var green=GreenInfill.new()
 var district
@@ -45,6 +47,7 @@ var failure=false
 func setup(source):
 	region=source
 	lowrise.setup(region)
+	seams.setup(region)
 	mat.shader=preload("res://art/city.gdshader")
 	for name_ in ["asphalt","grass","concrete"]:
 		var complete=true
@@ -174,7 +177,18 @@ func pump():
 		var polys=data[0]
 		if not distant and id.x in [-6,-5,-4] and id.y in [-3,-2]: polys=Korsakova.remove_overlays(polys)
 		if not distant and id.y==5 and id.x in [-6,-7]: polys=Khachaturyana.replace(buildings,entry,polys,region,edits,mat)
-		for poly in polys: building(buildings,entry,poly,distant)
+		var shape_patches:Dictionary=seams.patches.get(id,{})
+		for poly in polys:
+			var seam:Dictionary=shape_patches.get(Seams.key(poly),{}) if not shape_patches.is_empty() else {}
+			if seam.is_empty() or poly!=seam.source:
+				building(buildings,entry,poly,distant)
+			else:
+				var paint_key:String=seam.keys[1] if edits.has(seam.keys[1]) and not edits.has(seam.keys[0]) else seam.keys[0]
+				var tint:=Color(edits.get(paint_key,PALETTE[absi(hash(seam.keys[0]))%PALETTE.size()]))
+				# The streaming owner renders the complete shell at both LODs,
+				# while gameplay and paint retain the original two records.
+				entry.walls.append([[Seams.ring(poly)],Seams.key(poly),tint,poly[0]])
+				if not seam.joined.is_empty(): building(buildings,entry,seam.joined,distant,seam,paint_key)
 		var skyline=buildings.attach(node,mat)
 		if distant and skyline: skyline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if not distant:
@@ -273,14 +287,14 @@ func road(b,line,lamps):
 		var yaw=atan2(right.x,right.y)
 		lamps.append(Transform3D(Basis(Vector3.UP,yaw),region.point(a.lerp(d,.5)+right*.9)))
 
-func building(b,entry,poly,distant=false):
+func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String=""):
 	var h=poly[0]
 	var pts=PackedVector2Array()
 	var xy=poly[4]
 	for i in range(0,xy.size(),2): pts.append(Vector2(xy[i],xy[i+1]))
 	if District.Metro.shell(pts,h): return
 	if distant and Schools.omit_far_outline(pts,poly): return
-	var key="%.1f,%.1f"%[xy[0],xy[1]]
+	var key="%.1f,%.1f"%[xy[0],xy[1]] if seam.is_empty() else seam.keys[0]
 	if not distant and Alt12.build(b,entry,pts,poly,key,region,edits): return
 	if not distant and FortNeighbors.build(b,entry,pts,poly,key,region,edits,district): return
 	if not distant and Karg11.build(b,entry,pts,poly,key,region,edits): return
@@ -289,7 +303,7 @@ func building(b,entry,poly,distant=false):
 	if not distant and OtradnoyeSouth.build(b,entry,pts,poly,key,region,edits): return
 	if not distant and Schools.build(b,entry,pts,poly,key,region,edits): return
 	var seed_=absi(hash(key))
-	var base=region.altitude(pts[0])
+	var base=region.altitude(pts[0] if seam.is_empty() else seam.datum)
 	var landmark=District.identity(pts,h)
 	var estate=Korsakova.palette(pts,h)
 	if not distant and estate>=0:
@@ -313,6 +327,7 @@ func building(b,entry,poly,distant=false):
 	if landmark in ["panel","tower"]: tint=Color("d4d2c8")
 	if special: tint=Color("dadbdd")
 	if estate>=0: tint=Color("d8dad4")
+	if not paint_key.is_empty(): key=paint_key
 	if edits.has(key): tint=Color(edits[key])
 	var rings=[]
 	var cursor=0
@@ -371,7 +386,7 @@ func building(b,entry,poly,distant=false):
 			b.quad(a,d,d+up,a+up,n,Vector2(0,bottom-base),Vector2(maxf(1,roundf(width/3.25))*3.25,h))
 			if not distant and h>12 and width>7:
 				b.box((a+d)*.5+up,Vector3(width,.38,.32),tint.lightened(.14),atan2(p.y-q.y,q.x-p.x))
-	entry.walls.append([rings,key,tint,h])
+	if seam.is_empty(): entry.walls.append([rings,key,tint,h])
 	b.kind=Vector2(17,3) if refined else Vector2(3 if h==0 else 4,0)
 	b.tint=Color("666968") if refined else Color("757777")
 	var ids=poly[5]

@@ -27,13 +27,34 @@ const ZONES=[
 		Vector2(-1097,393),Vector2(-1055,354),Vector2(-1020,318),Vector2(-984,295),
 		Vector2(-946,275),Vector2(-907,271),Vector2(-899,286),Vector2(-944,308),
 		Vector2(-978,331),Vector2(-1017,357),Vector2(-1050,382),Vector2(-1084,407)]],
+	# West of Sannikova 17: the paved service drive skirts a broad planted
+	# courtyard with a separate playground (2025 panorama from the east).
+	[Vector2i(-1387,622),Vector2i(-1285,738),[
+		Vector2(-1387,622),Vector2(-1325,651),Vector2(-1307,654),
+		Vector2(-1285,672),Vector2(-1313,721),Vector2(-1336,738),
+		Vector2(-1363,727),Vector2(-1351,701),Vector2(-1335,669),Vector2(-1371,651)]],
+	# Decabristov 8k4: plant the inner side of the diagonal school approach,
+	# not the delivery drive or the open areas between the school wings.
+	[Vector2i(-1443,650),Vector2i(-1347,731),[
+		Vector2(-1443,650),Vector2(-1425,655),Vector2(-1426,678),
+		Vector2(-1399,690),Vector2(-1372,699),Vector2(-1355,711),
+		Vector2(-1347,725),Vector2(-1355,731),Vector2(-1398,707),
+		Vector2(-1424,695),Vector2(-1443,683)]],
+	# Open neighborhood strip south of the approach: recess the crowns into
+	# the verges and leave the paved connections and small play court clear.
+	[Vector2i(-1453,704),Vector2i(-1360,785),[
+		Vector2(-1453,715),Vector2(-1445,704),Vector2(-1406,720),
+		Vector2(-1374,734),Vector2(-1360,753),Vector2(-1372,779),
+		Vector2(-1386,785),Vector2(-1390,770),Vector2(-1378,748),
+		Vector2(-1421,728),Vector2(-1437,733),Vector2(-1453,737)]],
 ]
 const SHRUB_BEDS=[
 	[Vector2(-1422,1379),Vector2(-1395,1421),2.7],
 	[Vector2(-1239,645),Vector2(-1310,782),6.5],
+	[Vector2(-1412,684),Vector2(-1382,696),5.9],
 ]
 const GRID=9
-const COVERAGE=[82,90,77,100,79,99]
+const COVERAGE=[82,90,77,100,79,99,96,91,84]
 var cache={}
 var crowns=[]
 var remote_crowns=[]
@@ -122,6 +143,7 @@ func survey(id:Vector2i,source,district,local)->Array:
 			var h=1.04+float(seed_%101)*.0076 if low else 7.4+float(seed_%101)*.067
 			if zone==4 and not low: h=minf(h,10.2)
 			if zone==3 and not low: h=maxf(h*1.38,11.)
+			if zone>=6 and not low: h+=1.1
 			plants.append([p,h,seed_,low,zone])
 	for bed in SHRUB_BEDS:
 		var a:Vector2=bed[0]

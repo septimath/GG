@@ -130,16 +130,19 @@ func run():
 		if i==18:
 			var trees=0
 			var shrubs=0
+			var yard_trees=0
 			for x in range(-7,-2):
 				for z in range(1,6):
 					var id=Vector2i(x,z)
 					for row in g.city.green.survey(id,g.region,g.city.district,null):
 						if row[3]: shrubs+=1
-						else: trees+=1
+						else:
+							trees+=1
+							if row[4]>=6: yard_trees+=1
 						if not require(Vector2i((row[0]/256.).floor())==id,"infill owns one cell"): return
 						if id==Vector2i(-5,3) and not row[3] and not require(g.city.prop_hit(row[0]),"new tree trunk solidity"):return
 			print("EW GREEN ",trees," trees ",shrubs," shrubs")
-			if not require(trees>=280 and trees<=465 and shrubs>=12 and shrubs<=62,"planting budget"):return
+			if not require(trees>=320 and trees<=535 and shrubs>=12 and shrubs<=72 and yard_trees>=40 and yard_trees<=80,"planting budget"):return
 		if i==19:
 			var school=g.city.obstacle(Vector2(-907,358))
 			if not require(school!=null and school[3]>8.,"school shell and entrance collision"):return

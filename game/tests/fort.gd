@@ -42,8 +42,27 @@ func run():
 		if not check(not m.active and g.city.visible and not g.city.obstacle(g.p),"walk out"): return
 	m.enter(g,0,"#mall")
 	if not check(m.units.size()==113 and m.crowd.size()==25 and m.belts.size()==4,"interior data"): return
+	for phase in [0.,.017,.201,.3999]:
+		m.travel=phase
+		m.update_belts()
+		for belt in m.belts:
+			for step in belt[0].instance_count:
+				var along=fposmod(step*.4+belt[2]*phase,16.)
+				var reference=Transform3D(Basis.IDENTITY,Vector3((34.-along)*belt[1],along*.375,belt[3]))
+				var buf:PackedFloat32Array=belt[4]
+				var idx:int=step*12
+				var transform:=Transform3D(Basis(
+					Vector3(buf[idx],buf[idx+4],buf[idx+8]),
+					Vector3(buf[idx+1],buf[idx+5],buf[idx+9]),
+					Vector3(buf[idx+2],buf[idx+6],buf[idx+10])),
+					Vector3(buf[idx+3],buf[idx+7],buf[idx+11]))
+				if not check(transform.is_equal_approx(reference),"escalator buffer transform"): return
 	for i in 2:
 		var grid=m.paths[i]
+		for x in range(grid.region.position.x,grid.region.end.x):
+			for z in range(grid.region.position.y,grid.region.end.y):
+				var cell=Vector2i(x,z)
+				if not check(grid.is_point_solid(cell)==m.blocked(Vector2(cell)*m.CELL,i,.54),"complete navigation bitmap"): return
 		var start=Vector2i(60,-25)
 		for unit in m.units:
 			if unit[1]!=i: continue

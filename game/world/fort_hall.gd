@@ -290,7 +290,17 @@ func escalators(side):
 		for i in 40: poses.append(Transform3D(Basis.IDENTITY,Vector3(x-side*i*.4,i*.15,z)))
 		var node=Models.instances(hall,step.mesh(material),poses)
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		hall.belts.append([node.multimesh,side,s,z])
+		# Sweep of the unmodified 40 steps, including wrap at both landings.
+		# A fixed conservative box avoids recalculating bounds when animating.
+		node.multimesh.custom_aabb=AABB(Vector3(minf(18.*side,x)-.21,-.18,z-.88),Vector3(16.42,6.22,1.76))
+		var buffer:=PackedFloat32Array()
+		buffer.resize(40*12)
+		for i in 40:
+			buffer[i*12]=1.
+			buffer[i*12+5]=1.
+			buffer[i*12+10]=1.
+			buffer[i*12+11]=z
+		hall.belts.append([node.multimesh,side,s,z,buffer])
 	for top in [0,1]:
 		level=top
 		face((18. if top else 34.)*side,-17,(1.-2.*top)*side*PI*.5)

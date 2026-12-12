@@ -107,14 +107,20 @@ func apply(hour:float,weather:int,quality:int,radius:float,automatic:=false):
 	var sun_trans=[1.,.73,.19,.075,.09,.13][w]
 	var grey=[0.,.11,.58,.72,.69,.65][w]
 	var warmth=twilight*(1.-grey)
+	# The illuminated horizon survives the disk; ground illumination does not.
+	var blue_hour=smoothstep(-.20,-.105,h)*(1.-smoothstep(-.065,.085,h))
+	var golden=(1.-smoothstep(.035,.275,h))*smoothstep(-.006,.045,h)*(1.-grey)
 	var snow=[0.,0.,0.,.70,1.][clampi(season,0,4)]
 
 	var day_h=Color("c0d5e0").lerp(Color("acbbc5"),grey)
-	var horizon=Color("253960").lerp(day_h,daylight).lerp(Color("bf96aa"),warmth*.81)
-	var sunset=horizon.lerp(Color("ffae67"),warmth)
+	# Keep the anti-solar horizon and fog cool. Put the amber scattering
+	# at the solar azimuth, even just after the sun has gone below ground.
+	var horizon=Color("253960").lerp(day_h,daylight).lerp(Color("8794b9"),blue_hour*.49).lerp(Color("d5a7ad"),warmth*.22)
+	var sunset=horizon.lerp(Color("fca266"),warmth)
 	var zenith=Color("071326").lerp(Color("2866a2").lerp(Color("899da9"),grey*.78),daylight)
+	zenith=zenith.lerp(Color("254574"),blue_hour*.44)
 	var cloud_color=Color("29344b").lerp(Color("fffdf5").lerp(Color("8091a1"),grey*.72),daylight)
-	cloud_color=cloud_color.lerp(Color("937c95"),warmth*.64)
+	cloud_color=cloud_color.lerp(Color("647496"),blue_hour*.42)
 
 	# Mirror only the dim night fill. The two lobes meet at zero energy, with
 	# no jump in shadow direction at dawn, dusk or the midnight wrap.
@@ -122,10 +128,10 @@ func apply(hour:float,weather:int,quality:int,radius:float,automatic:=false):
 	var direct=(.22*smoothstep(0.,.085,h)+.38*smoothstep(.02,.46,h))*(1.-snow*.19)
 	var moon=.072*smoothstep(.03,.23,-h)
 	sun.light_energy=direct*sun_trans+moon*(1.-grey)
-	var sunlight=Color("fff1d2").lerp(Color("ff9752"),warmth*.89)
+	var sunlight=Color("fff1d2").lerp(Color("ff9448"),golden)
 	sun.light_color=Color("a7c3ff").lerp(sunlight,smoothstep(-.03,0.,h))
 	# Tame grazing-angle glints on grass and snow as long shadows fade.
-	sun.light_specular=lerpf(.18,1.,smoothstep(.014,.175,absf(h)))
+	sun.light_specular=lerpf(.065,1.,smoothstep(.084,.226,absf(h)))
 	sun.shadow_enabled=quality>0 and sun_trans>.12
 	sun.shadow_opacity=(.14+.86*smoothstep(.012,.18,absf(h)))*(1.-grey*.55)
 	sun.directional_shadow_max_distance=[0.,76.,140.,205.][quality]
@@ -138,9 +144,12 @@ func apply(hour:float,weather:int,quality:int,radius:float,automatic:=false):
 	sky_mat.set_shader_parameter("coverage",cloud)
 	sky_mat.set_shader_parameter("warmth",warmth)
 	sky_mat.set_shader_parameter("sun_dir",direction)
+	sky_mat.set_shader_parameter("sun_azimuth",Vector2(direction.x,direction.z).normalized())
 	sky_mat.set_shader_parameter("clear_sky",sun_trans*smoothstep(-.045,.03,h))
-	environment.ambient_light_color=Color("8099ce").lerp(Color("dbe7ee"),daylight).lerp(Color("cfc9e0"),warmth*.74)
-	environment.ambient_light_energy=lerpf(.275,.44+grey*.24,daylight)*(1.-snow*.07)
-	environment.fog_light_color=horizon.lerp(sunset,.38)
+	# Sky bounce preserves shapes on shaded walls; do not tint it like the
+	# sun-facing key. Keep night and noon brightness at their old levels.
+	environment.ambient_light_color=Color("8099ce").lerp(Color("dbe7ee"),daylight).lerp(Color("a7bedc"),blue_hour*.47)
+	environment.ambient_light_energy=(lerpf(.275,.44+grey*.24,daylight)+blue_hour*.026)*(1.-snow*.07)
+	environment.fog_light_color=horizon
 	environment.fog_depth_begin=radius*[.26,.23,.17,.10,.035,.15][w]
 	environment.fog_depth_end=radius*[1.,.98,.87,.64,.27,.65][w]

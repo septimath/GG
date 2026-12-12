@@ -5,7 +5,7 @@ from threading import Thread
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-import os, shutil
+import os, re, shutil
 
 with TemporaryDirectory() as tmp, sync_playwright() as p:
     (Path(tmp)/'GG').symlink_to(Path('site').resolve(),target_is_directory=True)
@@ -57,29 +57,81 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
     browser.close()
     # Full browser restarts release WebGL memory between kilometer-wide districts.
     # An isolated renderer exit may retry once; application errors never retry.
-    def inspect_route(route,prefix,screenshot=None):
+    def inspect_route(route,prefix,screenshot=None,exercise=None):
         global browser,page
         for attempt in range(2):
             logs.clear()
             errors.clear()
             browser=chromium()
             try:
-                page=browser.new_page(viewport={'width':800,'height':540})
+                size={'width':640,'height':400} if exercise else {'width':800,'height':540}
+                page=browser.new_page(viewport=size)
                 observe(page)
                 page.goto(f'http://127.0.0.1:{server.server_port}/GG/#{route}')
                 expect(prefix)
                 expect('EW WORLD')
+                if exercise:
+                    exercise()
                 if screenshot:
                     page.wait_for_timeout(900)
                     page.screenshot(path=screenshot)
                 assert not errors,(route,errors)
                 return
             except Exception as exc:
-                if errors or attempt or 'Page crashed' not in str(exc):
+                if errors or attempt or not any(m in str(exc) for m in ('Page crashed','Target crashed')):
                     raise
                 print(f'Retrying {route}: Chromium renderer exited',flush=True)
             finally:
                 browser.close()
+
+    def fly_from_walk():
+        # Ordinary B from the user's screenshot location, not the special hash.
+        page.keyboard.press('b')
+        expect('EW PLANE on')
+        launched=next(line for line in logs if line.startswith('EW PLANE on'))
+        distance=re.search(r'distance=([0-9.]+)$',launched.strip())
+        assert distance and float(distance[1])<40,(launched,logs)
+        # Use the economy preset only for the long airborne WebGL smoke test
+        # on a software renderer. Input and flight dynamics are unchanged.
+        page.keyboard.press('1')
+        page.keyboard.press('F3')
+
+        def sample(predicate):
+            for _ in range(400):
+                if errors:
+                    break
+                matches=[re.search(r'Тангаж\s+([+-]?[0-9.]+)°.*Над землёй\s+([0-9.]+)',line)
+                         for line in logs if line.startswith('EW STATS')]
+                if any(m and predicate(*map(float,m.groups())) for m in matches):
+                    return
+                page.wait_for_timeout(200)
+            raise AssertionError(('flight telemetry not reached',logs[-15:],errors))
+
+        # A short approach starts already airborne. W cancels the landing
+        # assist; headless tests cover the full ground roll and takeoff.
+        logs.clear()
+        page.keyboard.press('l')
+        expect('EW PLANE approach')
+        expect('EW WORLD')
+        page.keyboard.down('w')
+        try:
+            sample(lambda pitch,height: height>=26)
+        finally:
+            page.keyboard.up('w')
+        for key,sign in [('ArrowDown',1),('ArrowUp',-1)]:
+            page.keyboard.press('x')
+            logs.clear()
+            sample(lambda pitch,height: abs(pitch)<0.25 and height>=20)
+            logs.clear()
+            page.keyboard.down(key)
+            try:
+                sample(lambda pitch,height: pitch*sign>=8 and height>=8)
+            finally:
+                page.keyboard.up(key)
+        logs.clear()
+        page.keyboard.press('b')
+        expect('EW PLANE off')
+        expect('EW WORLD')
 
     for route,prefix,screenshot_var in [
         ('korsakova', 'EW ENTER (-1139.', 'KORSAKOVA_SCREENSHOT'),
@@ -101,8 +153,10 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         ('foodcourt', 'EW FORT ENTER 0 floor 2', 'FOODCOURT_SCREENSHOT'),
         ('gym', 'EW ENTER (-120', 'GYM_SCREENSHOT'),
         ('sann17', 'EW ENTER (-1195.', 'SANNIKOVA_GREEN_SCREENSHOT'),
+        ('sunset', 'EW ENTER (-929.', 'SUNSET_SCREENSHOT'),
+        ('sann17-yard', 'EW ENTER (-127', 'SANNIKOVA_YARD_SCREENSHOT'),
         ('severnygreen', 'EW ENTER (-929.', 'SEVERNY_GREEN_SCREENSHOT'),
         ('biplane', 'EW PLANE on', 'PLANE_SCREENSHOT'),
     ]:
-        inspect_route(route,prefix,os.getenv(screenshot_var))
+        inspect_route(route,prefix,os.getenv(screenshot_var),fly_from_walk if route=="kargopolskaya11" else None)
     server.shutdown()

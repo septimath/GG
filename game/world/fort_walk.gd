@@ -26,6 +26,7 @@ var counters=[]
 var belts=[]
 var finish_material
 var solids=[{},{}]
+var path_solids=[[],[]]
 var paths=[]
 var crowd=[]
 var rng=RandomNumberGenerator.new()
@@ -33,6 +34,7 @@ var indoor=Environment.new()
 var restored_car=false
 var labels_changed=false
 var shadows
+var last_daylight=-1.
 
 func setup(g):
 	hide()
@@ -69,14 +71,28 @@ func build():
 		path.default_compute_heuristic=AStarGrid2D.HEURISTIC_OCTILE
 		path.default_estimate_heuristic=AStarGrid2D.HEURISTIC_OCTILE
 		path.update()
-		for x in range(-105,106):
-			for z in range(-148,0):
-				if blocked(Vector2(x,z)*CELL,floor_id,.54): path.set_point_solid(Vector2i(x,z))
+		# Enumerate only cells under actual obstacles. Use the same sample
+		# points and half-open Rect2 test as blocked(), including edge cells.
+		for rect:Rect2 in path_solids[floor_id]:
+			var obstruction:=rect.grow(.54)
+			var first:=Vector2i((obstruction.position/CELL).floor()).max(path.region.position)
+			var last:=Vector2i((obstruction.end/CELL).ceil()).min(path.region.end-Vector2i.ONE)
+			for x in range(first.x,last.x+1):
+				for z in range(first.y,last.y+1):
+					if obstruction.has_point(Vector2(x,z)*CELL): path.set_point_solid(Vector2i(x,z))
+		# The grid's current perimeter lies just inside the walkable walls.
+		# Preserve inner/outer wall checks if the grid extents are changed.
+		for x in range(path.region.position.x,path.region.end.x):
+			if absf(x*CELL)>85.-.54: path.fill_solid_region(Rect2i(x,path.region.position.y,1,path.region.size.y))
+		for z in range(path.region.position.y,path.region.end.y):
+			if z*CELL>-.54 or z*CELL< -119.+.54: path.fill_solid_region(Rect2i(path.region.position.x,z,path.region.size.x,1))
 		paths.append(path)
+	path_solids=[[],[]]
 	built=true
 	print("EW FORT BUILT ",units.size()," units, ",Time.get_ticks_msec()-start," ms")
 
 func register(storey,rect):
+	path_solids[storey].append(rect)
 	var a=Vector2i(((rect.position-Vector2.ONE)/4.).floor())
 	var d=Vector2i(((rect.end+Vector2.ONE)/4.).floor())
 	for x in range(a.x,d.x+1):
@@ -285,13 +301,28 @@ func visitors(dt):
 					person.leg=0
 					person.pause=.3
 
+# A Godot 3D instance is three rows of [basis, origin]. Keep the
+# identity bases and z positions; only x and y change on the belt.
+func update_belts():
+	for belt: Array in belts:
+		var instances:MultiMesh=belt[0]
+		var side_:float=belt[1]
+		var phase:float=belt[2]*travel
+		var buffer:PackedFloat32Array=belt[4]
+		for i in instances.instance_count:
+			var along:=fposmod(i*.4+phase,16.)
+			buffer[i*12+3]=(34.-along)*side_
+			buffer[i*12+7]=along*.375
+		instances.buffer=buffer
+		belt[4]=buffer
+
 func animate(dt,g):
-	finish_material.set_shader_parameter("daylight",1.-g.sky.night)
+	var daylight:float=1.-g.sky.night
+	if daylight!=last_daylight:
+		finish_material.set_shader_parameter("daylight",daylight)
+		last_daylight=daylight
 	travel=fposmod(travel+dt*1.904,.4)
-	for belt in belts:
-		for i in 40:
-			var along=fposmod(i*.4+belt[2]*travel,16.)
-			belt[0].set_instance_transform(i,Transform3D(Basis.IDENTITY,Vector3((34.-along)*belt[1],along*.375,belt[3])))
+	update_belts()
 	visitors(dt)
 	var n=0
 	for person in crowd:
