@@ -27,6 +27,8 @@ timeout 90 "$godot" --headless --path game --script res://flight_test.gd 2>&1 | 
 grep -q 'EW PLANE TEST OK' build/flight-test.log
 timeout 90 "$godot" --headless --path game --script res://tests/aircraft_crash.gd 2>&1 | tee build/aircraft-crash-test.log
 grep -q 'EW AIRCRAFT CRASH OK' build/aircraft-crash-test.log
+timeout 90 "$godot" --headless --path game --script res://tests/online_scene.gd 2>&1 | tee build/online-scene-test.log
+grep -q 'EW ONLINE SCENE OK' build/online-scene-test.log
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_vehicle_pack.gd" 2>&1 | tee build/vehicle-test.log
 grep -q 'EW CAR TEST OK' build/vehicle-test.log
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_sky.gd" 2>&1 | tee build/sky-test.log
@@ -45,7 +47,7 @@ timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_aircraf
 grep -q 'EW AIRFRAMES OK' build/airframes-test.log
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_flight_pads.gd" 2>&1 | tee build/flight-pads-test.log
 grep -q 'EW FLIGHT PADS OK' build/flight-pads-test.log
-if grep -q 'ERROR:' build/{driving,flight,aircraft-crash,vehicle,sky,building-seams,vdnh,greenpark,khach7,dormition,airframes,flight-pads}-test.log; then exit 1; fi
+if grep -q 'ERROR:' build/{driving,flight,aircraft-crash,online-scene,vehicle,sky,building-seams,vdnh,greenpark,khach7,dormition,airframes,flight-pads}-test.log; then exit 1; fi
 "$godot" --headless --path game --export-release Web "$PWD/site/$prefix.html"
 python scripts/web_shell.py "$prefix"
 

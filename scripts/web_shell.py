@@ -1,11 +1,24 @@
 """Use Godot's generated startup code, preserving its feature and progress checks."""
-import sys, re, json
+import sys, re, json, gzip, base64, hashlib
 from pathlib import Path
 site=Path('site')
 source=site/(sys.argv[1]+'.html')
 revision=sys.argv[1].removeprefix('ew-')
 assert re.fullmatch(r'[0-9a-f]{7,40}|local',revision)
 s=source.read_text().replace('lang="en"','lang="ru"')
+
+online=Path('scripts/online')
+peer_js=gzip.decompress(base64.b64decode((online/'peerjs-1.5.5.js.gz.b64').read_bytes()))
+assert hashlib.sha256(peer_js).hexdigest()=='7604d8c31bec4f134b0d15c2d80b1d095ea18af005354f439f14291fcd7b4168'
+(site/'peerjs-1.5.5.min.js').write_bytes(peer_js)
+bridge=(online/'bridge.js').read_bytes()
+bridge_file=f"ew-online-{hashlib.sha256(bridge).hexdigest()[:12]}.js"
+(site/bridge_file).write_bytes(bridge)
+with (site/'credits.txt').open('ab') as credits:
+    credits.write(b'\n\nPeerJS 1.5.5 / WebRTC dependencies\n')
+    credits.write((online/'PEERJS-LICENSE').read_bytes())
+s=s.replace('</head>',f'<script src="./peerjs-1.5.5.min.js"></script><script src="./{bridge_file}"></script></head>')
+
 (site/'earthwalk.svg').write_bytes(Path('scripts/icon.svg').read_bytes())
 s=s.replace('</head>', f'<meta name="earthwalk-revision" content="{revision}"><link rel="icon" type="image/svg+xml" href="./earthwalk.svg"></head>')
 assert 'const GODOT_THREADS_ENABLED = false;' in s

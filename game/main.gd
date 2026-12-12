@@ -9,6 +9,7 @@ var sky=preload("res://world/sky.gd").new()
 var traffic=preload("res://world/mobility.gd").new()
 var ui=preload("res://ui/interface.gd").new()
 var plane=preload("res://world/airplane.gd").new()
+var online=preload("res://world/online.gd").new()
 var cam=Camera3D.new()
 var avatar=MeshInstance3D.new()
 var gait=0.
@@ -67,6 +68,8 @@ func _ready():
 	cam.near=.13
 	cam.fov=72
 	ui.setup(self)
+	add_child(online)
+	online.setup(self)
 	configure("quality")
 	get_viewport().get_window().focus_exited.connect(release)
 	var wave=AudioStreamWAV.new()
@@ -511,7 +514,7 @@ func walk(dt):
 			if door>=0 and delta.dot(mall.NORMALS[door].rotated(-mall.YAW))<0.:
 				mall.enter(self,door)
 				return
-		if region.contains(q) and (flying or not city.obstacle(q)): p=q
+		if (region.contains(q) or not region.contains(p)) and (flying or not city.obstacle(q)): p=q
 	if flying: lift=clampf(lift+axis(KEY_SPACE,KEY_SHIFT)*dt*(35 if boost else 12),0.,800.)
 	else:
 		vertical=maxf(-70.,vertical-9.8*dt)

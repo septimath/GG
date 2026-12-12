@@ -305,7 +305,9 @@ func set_roster(players:Array):
 	for data in online_players.slice(0,8):
 		if not data is Dictionary: continue
 		var name_text=str(data.get("name","Игрок")).left(24)
-		lines.append(name_text+"   ·   "+("вы" if data.get("local",false) else str(maxi(0,roundi(float(data.get("distance",0.)))))+" м"))
+		var distance:=float(data.get("distance",-1.))
+		var label_text:="вы" if data.get("local",false) else ("на карте" if distance<0. else str(roundi(distance))+" м")
+		lines.append(name_text+"   ·   "+label_text)
 	if online_players.size()>8: lines.append("+"+str(online_players.size()-8)+" ещё")
 	roster.text="\n".join(lines)
 	roster.show()
