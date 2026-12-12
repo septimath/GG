@@ -33,6 +33,11 @@ static func face_pattern(width: float, h: float, facing: bool) -> int:
 	if width < SHORT_EDGE or h < 2.75: return SERVICE
 	return WIDER_WINDOWS if facing and width >= 8. and h >= 3.2 else WINDOWS
 
+# Pack the quarter-metre top into the surface selector without another
+# vertex attribute or draw pass. The low four bits retain the material pattern.
+static func wall_style(style:int,h:float)->float:
+	return float(16*roundi(h*4.)+style)
+
 static func facade(batch, a: Vector3, d: Vector3, up: Vector3, normal: Vector3,
 		p: Vector2, q: Vector2, ring: PackedVector2Array, base: float, h: float,
 		tint: Color, long_face: bool) -> void:
@@ -46,7 +51,7 @@ static func facade(batch, a: Vector3, d: Vector3, up: Vector3, normal: Vector3,
 	# UV.x covers the actual face with a whole number of bays: clipped corners
 	# never inherit a window, and the final pane never gets sliced by a seam.
 	batch.tint = tint
-	batch.kind = Vector2(SURFACE, style)
+	batch.kind = Vector2(SURFACE, wall_style(style,h))
 	batch.quad(a,d,d+up,a+up,normal,Vector2(0.,a.y-base),Vector2(bays,h))
 	if width < .55: return
 	# A narrow raised parapet with real thickness, following the original

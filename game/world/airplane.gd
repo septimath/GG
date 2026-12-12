@@ -1,16 +1,18 @@
 extends Node3D
-## A small, civilian arcade biplane. Grass course markers exist only in this
-## mode; they are not a claim that Otradnoye contains an actual aerodrome.
+## A small civilian arcade biplane. Launch on the local street network.
 const Model=preload("res://art/biplane.gd")
-const Batch=preload("res://world/batch.gd")
-const START=Vector2(-772,43)
-const RUN=Vector2(.92387953,.38268343)
-const HEADING=-1.963495408
+const SEARCH=120. # Same radius as G. The upper wing spans 7.44 m.
+const APPROACH=54.
+const HALF_SPAN=3.8
+const ROLL=32.
 const HUB=.938
 const LIMIT=640.
+var launch:Vector2
+var along:Vector2
+var heading:float
+var pavement:float
 var model=Model.new()
 var built=false
-var markers
 var active=false
 var grounded=true
 var previous
@@ -29,26 +31,121 @@ var briefing=""
 func _ready():
 	hide()
 
-func make_course(g):
-	model.build(self,g.city.mat)
-	var b=Batch.new()
-	for i in 12:
-		for side in [-1,1]:
-			var p=START+RUN*(i*11.-4.)+Vector2(-RUN.y,RUN.x)*6.7*side
-			var foot=g.region.point(p)
-			b.box(foot+Vector3.UP*.052,Vector3(.32,.107,.32),Color("293f44"))
-			b.box(foot+Vector3.UP*.218,Vector3(.12,.25,.12),Color("f7ead6"))
-			b.box(foot+Vector3.UP*.375,Vector3(.132,.12,.132),Color("e96128"),0.,true)
-	markers=b.attach(g,g.city.mat)
-	markers.visibility_range_end=260.
-	built=true
-
 func quick_start(g):
 	g.ui.atlas.choose(0)
 	g.ui.submit()
-	toggle(g,true)
+	# The direct link is the same B action, not a separate training strip.
+	while g.active and g.ready_ms<0 and not g.city.failure:
+		await g.get_tree().process_frame
+	if g.active and not active and not g.ui.options.visible: toggle(g)
 
-func toggle(g,initial=false):
+# Every wheel sample must lie on a street, not an apparent gap in the
+# building layer. OSM blocks split even straight carriageways at short joins.
+func paved(q:Vector2,dir:Vector2,roads:Array)->bool:
+	for road in roads:
+		var alignment:float=road[3].dot(dir)
+		if (alignment if road[4] else absf(alignment))<.9: continue
+		var nearest:=Geometry2D.get_closest_point_to_segment(q,road[0],road[1])
+		if nearest.distance_squared_to(q)<=pow(road[2]*.5-1.25,2): return true
+	return false
+
+# A long polygon ray can graze a vertex and fail at one interior point
+# (observed above the metro). Require BOTH sides of a 6 cm span inside.
+func inside(region,q:Vector2)->bool:
+	return region.contains(q) or (region.contains(q+Vector2(0,.03)) and region.contains(q-Vector2(0,.03)))
+
+func in_lane(offset:Vector2,dir:Vector2,kind:int,bus:bool,landing:bool)->bool:
+	var side=.32 if kind else (1.35 if bus else 1.08)
+	if absf(offset.cross(dir))>HALF_SPAN+side: return false
+	var margin=.35 if kind else (5.7 if bus else 2.65)
+	var station=offset.dot(dir)
+	return station>=(-24. if landing else -3.)-margin and station<=ROLL+margin
+
+# Only hold traffic on this short stretch, and only during rollout or
+# final approach. No changes to agent counts, routes or the airborne world.
+func reserves(g,q:Vector2,kind:int,bus:bool)->bool:
+	if g.lift>4. and assistance!=2: return false
+	var here:Vector2=g.p-launch
+	if absf(here.cross(along))>5. or absf(here.dot(along))>APPROACH+.1: return false
+	return in_lane(q-launch,along,kind,bus,assistance==2)
+
+func clear_line(g,origin:Vector2,dir:Vector2,roads:Array)->bool:
+	for agent in g.traffic.agents:
+		if in_lane(agent.pos-origin,dir,agent.kind,agent.bus,false): return false
+	for d in range(-8,int(ROLL)+1,4):
+		if not paved(origin+dir*d,dir,roads): return false
+	# A static check at spawn only. Test the full wingspan swept past poles,
+	# shelters and trees, including small posts between the flight probes.
+	var start=origin-dir*APPROACH
+	var end=origin+dir*52.
+	var cell=Vector2i((origin/256.).floor())
+	var size:float=g.city.StreetSolids.SIZE
+	var lo=Vector2i(((start.min(end)-Vector2.ONE*HALF_SPAN)/size).floor())
+	var hi=Vector2i(((start.max(end)+Vector2.ONE*HALF_SPAN)/size).floor())
+	for x in range(-1,2):
+		for z in range(-1,2):
+			var entry=g.city.loaded.get(cell+Vector2i(x,z))
+			if entry==null or entry.solids.is_empty(): continue
+			for u in range(lo.x,hi.x+1):
+				for v in range(lo.y,hi.y+1):
+					for post in entry.solids.get(Vector2i(u,v),[]):
+						var nearest:=Geometry2D.get_closest_point_to_segment(post[0],start,end)
+						if nearest.distance_to(post[0])<HALF_SPAN+sqrt(post[1]): return false
+	# Include both the short final behind us and the initial automatic climb.
+	var right:=Vector2(-dir.y,dir.x)
+	var datum:float=g.region.altitude(origin)
+	for d in range(-int(APPROACH),181,2):
+		var center=origin+dir*d
+		var entry=g.city.loaded.get(Vector2i((center/256.).floor()))
+		if entry==null or entry.far or not inside(g.region,center): return false
+		var climb=maxf(0.,(d-24.)*.36)
+		for side in [-HALF_SPAN,0.,HALF_SPAN]:
+			var q=center+right*side
+			var wall=g.city.obstacle(q)
+			if wall and (climb==0. or g.region.altitude(q)+wall[3]+1.>datum+climb): return false
+	return true
+
+func find_launch(g)->bool:
+	var roads=[]
+	var spots=[]
+	var facing:=Vector2.UP.rotated(-g.yaw)
+	var cell=Vector2i((g.p/256.).floor())
+	for x in range(-1,2):
+		for z in range(-1,2):
+			var entry=g.city.loaded.get(cell+Vector2i(x,z))
+			if entry==null or entry.far: continue
+			for row in entry.roads:
+				if row[4]<6.: continue
+				var a=Vector2(row[0],row[1])
+				var b=Vector2(row[2],row[3])
+				var base=Geometry2D.get_closest_point_to_segment(g.p,a,b)
+				if base.distance_to(g.p)>SEARCH+ROLL: continue
+				var dir=a.direction_to(b)
+				var flag:int=g.traffic.direction_for(a,b,row[4])
+				if flag<0 or flag==0 and dir.dot(facing)<0.: dir=-dir
+				roads.append([a,b,row[4],dir,flag!=0])
+				if base.distance_to(g.p)>SEARCH or a.distance_to(b)<5.: continue
+				# Take the centre of a carriageway, never the median. Try
+				# adjacent points too when an agent occupies the closest one.
+				for offset in [0.,-9.,9.,-18.,18.]:
+					var point=base+dir*offset
+					var dist=point.distance_to(g.p)
+					if dist>SEARCH or (point-a).dot(point-b)>.05: continue
+					spots.append([dist,point,dir,row[4]])
+					if flag==0: spots.append([dist+.01,point,-dir,row[4]])
+	spots.sort_custom(func(a,b): return a[0]<b[0])
+	for spot in spots:
+		var origin:Vector2=spot[1]
+		var dir:Vector2=spot[2]
+		if not clear_line(g,origin,dir,roads): continue
+		launch=origin
+		along=dir
+		heading=atan2(-dir.x,-dir.y)
+		pavement=.05+.009*spot[3]
+		return true
+	return false
+
+func toggle(g):
 	if g.ui.options.visible: g.menu(false)
 	if active:
 		stop(g,true)
@@ -56,19 +153,23 @@ func toggle(g,initial=false):
 	if g.driving or g.flying:
 		g.tell("Сначала выйдите из машины или выключите свободный полёт")
 		return
-	if not g.active or (g.ready_ms<0 and not initial):
+	if not g.active or g.ready_ms<0 or g.city.failure:
 		g.tell("Дождитесь загрузки улиц")
+		return
+	if not find_launch(g):
+		g.tell("Нет места для разбега в радиусе 120 м. Подойдите к широкой прямой улице")
 		return
 	previous=[g.p,g.yaw,g.pitch,g.third]
 	g.remove_car()
-	if not built: make_course(g)
+	if not built:
+		model.build(self,g.city.mat)
+		built=true
 	show()
-	markers.show()
 	active=true
 	g.avatar.hide()
 	g.ui.dot.hide()
-	reset(g)
-	print("EW PLANE on")
+	reset(g,false,true)
+	print("EW PLANE on ",launch," distance=",snappedf(g.p.distance_to(previous[0]),.1))
 
 func stop(g,restore=false):
 	if not active: return
@@ -76,7 +177,6 @@ func stop(g,restore=false):
 	g.audio.stop()
 	g.ui.dot.show()
 	hide()
-	markers.hide()
 	g.lift=0.
 	g.vertical=0.
 	if restore:
@@ -98,26 +198,29 @@ func relocate(g):
 		g.traffic.clear()
 		g.city.update_area(g.p)
 
-func reset(g,approach=false):
-	g.p=START+RUN*132. if approach else START
-	g.lift=18. if approach else 0.
+func reset(g,approach=false,entering=false):
+	g.p=launch-along*APPROACH if approach else launch
+	g.lift=11. if approach else 0.
 	g.vertical=0.
-	relocate(g)
+	# B leaves the loaded street and its traffic in place. A retry or final
+	# approach can originate far away and needs to stream the launch site.
+	if entering: g.city.update_area(g.p)
+	else: relocate(g)
 	speed=17. if approach else 0.
 	throttle=.18 if approach else 0.
 	grounded=not approach
 	assistance=2 if approach else 0
 	impact=false
 	rates=Vector3.ZERO
-	g.yaw=HEADING+PI if approach else HEADING
+	g.yaw=heading
 	g.pitch=0.
 	attitude=Basis(Vector3.UP,g.yaw)*Basis(Vector3.RIGHT,-.21 if approach else .151)
 	chase=Basis(Vector3.UP,g.yaw)
-	orbit=0. if approach else 2.26
+	orbit=0. if approach else .42
 	cockpit=false
-	position=g.region.point(g.p,HUB+g.lift)
+	position=g.region.point(g.p,HUB+pavement+g.lift)
 	basis=attitude
-	briefing="Заход на посадку  ·  W — прервать" if approach else "W — взлёт   ·   A/D — крен   ·   Пробел/Shift — тангаж   ·   B — выйти"
+	briefing="Заход на посадку  ·  W — прервать" if approach else "W — взлёт  ·  ↓ нос вверх  ·  ↑ нос вниз  ·  A/D крен  ·  B выход"
 	print("EW PLANE ", "approach" if approach else "ready")
 
 func key(g,k):
@@ -138,7 +241,7 @@ func tick(g,dt):
 		g.tell(briefing)
 		briefing=""
 	var power=g.axis(KEY_W,KEY_S)
-	var pitch_input=clampf(g.axis(KEY_UP,KEY_DOWN)+g.axis(KEY_SPACE,KEY_SHIFT),-1.,1.)
+	var pitch_input=clampf(g.axis(KEY_DOWN,KEY_UP)+g.axis(KEY_SPACE,KEY_SHIFT),-1.,1.)
 	var roll_input=g.axis(KEY_A,KEY_D)
 	var turn=g.axis(KEY_Q,KEY_E)
 	# Small steps bound ground penetration even with a slow software renderer.
@@ -147,7 +250,7 @@ func tick(g,dt):
 		step(g,dt/n,power,pitch_input,roll_input,turn)
 		if impact:
 			reset(g)
-			briefing="Вынужденный возврат на полосу   ·   W — взлёт"
+			briefing="Возврат к месту старта   ·   W — взлёт"
 			break
 	model.animate(dt,speed,throttle,turn if not grounded else roll_input,pitch_input)
 
@@ -175,10 +278,10 @@ func step(g,dt,power,pitch_input,roll_input,turn):
 	if not grounded:
 		if assistance==1 and (pitch_input or roll_input or turn or power<0): assistance=0
 		if assistance==2:
-			var remain=(g.p-START).dot(RUN)
+			var remain=(launch-g.p).dot(along)
 			# Short assisted approach, then flare and brake. W cancels.
-			var slope=clampf(g.lift/maxf(remain-49.,1.),.067,.242)
-			attitude=Basis(Vector3.UP,HEADING+PI)*Basis(Vector3.RIGHT,-atan(slope))
+			var slope=clampf(g.lift/maxf(remain+2.,1.),.067,.242)
+			attitude=Basis(Vector3.UP,heading)*Basis(Vector3.RIGHT,-atan(slope))
 			speed=move_toward(speed,14.4,1.3*dt)
 			sink=.37
 		else:
@@ -197,10 +300,12 @@ func step(g,dt,power,pitch_input,roll_input,turn):
 		if absf(attitude.z.y)<.98: g.yaw=atan2(attitude.z.x,attitude.z.z)
 	var vel=-attitude.z*speed
 	var target=g.p+Vector2(vel.x,vel.z)*dt
-	if not g.region.contains(target):
+	if not inside(g.region,target):
 		impact=true
 		return
 	floor_y=g.region.altitude(target)+HUB
+	if absf((target-launch).dot(along))<60. and absf((target-launch).cross(along))<4.:
+		floor_y+=pavement
 	var next_y=floor_y if grounded else position.y+(vel.y-sink)*dt
 	if next_y-floor_y>LIMIT:
 		next_y=floor_y+LIMIT

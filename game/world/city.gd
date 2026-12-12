@@ -13,6 +13,7 @@ const Korsakova=preload("res://world/korsakova.gd")
 const Khachaturyana=preload("res://world/khachaturyana.gd")
 const Lowrise=preload("res://world/lowrise.gd")
 const KargopolskayaShop=preload("res://world/kargopolskaya_shop.gd")
+const Karg11=preload("res://world/kargopolskaya_11.gd")
 const OtradnoyeSouth=preload("res://world/otradnoye_south.gd")
 const OtradnoyeNorth=preload("res://world/otradnoye_north.gd")
 var lowrise=Lowrise.new()
@@ -26,6 +27,10 @@ var far_trees=[]
 var lamp
 var balcony
 var loaded={}
+# Values are candidate lists, not collision results. Recheck each exact point.
+var prop_bins:Dictionary={}
+var wall_bins:Dictionary={}
+const NEIGHBORS=[Vector2i.ZERO,Vector2i(-1,-1),Vector2i(0,-1),Vector2i(1,-1),Vector2i(-1,0),Vector2i(1,0),Vector2i(-1,1),Vector2i(0,1),Vector2i(1,1)]
 var queue=[]
 var last=Vector2i(999,999)
 var anchor=Vector2.ZERO
@@ -63,6 +68,7 @@ func setup(source):
 func reset():
 	for entry in loaded.values(): entry.node.queue_free()
 	loaded.clear()
+	clear_bins()
 	queue.clear()
 	failure=false
 	last=Vector2i(999,999)
@@ -87,6 +93,7 @@ func update_area(p):
 		if (Vector2(key)*256+Vector2(128,128)).distance_to(p)>radius+350:
 			loaded[key].node.queue_free()
 			loaded.erase(key)
+			clear_bins()
 
 # Stream the distant ring after the immediate walking/driving neighborhood is ready.
 func near_ready(p:Vector2)->bool:
@@ -114,7 +121,9 @@ func apply_quality(p):
 		update_lod(id,p)
 
 func pump():
+	if queue.is_empty(): return
 	var start=Time.get_ticks_usec()
+	clear_bins()
 	while queue.size() and Time.get_ticks_usec()-start<4200:
 		var id=queue.pop_front()
 		var distant=(Vector2(id)*256+Vector2(128,128)).distance_squared_to(anchor)>FULL_DISTANCE*FULL_DISTANCE
@@ -133,13 +142,18 @@ func pump():
 		var ground=Batch.new()
 		var base=Vector2(id)*256
 		ground.kind=Vector2.ZERO
+		# One height lookup per grid point; keep per-face normals and diagonals.
+		var grid:=PackedVector3Array()
+		grid.resize(17*17)
+		for x in 17:
+			for z in 17: grid[x*17+z]=region.point(base+Vector2(x,z)*16)
 		for x in 16:
 			for z in 16:
-				var p=base+Vector2(x,z)*16
-				var a=region.point(p)
-				var b=region.point(p+Vector2(16,0))
-				var c=region.point(p+Vector2(16,16))
-				var d=region.point(p+Vector2(0,16))
+				var j:=x*17+z
+				var a:=grid[j]
+				var b:=grid[j+17]
+				var c:=grid[j+18]
+				var d:=grid[j+1]
 				ground.quad(a,b,c,d,(d-a).cross(b-a).normalized())
 		var lamps=[]
 		for line in data[1]: road(ground,line,lamps)
@@ -202,7 +216,7 @@ func pump():
 		if names and not distant:
 			for row in data[3].slice(0,8):
 				var pos=Vector2(row[0],row[1])
-				if Schools.replaces_label(id,pos,row[2]): continue
+				if Schools.replaces_label(id,pos,row[2]) or Karg11.replaces_label(pos,row[2]): continue
 				var label=Label3D.new()
 				label.text=row[2]
 				label.position=region.point(pos,4.3)
@@ -231,11 +245,18 @@ func road(b,line,lamps):
 	var steps=ceili((len_+2*extra)/5.)
 	var offset=.05+w*.009
 	b.kind=Vector2(18 if divided else 1,w)
+	var inward=right*(inner/span)
+	var p=a
+	var left_edge=region.point(p-inward,offset)
+	var right_edge=region.point(p+right,offset)
 	for i in steps:
-		var p=a.lerp(d,float(i)/steps)
 		var q=a.lerp(d,float(i+1)/steps)
-		var inward=right*(inner/span)
-		b.quad(region.point(p-inward,offset),region.point(p+right,offset),region.point(q+right,offset),region.point(q-inward,offset),Vector3.UP,Vector2(-inner,p.dot(dir)),Vector2(span,q.dot(dir)))
+		var next_left=region.point(q-inward,offset)
+		var next_right=region.point(q+right,offset)
+		b.quad(left_edge,right_edge,next_right,next_left,Vector3.UP,Vector2(-inner,p.dot(dir)),Vector2(span,q.dot(dir)))
+		p=q
+		left_edge=next_left
+		right_edge=next_right
 	if w>=6 and len_>18:
 		var yaw=atan2(right.x,right.y)
 		lamps.append(Transform3D(Basis(Vector3.UP,yaw),region.point(a.lerp(d,.5)+right*.9)))
@@ -250,6 +271,7 @@ func building(b,entry,poly,distant=false):
 	var key="%.1f,%.1f"%[xy[0],xy[1]]
 	if not distant and Alt12.build(b,entry,pts,poly,key,region,edits): return
 	if not distant and FortNeighbors.build(b,entry,pts,poly,key,region,edits,district): return
+	if not distant and Karg11.build(b,entry,pts,poly,key,region,edits): return
 	if not distant and KargopolskayaShop.build(b,entry,pts,poly,region,key,edits): return
 	if not distant and OtradnoyeNorth.build(b,entry,pts,poly,region,key,edits): return
 	if not distant and OtradnoyeSouth.build(b,entry,pts,poly,key,region,edits): return
@@ -313,7 +335,7 @@ func building(b,entry,poly,distant=false):
 			if refined:
 				Lowrise.facade(b,a,d,up,n,p,q,ring,base,h,tint,i==frontage)
 				continue
-			var blank=h>=16 and width<14.8 and not special
+			var blank=not special and (width<2.6 or h>=16 and width<14.8)
 			var pattern=0 if landmark=="panel" else seed_%15
 			if not distant and h>=11 and h<92 and not special and not blank and width>14 and rings.size()==1:
 				var outward=n
@@ -329,6 +351,7 @@ func building(b,entry,poly,distant=false):
 							entry.balconies.append(Transform3D(basis,mid))
 			b.tint=tint
 			b.kind=Vector2(8 if blank else (12 if special else 2),pattern)
+			if not blank and not special: b.kind.y=Lowrise.wall_style(pattern,h)
 			if special and landmark=="shops": b.kind=Vector2(9,0)
 			b.quad(a,d,d+up,a+up,n,Vector2(0,bottom-base),Vector2(maxf(1,roundf(width/3.25))*3.25,h))
 			if not distant and h>12 and width>7:
@@ -367,30 +390,44 @@ func index_walls(entry):
 				if not bins.has(key): bins[key]=[]
 				bins[key].append(wall)
 
+func clear_bins():
+	prop_bins.clear()
+	wall_bins.clear()
+
+# Most probes fall into the same few bins (tyre sweep, bumper, NPCs).
+# A 12 m prop bin can straddle a 256 m cell edge, so include BOTH keys.
+func candidates(p:Vector2,props:bool)->Array:
+	var cell:=Vector2i((p/256.).floor())
+	var bin:=Vector2i((p/(StreetSolids.SIZE if props else 32.)).floor())
+	var key:=Vector4i(cell.x,cell.y,bin.x,bin.y)
+	var cache:=prop_bins if props else wall_bins
+	var matches=cache.get(key)
+	if matches!=null: return matches
+	matches=[]
+	for off in NEIGHBORS:
+		var entry=loaded.get(cell+off)
+		if entry==null: continue
+		var bins:Dictionary=entry.solids if props else entry.wall_bins
+		if bins.has(bin): matches.append_array(bins[bin])
+	cache[key]=matches
+	return matches
+
 func prop_hit(p:Vector2)->bool:
-	var cell=Vector2i((p/256.).floor())
-	for x in range(-1,2):
-		for z in range(-1,2):
-			var key=cell+Vector2i(x,z)
-			if loaded.has(key) and StreetSolids.hit(loaded[key].solids,p): return true
+	for a in candidates(p,true):
+		if p.distance_squared_to(a[0])<a[1]: return true
 	return false
 
-func obstacle(p,water=true):
+func obstacle(p:Vector2,water=true):
 	if water and prop_hit(p): return StreetSolids.HIT
 	if water and District.Otrada.in_water(p) and not District.Otrada.on_bridge(p):
 		return [[],"lihoborka",Color("326b79"),0.]
-	var cell_xy=Vector2i((p/256).floor())
-	var bin=Vector2i((p/32.).floor())
-	for off in [Vector2i.ZERO,Vector2i(-1,-1),Vector2i(0,-1),Vector2i(1,-1),Vector2i(-1,0),Vector2i(1,0),Vector2i(-1,1),Vector2i(0,1),Vector2i(1,1)]:
-		var key=cell_xy+off
-		if not loaded.has(key): continue
-		for wall in loaded[key].wall_bins.get(bin,[]):
-			if not water and wall[3]==0: continue
-			if not Geometry2D.is_point_in_polygon(p,wall[0][0]): continue
-			var hole=false
-			for i in range(1,wall[0].size()):
-				if Geometry2D.is_point_in_polygon(p,wall[0][i]): hole=true
-			if not hole: return wall
+	for wall in candidates(p,false):
+		if not water and wall[3]==0: continue
+		if not Geometry2D.is_point_in_polygon(p,wall[0][0]): continue
+		var hole=false
+		for i in range(1,wall[0].size()):
+			if Geometry2D.is_point_in_polygon(p,wall[0][i]): hole=true
+		if not hole: return wall
 	return null
 
 func paint(key,hex):

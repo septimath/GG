@@ -25,6 +25,7 @@ var selected
 var touch={}
 var settings={}
 var quality
+var hour_picker
 var spawn
 var zoom_box
 var banner
@@ -114,6 +115,8 @@ func setup(game):
 	button(v,"Метро «Отрадное»",atlas.choose.bind(11))
 	button(v,"Отрада  ·  мост через Лихоборку",atlas.choose.bind(12))
 	button(v,"ЖК  ·  Римского-Корсакова, 11",atlas.choose.bind(13))
+	button(v,"Каргопольская, 11к1 · угол",atlas.choose.bind(32))
+	button(v,"Каргопольская, 11к1 · витрины",atlas.choose.bind(33))
 	button(v,"Каргопольская, 14  ·  магазин",atlas.choose.bind(15))
 	button(v,"Декабристов  ·  часовня",atlas.choose.bind(16))
 	button(v,"Школа Гречанинова",atlas.choose.bind(19))
@@ -166,7 +169,7 @@ func setup(game):
 	choice(menu,"light","Ход времени",["Фиксированное","Сутки · 12 мин"],0)
 	var hours=[]
 	for h in 24: hours.append("%02d:00"%h)
-	choice(menu,"hour","Время суток",hours,16)
+	hour_picker=choice(menu,"hour","Время суток",hours,16)
 	choice(menu,"weather","Погода",["Ясно","Переменная облачность","Пасмурно","Дождь","Туман","Снег"],1)
 	choice(menu,"season","Сезон",["Весна","Лето","Осень","Зима","Снежная зима"],1)
 	choice(menu,"snow","Снегопад",["По погоде","Лёгкий","Сильный","Метель"],0)
@@ -194,8 +197,8 @@ func setup(game):
 	choice(menu,"audio","Двигатель",["Без звука","Со звуком"],0)
 	label(menu,"G  ·  вход / выход      H  ·  фары\nПробел  ·  дрифт      Shift  ·  нитро (спорткар)",14,MUTED)
 	label(menu,"АВИАЦИЯ",13,MINT)
-	button(menu,"Биплан  ·  войти / выйти  B",root.plane.toggle.bind(root))
-	label(menu,"W / S  ·  газ      Пробел / Shift  ·  тангаж\nA / D  ·  крен      Q / E  ·  курс\nX  ·  горизонт      L  ·  посадка\nR  ·  на полосу      V  ·  камера",14,MUTED)
+	button(menu,"Биплан  ·  подать на улицу / выйти  B",root.plane.toggle.bind(root))
+	label(menu,"W / S  ·  газ       A / D  ·  крен       Q / E  ·  курс\n↓ или Пробел  ·  нос вверх\n↑ или Shift  ·  нос вниз\nX  ·  горизонт      L  ·  заход на посадку\nR  ·  к старту      V  ·  камера",14,MUTED)
 	button(menu,"Обновить окружение",root.refresh)
 	options.hide()
 	var edit=VBoxContainer.new()

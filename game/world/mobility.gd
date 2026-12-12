@@ -16,6 +16,7 @@ var graph=[{},{}]
 var last=Vector2.INF
 var rng=RandomNumberGenerator.new()
 var phase=0.
+var last_signal=-1
 var frame=0
 var last_cells=-1
 
@@ -66,9 +67,14 @@ func collect(p):
 	graph=[{},{}]
 	trunk_routes.clear()
 	stops.clear()
-	for entry in game.city.loaded.values():
+	for id in game.city.loaded:
+		var entry=game.city.loaded[id]
 		for stop in entry.stops:
 			if stop.distance_squared_to(p)<320*320: stops.append(stop)
+		# city.py stores <=65 m segments at their midpoints. Skip only cells
+		# too far for ANY endpoint to reach 360 m (including rounding).
+		var outside:Vector2=(p-(Vector2(id)*256.+Vector2(128,128))).abs()-Vector2(128,128)
+		if outside.x>394. or outside.y>394.: continue
 		for row in entry.roads:
 			var a=Vector2(row[0],row[1])
 			var b=Vector2(row[2],row[3])
@@ -132,6 +138,7 @@ func create(p,kind):
 		var pos=lane_point(route,t,lane,kind)
 		if pos.distance_to(p)<14 or blocked(pos,null,8 if use_bus else (4 if kind==0 else 1.15)):
 			continue
+		if game.plane.active and game.plane.reserves(game,pos,kind,use_bus): continue
 		if game.city.obstacle(pos): continue
 		var node=MeshInstance3D.new()
 		node.mesh=bus_mesh if use_bus else (cars if kind==0 else people)[rng.randi()%cars.size()]
@@ -144,13 +151,17 @@ func create(p,kind):
 		place(a)
 		break
 
-func blocked(p,who,r):
+func blocked(p:Vector2,who,r:float)->bool:
+	var r2:=r*r
 	for a in agents:
-		if a==who: continue
+		# Each actor has its own dictionary. Avoid recursive comparisons of the
+		# route, contact state and transform data in this inner loop.
+		if is_same(a,who): continue
+		var pos:Vector2=a.pos
 		if a.bus:
-			var axis=a.route[0].direction_to(a.route[1])*3.14
-			if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,a.pos-axis,a.pos+axis))<r*r: return true
-		elif a.pos.distance_squared_to(p)<r*r: return true
+			var axis:Vector2=a.route[0].direction_to(a.route[1])*3.14
+			if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,pos-axis,pos+axis))<r2: return true
+		elif pos.distance_squared_to(p)<r2: return true
 	return false
 
 func place(a):
@@ -185,12 +196,15 @@ func tick(p,dt):
 	frame+=1
 	phase=fmod(phase+dt,23.)
 	var signal_id=2 if phase<11 else (1 if phase<13 or phase>=22 else 0)
-	game.city.mat.set_shader_parameter("signal_phase",signal_id)
+	if signal_id!=last_signal:
+		game.city.mat.set_shader_parameter("signal_phase",signal_id)
+		last_signal=signal_id
 	if last.distance_to(p)>70 or (last_cells!=game.city.loaded.size() and frame%8==0): collect(p)
 	var count=[0,0]
+	var limits=[auto_count,ped_count]
 	for i in range(agents.size()-1,-1,-1):
 		var a=agents[i]
-		if p.distance_to(a.pos)>275 or count[a.kind]>=[auto_count,ped_count][a.kind]:
+		if p.distance_to(a.pos)>275 or count[a.kind]>=limits[a.kind]:
 			a.node.queue_free()
 			agents.remove_at(i)
 			continue
@@ -200,6 +214,7 @@ func tick(p,dt):
 		var dir=r[0].direction_to(r[1])
 		if a.bus and at_stop(a,dir,dt): continue
 		var nose=a.pos+dir*3.14 if a.bus else a.pos
+		if game.plane.active and game.plane.reserves(game,a.pos+dir*(.4 if a.kind else 1.),a.kind,a.bus): continue
 		if not a.kind and signal_id!=2 and r[2]==9:
 			var delta=game.city.District.ROAD-nose
 			if dir.x>0.: delta+=Vector2(3.96,14.06)
@@ -230,4 +245,4 @@ func tick(p,dt):
 			a.t=0.
 		place(a)
 	for kind in 2:
-		if count[kind]<[auto_count,ped_count][kind]: create(p,kind)
+		if count[kind]<limits[kind]: create(p,kind)

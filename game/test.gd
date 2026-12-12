@@ -17,6 +17,10 @@ func run():
 	var climate=g.ui.settings
 	if not require(g.city.radius==1000 and g.traffic.auto_count==25 and g.traffic.ped_count==25
 		and climate.hour==16 and climate.season==1 and climate.weather==1 and g.sky.night<.05,"world defaults"):return
+	var last_sun:Vector3=g.sky.solar_direction(20.1)
+	var below:Vector3=g.sky.solar_direction(20.3)
+	if not require(last_sun.y>0. and below.y<0. and last_sun.distance_to(below)<.06,
+		"continuous summer sunset crosses skyline"):return
 	climate.weather=3
 	g.configure("weather")
 	if not require(g.sky.rain.emitting and not g.sky.flakes.emitting,"rain preset"):return
@@ -50,6 +54,8 @@ func run():
 		and not small.eligible(footprint,0.,0.,1) and not small.eligible(footprint,20.,0.,1)
 		and not small.eligible(footprint,5.,2.,1) and not small.eligible(footprint,5.,0.,2),"small building scope"):return
 	if not require(small.face_pattern(1.9,4.,true)==0 and small.face_pattern(12.,4.,true)==2,"window suppression on cut edges"):return
+	if not require(small.wall_style(2,5.)==322. and small.wall_style(14,41.5)==2670.,
+		"facade selector preserves style and dimensions"):return
 	if not require(g.region.contains(g.ui.atlas.pin) and not g.region.contains(Vector2(7000,0)),"boundary"):return
 	var landmarks={
 		6:[Vector2(-1117,755),16.],
@@ -158,6 +164,17 @@ func run():
 				if not require(wing and is_equal_approx(wing[3],7.56),"Dekabristov 26A separate wings"):return
 			for approach in [Vector2(-691.4,1062.4), Vector2(-709.3,1051.5), Vector2(-693.85,1033.95)]:
 				if not require(not g.city.obstacle(approach),"Dekabristov 26A courtyard access"):return
+
+		if i in [32,33]:
+			var kiosk=g.city.obstacle(Vector2(-1785.42,754.43),false)
+			var market=g.city.obstacle(Vector2(-1806.68,789.50),false)
+			var tower=g.city.obstacle(Vector2(-1804.14,752.91),false)
+			if not require(kiosk and market and is_equal_approx(kiosk[3],5.) and is_equal_approx(market[3],5.)
+				and tower and is_equal_approx(tower[3],63.) and not g.city.obstacle(Vector2(-1776.91,755.85),false),
+				"Kargopolskaya 11/1 three original collisions and clear approach"):return
+			if not require(g.city.Karg11.replaces_label(Vector2(-1783.6,753.3),"Четыре лапы")
+				and not g.city.Karg11.replaces_label(Vector2(-1786,756),"Четыре лапы"),
+				"only the duplicate floating shop label is suppressed"):return
 
 		if i==13:
 			var blocks=0

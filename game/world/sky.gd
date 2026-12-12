@@ -58,6 +58,7 @@ func _ready():
 	rain.mesh.material=drops
 	add_child(rain)
 
+var season=1
 var clock=16.
 var since_update=0.
 var night=0.
@@ -78,38 +79,67 @@ func advance(dt:float,weather:int,quality:int,radius:float)->bool:
 	apply(clock,weather,quality,radius,true)
 	return true
 
+# The hour slider is a seasonal preview, not a calendar ephemeris. The summer
+# day still runs 05:12–20:12. EarthWalk axes are +X east, +Z south.
+const LAT=55.86*PI/180.
+const NOON=12.7
+const DAY_LENGTH=[14.,15.,12.,9.5,9.5]
+
+func solar_direction(hour:float)->Vector3:
+	var half_day=DAY_LENGTH[clampi(season,0,4)]*PI/24.
+	var declination=atan(-cos(half_day)/tan(LAT))
+	var angle=(hour-NOON)*PI/12.
+	var north=sin(declination)
+	var meridian=cos(declination)*cos(angle)
+	return Vector3(-cos(declination)*sin(angle),sin(LAT)*north+cos(LAT)*meridian,
+		sin(LAT)*meridian-cos(LAT)*north)
+
 func apply(hour:float,weather:int,quality:int,radius:float,automatic:=false):
-	var time=clock if automatic else hour
-	# Seasonal dates are deliberately not inferred from the real world. This is
-	# a summer-style 24-hour preview with twilight around 05:00 and 20:00.
-	var solar=sin((time-5.2)*PI/15.0) if time>=5.2 and time<=20.2 else -1.
-	var sun_up=smoothstep(-.07,.20,solar)
-	var twilight=(1.-smoothstep(.15,.55,solar))*maxf(
-		1.-smoothstep(.18,1.8,absf(time-5.4)), 1.-smoothstep(.18,1.8,absf(time-19.85)))
-	night=1.-clampf(sun_up+twilight*.72,0.,1.)
-	var clamp_weather=int(clampi(weather,0,5))
-	var cloud=[.76,.46,.20,.10,.27,.15][clamp_weather]
-	var sun_trans=[1.,.73,.19,.075,.09,.13][clamp_weather]
-	var grey=[0.,.11,.58,.72,.69,.65][clamp_weather]
+	var direction=solar_direction(clock if automatic else hour)
+	var h=direction.y
+	# A single continuous elevation drives both horizons, street lamps and fog.
+	# Do not clamp the solar disc above the skyline after sunset.
+	var daylight=smoothstep(-.17,.20,h)
+	var twilight=smoothstep(-.16,.002,h)*(1.-smoothstep(.025,.34,h))
+	night=1.-smoothstep(-.165,.115,h)
+	var w=clampi(weather,0,5)
+	var cloud=[.76,.46,.20,.10,.27,.15][w]
+	var sun_trans=[1.,.73,.19,.075,.09,.13][w]
+	var grey=[0.,.11,.58,.72,.69,.65][w]
+	var warmth=twilight*(1.-grey)
+	var snow=[0.,0.,0.,.70,1.][clampi(season,0,4)]
+
 	var day_h=Color("c0d5e0").lerp(Color("acbbc5"),grey)
-	var horizon=Color("253960").lerp(day_h,1.-night).lerp(Color("ec9f6b"),twilight*.73*(1.-grey*.63))
-	var zenith=Color("071326").lerp(Color("2866a2"),1.-night).lerp(Color("899da9"),grey*(1.-night)*.78)
-	var cloud_color=Color("29344b").lerp(Color("fffdf5").lerp(Color("8091a1"),grey*.72),1.-night)
-	cloud_color=cloud_color.lerp(Color("ebac8a"),twilight*.48*(1.-grey))
-	sun.rotation_degrees=Vector3(-maxf(2.4,8.+solar*45.) if night<.78 else -29.,-27.-(time-16.)*11.,0.)
-	sun.light_energy=lerpf(.096, .82*sun_trans,sun_up)+twilight*.27*sun_trans
-	sun.light_color=Color("a7c3ff").lerp(Color("fff1d2"),1.-night).lerp(Color("ffb578"),twilight*.75)
+	var horizon=Color("253960").lerp(day_h,daylight).lerp(Color("bf96aa"),warmth*.81)
+	var sunset=horizon.lerp(Color("ffae67"),warmth)
+	var zenith=Color("071326").lerp(Color("2866a2").lerp(Color("899da9"),grey*.78),daylight)
+	var cloud_color=Color("29344b").lerp(Color("fffdf5").lerp(Color("8091a1"),grey*.72),daylight)
+	cloud_color=cloud_color.lerp(Color("937c95"),warmth*.64)
+
+	# Mirror only the dim night fill. The two lobes meet at zero energy, with
+	# no jump in shadow direction at dawn, dusk or the midnight wrap.
+	sun.rotation=Vector3(-asin(absf(h)),atan2(direction.x,direction.z),0.)
+	var direct=(.22*smoothstep(0.,.085,h)+.38*smoothstep(.02,.46,h))*(1.-snow*.19)
+	var moon=.072*smoothstep(.03,.23,-h)
+	sun.light_energy=direct*sun_trans+moon*(1.-grey)
+	var sunlight=Color("fff1d2").lerp(Color("ff9752"),warmth*.89)
+	sun.light_color=Color("a7c3ff").lerp(sunlight,smoothstep(-.03,0.,h))
+	# Tame grazing-angle glints on grass and snow as long shadows fade.
+	sun.light_specular=lerpf(.18,1.,smoothstep(.014,.175,absf(h)))
 	sun.shadow_enabled=quality>0 and sun_trans>.12
+	sun.shadow_opacity=(.14+.86*smoothstep(.012,.18,absf(h)))*(1.-grey*.55)
 	sun.directional_shadow_max_distance=140 if quality==2 else 76
+
 	sky_mat.set_shader_parameter("horizon",horizon)
+	sky_mat.set_shader_parameter("sunset",sunset)
 	sky_mat.set_shader_parameter("zenith",zenith)
 	sky_mat.set_shader_parameter("cloud_color",cloud_color)
 	sky_mat.set_shader_parameter("coverage",cloud)
-	sky_mat.set_shader_parameter("night",night)
-	sky_mat.set_shader_parameter("sun_dir",sun.basis.z)
-	sky_mat.set_shader_parameter("clear_sky",sun_trans)
-	environment.ambient_light_color=Color("7d93c7").lerp(Color("dbe7ee"),1.-night)
-	environment.ambient_light_energy=lerpf(.26,.45+grey*.23,1.-night)
-	environment.fog_light_color=horizon
-	environment.fog_depth_begin=radius*[.26,.23,.17,.10,.035,.15][clamp_weather]
-	environment.fog_depth_end=radius*[.95,.91,.80,.62,.27,.65][clamp_weather]
+	sky_mat.set_shader_parameter("warmth",warmth)
+	sky_mat.set_shader_parameter("sun_dir",direction)
+	sky_mat.set_shader_parameter("clear_sky",sun_trans*smoothstep(-.045,.03,h))
+	environment.ambient_light_color=Color("8099ce").lerp(Color("dbe7ee"),daylight).lerp(Color("cfc9e0"),warmth*.74)
+	environment.ambient_light_energy=lerpf(.275,.44+grey*.24,daylight)*(1.-snow*.07)
+	environment.fog_light_color=horizon.lerp(sunset,.38)
+	environment.fog_depth_begin=radius*[.26,.23,.17,.10,.035,.15][w]
+	environment.fog_depth_end=radius*[.95,.91,.80,.62,.27,.65][w]

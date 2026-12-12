@@ -51,6 +51,7 @@ void fragment(){
 	float kind=UV2.x;
 	vec3 col=COLOR.rgb;
 	float cover=0.0;
+	vec3 snow_tint=vec3(.86,.91,.98);
 	float rough=0.84;
 	vec2 uv=pos.xz;
 	if(!FRONT_FACING) NORMAL=-NORMAL;
@@ -64,11 +65,14 @@ void fragment(){
 			col*=.65+texture(grass_diff,uv*.016).g*.68;
 		}
 		cover=snow;
+		// The same terrain samples also break up snow, rather than painting
+		// every exposed ground polygon a perfectly uniform colour.
+		snow_tint*=.90+.14*clamp(col.g*3.9,0.,1.);
 	}else if(kind<1.5 || (kind>17.5 && kind<18.5)){
 		float w=UV2.y;
 		float x=abs(UV.x);
 		float edge=max(fwidth(UV.x),.012);
-		float path=step(w*.5,x);
+		float path=smoothstep(w*.5-edge,w*.5+edge,x);
 		float sidewalk=max(path,1.0-step(3.,w));
 		vec2 t=uv*.21;
 		vec3 road=asphalt ? texture(asphalt_diff,t).rgb*.68 : vec3(.10,.11,.13);
@@ -99,16 +103,20 @@ void fragment(){
 		float paint=(1.-smoothstep(.06-edge,.085+edge,stripe))*step(5.9,w);
 		col=mix(col,vec3(.82,.8,.72),paint*.87);
 		cover=snow*mix(.35,.9,sidewalk);
+		snow_tint*=.91+.13*clamp(mix(road.g,walk.g,sidewalk)*2.5,0.,1.);
 	}else if(kind<2.5){
+		float selector=round(UV2.y);
+		float style=mod(selector,16.);
+		float roof_y=floor(selector/16.)*.25;
 		vec2 t=UV/vec2(3.25,3.05);
 		vec2 p=fract(t)-.5;
 		vec2 aa=clamp(fwidth(t)*.65,vec2(.003),vec2(.27));
-		float seed=hash(floor(t)+vec2(UV2.y));
-		bool balcony=mod(floor(t.x)+UV2.y,5.)<1. && t.y>1.;
+		float seed=hash(floor(t)+vec2(style));
+		bool balcony=mod(floor(t.x)+style,5.)<1. && t.y>1.;
 		bool entrance=mod(floor(t.x),6.)<1. && t.y<1.;
-		if(mod(UV2.y,3.)<.5){
+		if(mod(style,3.)<.5){
 			col*=mix(vec3(.65,.72,.76),vec3(1.),step(.18,fract(t.y)));
-		}else if(mod(UV2.y,3.)<1.5 && mod(floor(t.x)+UV2.y,5.)<1.){
+		}else if(mod(style,3.)<1.5 && mod(floor(t.x)+style,5.)<1.){
 			col*=vec3(.68,.65,.62);
 		}
 		vec2 wh=balcony ? vec2(.42,.31) : vec2(.29,.256);
@@ -125,19 +133,24 @@ void fragment(){
 		vec3 reflected=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).xyz;
 		float skyline=smoothstep(-.11,.23,reflected.y+seed*.07);
 		glass=mix(glass,vec3(.43,.58,.68),skyline*.37);
-		float pane=inset(p,wh-vec2(.023),aa);
+		// Suppress complete bays that would be cut by the roof or set below grade.
+		// Keep the original facade pitch so modeled balconies still line up.
+		float row=floor(t.y);
+		float bay_top=(row+.5+wh.y+(.09*float(entrance)))*3.05;
+		float window_row=step(0.,row)*(roof_y<.1 ? 1. : step(bay_top+.16,roof_y));
+		float pane=window_row*inset(p,wh-vec2(.023),aa);
 		pane*=smoothstep(.006-aa.x,.017+aa.x,abs(p.x-.06));
 		pane*=smoothstep(.005-aa.y,.017+aa.y,abs(p.y-.118));
-		float frame=inset(p,wh,aa);
+		float frame=window_row*inset(p,wh,aa);
 		if(seed>.65 && !entrance) glass=mix(glass,vec3(.57,.54,.45),.64*step(.31-seed*.19,abs(p.x)));
 		if(seed<.26) glass=mix(glass,vec3(.52,.56,.57),.68*step(seed*.8-.095,p.y));
-		col*=1.-.44*inset(p+vec2(0.,.033),wh+.03,aa);
+		col*=1.-.44*window_row*inset(p+vec2(0.,.033),wh+.03,aa);
 		col=mix(col,vec3(.76,.77,.73),frame);
 		col=mix(col,glass*(.58+.42*smoothstep(-wh.y,wh.y,-p.y)),pane);
 		rough=mix(rough,.16,pane);
 		if(balcony){
 			float band=1.-smoothstep(.048,.068,abs(p.y+.305));
-			col=mix(col,vec3(.43,.46,.45),band);
+			col=mix(col,vec3(.43,.46,.45),band*window_row);
 		}
 		EMISSION=vec3(1.,.62,.25)*night*step(.62,seed)*pane;
 	}else if(kind<3.5){
@@ -195,7 +208,9 @@ void fragment(){
 			col=mix(vec3(.05),col*(.21+.79*lit),lens);
 			EMISSION=col*lit*lens*2.1;
 		}else if(kind>16.5 && kind<17.5){
-			float style=UV2.y;
+			float tag=round(UV2.y);
+			float style=mod(tag,16.);
+			float height=floor(tag/16.)*.25;
 			if(style>2.5){
 				// Seams in a neutral membrane; does not guess the real roof type.
 				vec2 t=pos.xz*.58;
@@ -207,11 +222,15 @@ void fragment(){
 				col=mix(col,col*.44,ground*.82);
 				float joint=1.-smoothstep(.009,.030,min(fract(UV.x),1.-fract(UV.x)));
 				col*=1.-joint*.13;
-				vec2 cell=vec2(UV.x, (UV.y-.35)/3.);
+				// Fit whole courses between the plinth and parapet within this
+				// building's mapped height. Flat roofs keep their original class.
+				float levels=clamp(floor((height+.32)/2.65),1.,2.);
+				float pitch=height>.1 ? (height-.48)/levels : 3.;
+				vec2 cell=vec2(UV.x,(UV.y-.39)/pitch);
 				vec2 p=fract(cell)-.5;
 				vec2 aa=clamp(fwidth(cell)*.75,vec2(.004),vec2(.27));
 				float win=0.;
-				if(style>.5 && UV.y>1.08){
+				if(style>.5 && cell.y>=0. && cell.y<levels){
 					vec2 w=vec2(style>1.5 ? .375 : .255,style>1.5 ? .34 : .257);
 					float recess=inset(p,w+vec2(.026,.023),aa);
 					win=inset(p,w-vec2(.029,.024),aa);
@@ -326,6 +345,6 @@ void fragment(){
 		col*=1.-wetness*.21;
 		rough=mix(rough,.29,wetness);
 	}
-	ALBEDO=mix(col,vec3(.86,.91,.98),clamp(cover,0.,1.));
+	ALBEDO=mix(col,snow_tint,clamp(cover,0.,1.));
 	ROUGHNESS=clamp(rough,.11,1.);
 }

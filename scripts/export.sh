@@ -20,7 +20,9 @@ timeout 90 "$godot" --headless --path game --script res://flight_test.gd 2>&1 | 
 grep -q 'EW PLANE TEST OK' build/flight-test.log
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_vehicle_pack.gd" 2>&1 | tee build/vehicle-test.log
 grep -q 'EW CAR TEST OK' build/vehicle-test.log
-if grep -q 'ERROR:' build/{driving,flight,vehicle}-test.log; then exit 1; fi
+timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_sky.gd" 2>&1 | tee build/sky-test.log
+grep -q 'EW SKY TEST OK' build/sky-test.log
+if grep -q 'ERROR:' build/{driving,flight,vehicle,sky}-test.log; then exit 1; fi
 "$godot" --headless --path game --export-release Windows "$PWD/build/pc/EarthWalk.exe"
 test -s build/pc/EarthWalk.pck
 (cd build/pc && zip -q ../../site/EarthWalk-Windows.zip EarthWalk.exe EarthWalk.pck credits.txt)
