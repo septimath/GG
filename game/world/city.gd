@@ -165,8 +165,9 @@ func pump():
 			lamp_group.visibility_range_end=320
 			lamp_group.visibility_range_end_margin=18
 		var poses=[[[],[],[]],[[],[],[]],[[],[],[]]]
-		if id==Vector2i(-4,1) and not distant: Schools.greens(poses,region,entry.solids)
-		if not distant: district.greens(id,data[2])
+		if not distant:
+			Schools.scene_trees(id,poses,region,entry.solids)
+			district.greens(id,data[2])
 		for row in data[2]:
 			if row[2]<0 and (district.clearance(Vector2(row[0],row[1])) or OtradnoyeSouth.clearance(Vector2(row[0],row[1])) or Schools.clearance(Vector2(row[0],row[1]))): continue
 			var h=absf(row[2])
@@ -192,9 +193,11 @@ func pump():
 		update_lod(id,Vector2(last)*64+Vector2(32,32))
 		if names and not distant:
 			for row in data[3].slice(0,8):
+				var pos=Vector2(row[0],row[1])
+				if Schools.replaces_label(id,pos,row[2]): continue
 				var label=Label3D.new()
 				label.text=row[2]
-				label.position=region.point(Vector2(row[0],row[1]),4.3)
+				label.position=region.point(pos,4.3)
 				label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 				label.no_depth_test=true
 				label.pixel_size=.021
@@ -235,6 +238,7 @@ func building(b,entry,poly,distant=false):
 	var xy=poly[4]
 	for i in range(0,xy.size(),2): pts.append(Vector2(xy[i],xy[i+1]))
 	if District.Metro.shell(pts,h): return
+	if distant and Schools.omit_far_outline(pts,poly): return
 	var key="%.1f,%.1f"%[xy[0],xy[1]]
 	if not distant and Alt12.build(b,entry,pts,poly,key,region,edits): return
 	if not distant and FortNeighbors.build(b,entry,pts,poly,key,region,edits,district): return

@@ -2,6 +2,10 @@ extends RefCounted
 ## Северный бульвар, 7к1. OSM provides the eight corners; the 2025 street view
 ## gives the front bay rhythm, tiled frieze, little clerestory and gate design.
 const General=preload("res://world/school_1411.gd")
+const P5=preload("res://world/school_pestelya5.gd")
+const P9=preload("res://world/school_pestelya9.gd")
+const D26=preload("res://world/school_dekabristov26.gd")
+const ADDRESSES=[P5,P9,D26]
 const Models=preload("res://art/models.gd")
 const District=preload("res://world/district.gd")
 const CORNER=Vector2(-905.4,345.2)
@@ -28,6 +32,21 @@ var out:Vector3
 
 # Keep the birches flanking the entrance in the same foliage LOD and
 # MultiMesh groups as the other trees. No new material, mesh or scene nodes.
+static func scene_trees(id:Vector2i,poses,source,solids):
+	if id==Vector2i(-4,1): greens(poses,source,solids)
+	elif id==Vector2i(-2,2): P5.greens(poses,source,solids)
+	elif id==Vector2i(-2,1): P9.greens(poses,source,solids)
+	elif id==Vector2i(-3,4): D26.greens(poses,source,solids)
+
+# Distant terrain retains the mapped parts, never the duplicate umbrella mesh.
+static func omit_far_outline(pts:PackedVector2Array,poly)->bool:
+	return D26.part(pts,poly)==D26.OUTLINE
+
+# The bespoke 26A plaque is already part of the scene. The floating map
+# label sits just behind it and renders through the lower entrance wing.
+static func replaces_label(id:Vector2i,p:Vector2,words:String)->bool:
+	return id==Vector2i(-3,4) and p.distance_squared_to(Vector2(-701.4,1044.5))<1. and words.begins_with("Школа")
+
 static func greens(poses,source,solids):
 	var u=ALONG.normalized()
 	var n=Vector2(-u.y,u.x)
@@ -56,12 +75,20 @@ static func matches(pts:PackedVector2Array,poly)->bool:
 	return true
 
 static func build(batch,entry,pts,poly,key,source,edits)->bool:
-	var campus=General.identify(pts,poly)
-	if campus<0 and not matches(pts,poly): return false
+	var custom=null
+	for address in ADDRESSES:
+		if address.identify(pts,poly):
+			custom=address
+			break
+	var campus=General.identify(pts,poly) if custom==null else -1
+	if custom==null and campus<0 and not matches(pts,poly): return false
 	var m=new()
 	m.b=batch
 	m.region=source
 	m.parent=entry.node
+	if custom!=null:
+		custom.build(m,entry,pts,poly,key,edits)
+		return true
 	if campus>=0:
 		General.build(m,entry,pts,key,edits,campus)
 		return true

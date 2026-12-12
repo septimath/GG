@@ -207,7 +207,8 @@ func entrance():
 		var path=[]
 		for corner in [Vector2(-1,0),Vector2(1,0),Vector2(1,2),Vector2(-1,2)]:
 			var p=s.at(x+corner.x*2.92,0,j+corner.y)
-			path.append(s.region.point(Vector2(p.x,p.z),.037))
+			# Stay above the map path where both surfaces use the same terrain.
+			path.append(s.region.point(Vector2(p.x,p.z),.108))
 		s.b.kind=Vector2(10,0)
 		s.b.tint=Color("a7a39c")
 		s.b.quad(path[0],path[1],path[2],path[3],Vector3.UP)

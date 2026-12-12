@@ -75,7 +75,7 @@ func _ready():
 	if "--ew-bench" in OS.get_cmdline_user_args():
 		benchmark.call_deferred()
 	elif OS.has_feature("web"):
-		var places={"#fort":6,"#baikonur":7,"#park":8,"#avenue":9,"#shops":10,"#metro":11,"#otrada":12,"#korsakova":13,"#khachaturyana12":14,"#kargopolskaya":15,"#chapel":16,"#sport":17,"#playground":18,"#grechaninov":19,"#workout":20,"#vvs":21,"#gym":22,"#fortmetro":23,"#sann17":24,"#school1411":25,"#school1411b":26,"#school962":27}
+		var places={"#fort":6,"#baikonur":7,"#park":8,"#avenue":9,"#shops":10,"#metro":11,"#otrada":12,"#korsakova":13,"#khachaturyana12":14,"#kargopolskaya":15,"#chapel":16,"#sport":17,"#playground":18,"#grechaninov":19,"#workout":20,"#vvs":21,"#gym":22,"#fortmetro":23,"#sann17":24,"#school1411":25,"#school1411b":26,"#school962":27,"#pestelya5":28,"#pestelya9":29,"#dek26":30}
 		var fragment=JavaScriptBridge.get_interface("window").location.hash
 		if fragment=="#bench": benchmark.call_deferred()
 		elif fragment=="#korsakova-bench": benchmark.call_deferred(13)
@@ -95,7 +95,7 @@ func enter(pos):
 	vertical=0.
 	yaw=1.59
 	pitch=.09
-	for spot in [[6,2.48,.135],[7,-.18,.244],[8,-.516,.074],[9,-.512,.085],[10,.98,.23],[11,2.625,.12],[12,.867,-.068],[13,-.62,.37],[14,-2.76,.38],[15,-1.96,.07],[16,-.79,.17],[17,-2.99,.12],[18,-1.03,.018],[19,-2.67,.21],[20,-.33,-.055],[21,.54,.145],[22,-1.96,.045],[23,1.056,.234],[24,1.89,.225],[25,1.07157,.108],[26,.36968,.112],[27,1.552,.236]]:
+	for spot in [[6,2.48,.135],[7,-.18,.244],[8,-.516,.074],[9,-.512,.085],[10,.98,.23],[11,2.625,.12],[12,.867,-.068],[13,-.62,.37],[14,-2.76,.38],[15,-1.96,.07],[16,-.79,.17],[17,-2.99,.12],[18,-1.03,.018],[19,-2.67,.21],[20,-.33,-.055],[21,.54,.145],[22,-1.96,.045],[23,1.056,.234],[24,1.89,.225],[25,1.07157,.108],[26,.36968,.112],[27,1.552,.236],[28,.23929,.115],[29,1.4274,.102],[30,2.6151,.09]]:
 		var coords=ui.atlas.SPOTS[spot[0]]
 		if p.distance_to(region.project(coords[0],coords[1]))<2:
 			yaw=spot[1]

@@ -64,3 +64,5 @@ Godot Engine 4.8, © Godot Engine contributors, MIT, https://godotengine.org/lic
 Классический клиент использует Three.js r160 (MIT), MapLibre GL JS 5.6.1 (BSD-3-Clause), @mapbox/vector-tile 1.3.1 и pbf 3.2.1 (BSD). Тексты лицензий пакетов и их зависимостей поставляются в vendor/licenses и встроены в классический автономный HTML. Внешние сервисы старого клиента с пользовательскими ключами в сборке Godot не используются.
 
 Граница Отрадного для обработки низких зданий: [OpenStreetMap relation 445282](https://www.openstreetmap.org/relation/445282), © OpenStreetMap contributors, ODbL 1.0. Адресная сверка и допущения — в [журнале малых зданий](docs/otradnoye-lowrise.md).
+
+Пестеля, 5 и 9А и Декабристов, 26А: контуры OSM, заново сделанная геометрия фасадов и дворов. Адресные снимки служат для сверки, не входят в игровые данные. Ссылки, даты и границы точности в [журнале школ](docs/otradnoye-schools.md).

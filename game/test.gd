@@ -56,7 +56,13 @@ func run():
 		7:[Vector2(-936,565),16.6],
 		8:[Vector2(-1174,983),6.1],
 		10:[Vector2(-1700,1310),52.5],
-		13:[Vector2(-1222,-471),85.]
+		13:[Vector2(-1222,-471),85.],
+		25:[Vector2(-1163.1,363.3),11.83],
+		26:[Vector2(-704.4,140.2),11.83],
+		27:[Vector2(-1985,1650),11.72],
+		28:[Vector2(-404,616),12.08],
+		29:[Vector2(-477,502),7.86],
+		30:[Vector2(-700,1042),4.16]
 	}
 	if not require(g.city.leaves.get_shader_parameter("canopy") and g.sky.sky_mat.get_shader_parameter("field"),"generated textures"):return
 	for i in g.ui.atlas.SPOTS.size():
@@ -94,6 +100,27 @@ func run():
 		if i==19:
 			var school=g.city.obstacle(Vector2(-907,358))
 			if not require(school!=null and school[3]>8.,"school shell and entrance collision"):return
+
+		if i==28 and not require(not g.city.obstacle(Vector2(-403,630)),"Pestelya 5 covered approach stays open"):return
+		if i==29:
+			var gallery=g.city.obstacle(Vector2(-502.53,482.20))
+			if not require(gallery and is_equal_approx(gallery[3],4.28),"Pestelya 9A low link"):return
+			if not require(not g.city.obstacle(Vector2(-497,500)) and not g.city.obstacle(Vector2(-469.75,504.96)),
+				"Pestelya 9A open court and approach"):return
+
+		if i==30:
+			var outlines=0
+			for poly in g.region.cell(Vector2i(-3,4))[0]:
+				var points=PackedVector2Array()
+				var coords=poly[4]
+				for v in range(0,coords.size(),2): points.append(Vector2(coords[v],coords[v+1]))
+				if g.city.Schools.omit_far_outline(points,poly): outlines+=1
+			if not require(outlines==1,"only the duplicate Dekabristov 26A outline is suppressed"):return
+			for sample in [Vector2(-666,1064), Vector2(-718,1032), Vector2(-701,1057)]:
+				var wing=g.city.obstacle(sample)
+				if not require(wing and is_equal_approx(wing[3],7.56),"Dekabristov 26A separate wings"):return
+			for approach in [Vector2(-691.4,1062.4), Vector2(-709.3,1051.5), Vector2(-693.85,1033.95)]:
+				if not require(not g.city.obstacle(approach),"Dekabristov 26A courtyard access"):return
 
 		if i==13:
 			var blocks=0

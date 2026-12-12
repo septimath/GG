@@ -228,7 +228,8 @@ void fragment(){
 		}else if(kind>15.5 && kind<16.5){
 			// Khachaturyana 12к1: dark timber casements, transoms and continuous
 			// glazed links. UV counts rows even where the slab spans a tile edge.
-			float style=UV2.y;
+			// A style is a discrete ID, not an interpolated random seed.
+			float style=round(UV2.y);
 			vec2 p=fract(UV)-.5;
 			vec2 aa=clamp(fwidth(UV)*.62,vec2(.004),vec2(.32));
 			float fade=1.-smoothstep(.14,.57,max(aa.x,aa.y));

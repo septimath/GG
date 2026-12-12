@@ -25,6 +25,9 @@
 | [Санникова, 17](https://septimath.github.io/GG/#sann17) | Жилой фасад и лоджии рядом с FORT |
 | [Школа № 1411, Северный, 1А](https://septimath.github.io/GG/#school1411) и [Северный, 11](https://septimath.github.io/GG/#school1411b) | Два разных фасада по адресным фотографиям |
 | [Школа № 962](https://septimath.github.io/GG/#school962) | Алтуфьевское шоссе, 12к1, крыльцо и спортзал |
+| [Школа № 1554, Пестеля, 5](https://septimath.github.io/GG/#pestelya5) | Трёхэтажный фасад, козырёк и двор перед главным входом |
+| [Школа № 1554, Пестеля, 9А](https://septimath.github.io/GG/#pestelya9) | Двухэтажные крылья, низкая галерея и крыльцо |
+| [Декабристов, 26А](https://septimath.github.io/GG/#dek26) | Дошкольное отделение № 950: три крыла и низкая входная галерея |
 | [ТЦ ВВС](https://septimath.github.io/GG/#vvs) | Витражи соседнего с FORT центра, Хачатуряна, вл. 15Б |
 | [Парк · сцена](https://septimath.github.io/GG/#park) | Деревянные экраны, подиум, софиты и площадка перед сценой |
 | [Аллея](https://septimath.github.io/GG/#avenue) | Стела «Журавли нашей памяти» и главная дорожка сквера |
