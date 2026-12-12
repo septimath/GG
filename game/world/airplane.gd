@@ -8,6 +8,10 @@ const NAMES=["Биплан", "Реактивный самолёт", "Верто�
 const Pads=preload("res://world/flight_pads.gd")
 const AirPack=preload("res://art/aircraft_pack.gd")
 const LIMIT=640.
+# Tuned for this fictional game map, not real aircraft performance.
+const JET_CRUISE=120.
+const JET_BOOST=285.
+const BASE_FOV=72.
 var launch:Vector2
 var along:Vector2
 var heading:float
@@ -23,6 +27,7 @@ var grounded=true
 var previous
 var speed=0.
 var throttle=0.
+var boost=0.
 var attitude=Basis.IDENTITY
 var rates=Vector3.ZERO
 var floor_y=0.
@@ -116,6 +121,7 @@ func stop(g,restore=false):
 	if not active: return
 	active=false
 	g.audio.stop()
+	g.cam.fov=BASE_FOV
 	g.ui.dot.show()
 	hide()
 	g.lift=0.
@@ -148,6 +154,9 @@ func reset(g,approach=false):
 	relocate(g)
 	speed=(11. if selected==1 else 9.) if approach and not helicopter else 0.
 	throttle=.18 if approach and not helicopter else 0.
+	boost=0.
+	g.cam.fov=BASE_FOV
+	if selected==1: models[selected].set_afterburner(0.)
 	grounded=not approach
 	assistance=2 if approach else 0
 	impact=false
@@ -167,6 +176,7 @@ func reset(g,approach=false):
 		briefing=launch_name+"  ·  W/S — высота  ·  Вверх/Вниз — ход  ·  A/D — поворот  ·  L — посадка  ·  B — выход"
 	else:
 		briefing=launch_name+"  ·  W — взлёт  ·  Вниз: нос вверх  ·  Вверх: нос вниз  ·  A/D крен  ·  B выход"
+	if selected==1 and not approach: briefing+="  ·  Shift — форсаж"
 	print("EW PLANE ", "approach" if approach else "ready")
 
 func landing_roof(q:Vector2)->Dictionary:
@@ -205,26 +215,38 @@ func tick(g,dt):
 		g.tell(briefing)
 		briefing=""
 	var power=g.axis(KEY_W,KEY_S)
-	var pitch_input=clampf(g.axis(KEY_DOWN,KEY_UP)+g.axis(KEY_SPACE,KEY_SHIFT),-1.,1.)
+	var pitch_input:float=g.axis(KEY_DOWN,KEY_UP)
+	if selected==0: pitch_input+=g.axis(KEY_SPACE,KEY_SHIFT)
+	elif selected==1 and g.held(KEY_SPACE): pitch_input+=1.
+	pitch_input=clampf(pitch_input,-1.,1.)
+	var boost_requested:bool=selected==1 and g.held(KEY_SHIFT) and power>=0.
 	var roll_input=g.axis(KEY_A,KEY_D)
 	var turn=g.axis(KEY_Q,KEY_E)
 	if selected==2: turn=clampf(turn+g.axis(KEY_LEFT,KEY_RIGHT),-1.,1.)
 	# Small steps bound ground penetration even with a slow software renderer.
-	var n=maxi(1,ceili(dt/.025))
+	var n=maxi(1,ceili(dt/minf(.025,3.0/maxf(120.,speed+4.))))
 	for i in n:
-		step(g,dt/n,power,pitch_input,roll_input,turn)
+		step(g,dt/n,power,pitch_input,roll_input,turn,boost_requested)
 		if impact:
 			reset(g)
 			briefing="Возврат к месту старта   ·   W — взлёт"
 			break
 	var visual_turn=clampf(turn+roll_input,-1.,1.) if selected==2 else (turn if not grounded else roll_input)
 	models[selected].animate(dt,absf(speed),throttle,visual_turn,pitch_input)
+	if selected==1: models[selected].set_afterburner(boost)
+	g.cam.fov=lerpf(g.cam.fov,BASE_FOV+10.*boost,1.-exp(-dt*3.8))
 
-func step(g,dt,power,pitch_input,roll_input,turn):
+func stream_lead() -> Vector2:
+	if not active or selected!=1 or grounded or speed<85.: return Vector2.ZERO
+	return -Vector2(attitude.z.x,attitude.z.z)*minf(speed*1.65,440.)
+
+func step(g,dt,power,pitch_input,roll_input,turn,boost_requested=false):
 	if selected==2:
 		helicopter_step(g,dt,power,pitch_input,roll_input,turn)
 		return
 	var jet=selected==1
+	var boosting:bool=jet and boost_requested and not grounded and g.lift>12. and assistance!=2
+	boost=move_toward(boost,1. if boosting else 0.,dt*(2.7 if boosting else 4.))
 	var climb_pitch=.83 if jet else .66
 	if assistance==2 and power>0:
 		assistance=1
@@ -243,7 +265,7 @@ func step(g,dt,power,pitch_input,roll_input,turn):
 			grounded=false
 			assistance=1
 			attitude=Basis(Vector3.UP,g.yaw)*Basis(Vector3.RIGHT,climb_pitch)
-			g.tell("A/D — бочка  ·  Пробел — петля  ·  X — горизонт  ·  L — посадка")
+			g.tell("A/D — бочка  ·  Пробел — петля  ·  X — горизонт  ·  L — посадка"+("  ·  Shift — форсаж" if jet else ""))
 			print("EW PLANE airborne")
 	var sink=0.
 	if not grounded:
@@ -258,8 +280,12 @@ func step(g,dt,power,pitch_input,roll_input,turn):
 		else:
 			var gain=clampf((speed-4.)/13.,.25,1.)
 			rates=rates.lerp(Vector3(1.12*pitch_input,.63*turn,1.86*roll_input)*gain,1.-exp(-dt*5.7))
-			var target_speed=6.+throttle*(82. if jet else 44.)
-			speed=clampf(move_toward(speed,target_speed,dt*(7.5 if power<0 else 5.6))+attitude.z.y*dt*4.8,5.,100. if jet else 62.)
+			var target_speed=6.+throttle*((JET_CRUISE-6.) if jet else 44.)
+			var acceleration=7.5 if power<0 else 5.6
+			if jet:
+				target_speed=lerpf(target_speed,JET_BOOST,boost)
+				acceleration=lerpf(13. if speed>target_speed else 9.,78.,boost)
+			speed=clampf(move_toward(speed,target_speed,dt*acceleration)+attitude.z.y*dt*4.8,5.,(JET_BOOST if jet else 62.))
 			if assistance==1:
 				attitude=Basis(Vector3.UP,g.yaw)*Basis(Vector3.RIGHT,climb_pitch*clampf((119.-g.lift)/27.,0.,1.))
 				if g.lift>=118.: assistance=0
@@ -382,9 +408,10 @@ func camera(g):
 
 func hud(g):
 	if g.ui.settings.audio and not g.ui.options.visible:
-		g.audio.pitch_scale=.68+.92*throttle+minf(speed,45.)*.012
+		g.audio.pitch_scale=.68+.92*throttle+minf(speed,45.)*.012+boost*.28
 		if not g.audio.playing: g.audio.play()
 	elif g.audio.playing: g.audio.stop()
 	g.ui.meter.visible=not g.ui.options.visible
 	g.ui.meter.text="  %d км/ч   ·   %d м  "%[roundi(absf(speed)*3.6),roundi(g.lift)]
+	if selected==1: g.ui.meter.text+=" ·  "+("ФОРСАЖ  " if boost>.12 else "Shift: форсаж  ")
 	g.ui.note.position.y=g.ui.hud.size.y-134

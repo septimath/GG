@@ -2,6 +2,7 @@ extends RefCounted
 const Otradnoye=preload("res://world/otradnoye.gd")
 const StreetSolids=preload("res://world/street_solids.gd")
 const FortDetail=preload("res://world/fort_detail.gd")
+const GreenParkCourt=preload("res://world/greenpark_court.gd")
 const GreenParkPlaza=preload("res://world/greenpark_plaza.gd")
 const NorthTerrace=preload("res://world/north_terrace.gd")
 const Otrada=preload("res://world/otrada.gd")
@@ -108,6 +109,9 @@ func populate(id,entry,data):
 		baikonur(b,parent,groups)
 		forecourt(b,groups)
 	if id==GreenParkPlaza.OWNER: GreenParkPlaza.plaza(self,b,entry)
+	if id==GreenParkCourt.OWNER:
+		GreenParkCourt.build(self,b,entry.solids)
+		GreenParkCourt.hedges(self,parent)
 	if owns(id,NorthTerrace.CENTER): NorthTerrace.populate(self,b,entry.solids)
 	if owns(id,STORE): Khach7.populate(self,b,parent)
 	if id.x in [-6,-5] and id.y in [3,4]: Otradnoye.new(self,b,groups,entry).populate(id)
@@ -327,6 +331,10 @@ func clearance(q):
 
 # These are illustrative plantings. Positive height keeps them visible on low.
 func greens(id,rows):
+	if id==GreenParkCourt.OWNER:
+		for i in range(rows.size()-1,-1,-1):
+			if GreenParkCourt.replaces_tree(Vector2(rows[i][0],rows[i][1])): rows.remove_at(i)
+		GreenParkCourt.greens(rows)
 	if id.x==-4 and id.y in [1,2]: NorthTerrace.greens(id,rows)
 	Otrada.grove(self,id,rows)
 	if id.x in [-6,-5] and id.y in [3,4]: Otradnoye.grove(self,id,rows)

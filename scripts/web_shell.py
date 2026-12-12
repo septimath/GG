@@ -3,9 +3,11 @@ import sys, re, json
 from pathlib import Path
 site=Path('site')
 source=site/(sys.argv[1]+'.html')
+revision=sys.argv[1].removeprefix('ew-')
+assert re.fullmatch(r'[0-9a-f]{7,40}|local',revision)
 s=source.read_text().replace('lang="en"','lang="ru"')
 (site/'earthwalk.svg').write_bytes(Path('scripts/icon.svg').read_bytes())
-s=s.replace('</head>', '<link rel="icon" type="image/svg+xml" href="./earthwalk.svg"></head>')
+s=s.replace('</head>', f'<meta name="earthwalk-revision" content="{revision}"><link rel="icon" type="image/svg+xml" href="./earthwalk.svg"></head>')
 assert 'const GODOT_THREADS_ENABLED = false;' in s
 config=json.loads(re.search(r'const GODOT_CONFIG = (.*);',s)[1])
 for name,expected in config['fileSizes'].items():
@@ -33,6 +35,7 @@ function reportFailure(){
 }
 window.addEventListener("error",()=>{if(document.getElementById("phase"))reportFailure()});
 </script>''')
+s=s.replace('const GODOT_CONFIG = ',f'window.EW_BUILD_REVISION = {json.dumps(revision)};\nconst GODOT_CONFIG = ',1)
 s=s.replace('function displayFailureNotice(err) {','function displayFailureNotice(err) { reportFailure();')
 s=s.replace('statusProgress.value = current;',"""// A late engine-progress callback may outlive the loading overlay.
 const phase = document.getElementById('phase');

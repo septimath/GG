@@ -42,6 +42,7 @@ var frames=[]
 var started=0
 var ready_ms=-1
 var frame_time=0
+var build_revision=""
 
 func _ready():
 	if not region.read():
@@ -85,7 +86,10 @@ func _ready():
 		benchmark.call_deferred()
 	elif OS.has_feature("web"):
 		var places={"#fort":6,"#baikonur":7,"#park":8,"#avenue":9,"#shops":10,"#metro":11,"#otrada":12,"#korsakova":13,"#khachaturyana12":14,"#kargopolskaya":15,"#chapel":16,"#sport":17,"#playground":18,"#grechaninov":19,"#workout":20,"#vvs":21,"#gym":22,"#fortmetro":23,"#sann17":24,"#school1411":25,"#school1411b":26,"#school962":27,"#pestelya5":28,"#pestelya9":29,"#dek26":30,"#severnygreen":31,"#kargopolskaya11":32,"#kargopolskaya11-front":33,"#sann17-yard":34,"#greenpark":36,"#greenpark-boulevard":37}
-		var fragment=JavaScriptBridge.get_interface("window").location.hash
+		var window=JavaScriptBridge.get_interface("window")
+		var revision=window.EW_BUILD_REVISION
+		if revision is String: build_revision=revision.left(7)
+		var fragment=window.location.hash
 		if fragment=="#bench": benchmark.call_deferred()
 		elif fragment=="#korsakova-bench": benchmark.call_deferred(13)
 		elif fragment=="#khachaturyana12-bench": benchmark.call_deferred(14)
@@ -104,6 +108,21 @@ func _ready():
 				enter(street)
 				yaw=2.46
 				pitch=.23
+				camera()
+		elif fragment=="#greenpark-court":
+			var court=city.District.GreenParkCourt
+			if ui.pick(court.CAMERA):
+				enter(court.CAMERA)
+				var direction:Vector2=p.direction_to(court.LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=-.04
+				camera()
+		elif fragment=="#greenpark-relief":
+			var viewpoint:=Vector2(166.33,1824.92)
+			if ui.pick(viewpoint):
+				enter(viewpoint)
+				yaw=deg_to_rad(-164.38)
+				pitch=deg_to_rad(20.23)
 				camera()
 		elif fragment=="#greenpark-fountain":
 			var plaza=city.District.GreenParkPlaza
@@ -553,7 +572,7 @@ func _process(delta):
 		city.mat.set_shader_parameter("night",sky.night)
 		city.district.gp_jets.set_shader_parameter("night",sky.night)
 	if not mall.active:
-		city.update_area(p)
+		city.update_area(p,plane.stream_lead())
 		city.pump()
 	if ready_ms<0 and city.near_ready(p):
 		safe_spawn()
@@ -604,8 +623,11 @@ func _process(delta):
 			var memory=OS.get_static_memory_usage()
 			var memory_label="%.1f МиБ"%(memory/1048576.) if memory>0 else "н/д"
 			ui.stats.text="FPS  %d    ·    P95  %.1f мс\n%.6f   %.6f   ·   %.1f м\nУчастки  %d    ·    Агенты  %d\nСтарт  %d мс    ·    Память  %s\nВызовы отрисовки  %d"%[Engine.get_frames_per_second(),sorted[int(.95*sorted.size())],geo.y,geo.x,cam.position.y-1.67 if mall.active else region.altitude(p)+lift,city.loaded.size(),mall.crowd.size() if mall.active else traffic.agents.size(),ready_ms,memory_label,RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
+			if build_revision!="": ui.stats.text+="\nВерсия  "+build_revision
 			if plane.active:
 				ui.stats.text+="\nТангаж  %+.1f°    ·    Над землёй  %.1f м"%[rad_to_deg(asin(clampf(-plane.attitude.z.y,-1.,1.))),lift]
+				if plane.selected==1:
+					ui.stats.text+="\nСкорость  %d км/ч   ·   Форсаж  %d%%"%[roundi(plane.speed*3.6),roundi(plane.boost*100.)]
 			print("EW STATS ",ui.stats.text.replace("\n"," "))
 
 # Same fixed view for CI and local profiling. Wall time excludes load and warm-up.

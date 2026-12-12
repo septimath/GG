@@ -35,6 +35,8 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         raise RuntimeError(prefix,errors)
     page.goto(f'http://127.0.0.1:{server.server_port}/GG/')
     expect('EW MAP')
+    revision=page.locator('meta[name="earthwalk-revision"]').get_attribute('content')
+    assert revision==page.evaluate("window.EW_BUILD_REVISION") and (Path('site')/f'ew-{revision}.js').is_file()
     page.wait_for_timeout(700)
     page.mouse.click(165,220)
     expect('EW WORLD')
@@ -131,6 +133,46 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         expect('EW PLANE off')
         expect('EW WORLD')
 
+    def test_jet_boost():
+        page.keyboard.press('1')
+        page.keyboard.press('F3')
+
+        def sample(predicate):
+            for _ in range(380):
+                if errors: break
+                for line in logs:
+                    if not line.startswith('EW STATS'): continue
+                    m = re.search(r'Над землёй\s+([0-9.]+).*Скорость\s+([0-9]+) км/ч.*Форсаж\s+([0-9]+)%',line)
+                    if m and predicate(*map(float,m.groups())): return
+                page.wait_for_timeout(200)
+            raise AssertionError(('jet telemetry not reached', logs[-12:], errors))
+
+        page.keyboard.down('w')
+        try:
+            expect('EW PLANE airborne')
+            sample(lambda height,speed,boost: height>=112 and speed>=160 and boost==0)
+        finally:
+            page.keyboard.up('w')
+        # This runway faces the district edge. Turn east while accelerating.
+        page.keyboard.press('x')
+        logs.clear()
+        page.keyboard.down('q')
+        page.keyboard.down('Shift')
+        try:
+            sample(lambda height,speed,boost: height>=80 and speed>=1020 and boost==100)
+            if shot:=os.getenv('JET_BOOST_SCREENSHOT'):
+                page.screenshot(path=shot)
+        finally:
+            page.keyboard.up('Shift')
+            page.keyboard.up('q')
+        logs.clear()
+        sample(lambda height,speed,boost: height>=60 and 600<speed<1000 and boost==0)
+        page.keyboard.press('l')
+        expect('EW PLANE landed')
+        page.keyboard.press('b')
+        expect('EW PLANE off')
+        print('EW WEB JET BOOST OK',flush=True)
+
     for route,prefix,screenshot_var in [
         ('vdnh', 'EW ENTER (1142.', 'VDNH_GATE_SCREENSHOT'),
         ('vdnh-center', 'EW ENTER (897.', 'VDNH_CENTER_SCREENSHOT'),
@@ -139,6 +181,8 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         ('dormition', 'EW ENTER (112.', 'DORMITION_SCREENSHOT'),
         ('greenpark', 'EW ENTER (376.', 'GREENPARK_SCREENSHOT'),
         ('greenpark-35', 'EW ENTER (333.', 'GREENPARK_35_SCREENSHOT'),
+        ('greenpark-relief', 'EW ENTER (166.33', 'GREENPARK_RELIEF_SCREENSHOT'),
+        ('greenpark-court', 'EW ENTER (152.2', 'GREENPARK_COURT_SCREENSHOT'),
         ('greenpark-fountain', 'EW ENTER (167.', 'GREENPARK_FOUNTAIN_SCREENSHOT'),
         ('greenpark-boulevard', 'EW ENTER (191.', 'GREENPARK_BOULEVARD_SCREENSHOT'),
         ('korsakova', 'EW ENTER (-1139.', 'KORSAKOVA_SCREENSHOT'),
@@ -171,5 +215,5 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         ('jet', 'EW PAD 1 ', 'JET_SCREENSHOT'),
         ('helicopter', 'EW PAD 2 ', 'HELICOPTER_SCREENSHOT'),
     ]:
-        inspect_route(route,prefix,os.getenv(screenshot_var),fly_from_walk if route=="kargopolskaya11" else None)
+        inspect_route(route,prefix,os.getenv(screenshot_var),{"kargopolskaya11": fly_from_walk, "jet": test_jet_boost}.get(route))
     server.shutdown()

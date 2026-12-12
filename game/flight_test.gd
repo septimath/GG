@@ -73,6 +73,49 @@ func each_site(g,a):
 		if not check(local==5,"five per site type in Otradnoye"): return false
 	return true
 
+func verify_boost(g,a):
+	# Exercise physical key input and a sustained high-altitude circuit, including
+	# cell boundaries. Both flame nozzles use the same single geometry surface.
+	g.p=Vector2(-350.,750.)
+	g.yaw=0.
+	g.lift=340.
+	a.position=Vector3(g.p.x,a.get_floor(g,g.p)+g.lift,g.p.y)
+	a.attitude=Basis.IDENTITY
+	a.rates=Vector3.ZERO
+	a.grounded=false
+	a.assistance=0
+	a.throttle=1.
+	a.speed=70.
+	g.city.update_area(g.p)
+	while not g.city.near_ready(g.p) and not g.city.failure: g.city.pump()
+	var top=0.
+	var fast_ticks=0
+	var traversed={}
+	key(KEY_SHIFT,true)
+	key(KEY_Q,true)
+	for i in 690:
+		g.city.update_area(g.p,a.stream_lead())
+		g.city.pump()
+		a.tick(g,.02)
+		if not check(not a.grounded and g.lift>210. and not g.city.failure,"boost traversal: "+str(g.p)): return false
+		var cell=Vector2i((g.p/256.).floor())
+		if not check(g.city.loaded.has(cell),"streamed cell available at speed: "+str(cell)): return false
+		traversed[cell]=true
+		top=maxf(top,a.speed)
+		if a.speed>284.5 and a.boost>.999: fast_ticks+=1
+	if not check(fast_ticks>470 and traversed.size()>=8 and absf(a.attitude.z.y)<.08,"sustained boost and no Shift pitch: "+str([fast_ticks,traversed.size(),a.attitude.z.y])): return false
+	var model=a.models[1]
+	if not check(model.exhaust.visible and g.cam.fov>79.,"dual exhaust and wider view"): return false
+	key(KEY_SHIFT,false)
+	for i in 30:
+		g.city.update_area(g.p,a.stream_lead())
+		g.city.pump()
+		a.tick(g,.02)
+	key(KEY_Q,false)
+	if not check(a.boost==0. and not model.exhaust.visible and a.speed<top,"release turns off both flames and decelerates"): return false
+	print("EW JET BOOST OK ",roundi(top*3.6)," km/h, ",traversed.size()," streamed cells")
+	return true
+
 func run():
 	var g=load("res://main.tscn").instantiate()
 	root.add_child(g)
@@ -101,7 +144,7 @@ func run():
 			a.step(g,.02,1.,0.,0.,0.)
 			if not check(not a.impact,"takeoff climb clear: "+str([kind,g.p,g.lift])): return
 		if not check(not a.grounded and g.lift>55.,"stable climb"): return
-		for k in [KEY_DOWN,KEY_UP,KEY_SPACE,KEY_SHIFT]:
+		for k in ([KEY_DOWN,KEY_UP,KEY_SPACE,KEY_SHIFT] if kind==0 else [KEY_DOWN,KEY_UP,KEY_SPACE]):
 			press(KEY_X)
 			key(k,true)
 			for i in 15: a.tick(g,.02)
@@ -149,7 +192,9 @@ func run():
 	a.quick_start(g,1)
 	if not check(await start(g) and a.active and a.selected==1,"jet deep link"): return
 	if not check(a.inside(g.region,Vector2(-897.2866,651.2219)) and not a.inside(g.region,Vector2(7000.,0.)),"flight boundary"): return
+	if not verify_boost(g,a): return
 	a.stop(g,true)
+	if not check(g.cam.fov==a.BASE_FOV,"camera restored after boost"): return
 	if not check(await start(g),"deep-link exit load"): return
 	if not await each_site(g,a): return
 	print("EW PLANE TEST OK (30 takeoffs and landings at all 20 sites)")

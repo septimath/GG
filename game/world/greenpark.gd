@@ -7,7 +7,8 @@ const SOURCES={
 	Vector2i(1,6):[[41,319.9,1704.9,6,""],[52,273,1645.9,6,""],[66,303.5,1721,6,""],[81,296.4,1550.8,6,""]],
 	Vector2i(0,7):[[41,192.9,1947.8,6,""],[66,192.9,1947.8,6,"ffffff"],
 		[44,94.4,1882.8,4,""],[74,94.4,1882.8,4,"ffffff"],
-		[74,48.2,1842.9,4,"ffffff"],[74,48.2,1842.9,4,""]],
+		[74,48.2,1842.9,4,"ffffff"],[74,48.2,1842.9,4,""],
+		[74,16.3,1847.9,4,"ffffff"],[74,16.3,1847.9,4,""]],
 	Vector2i(1,7):[[41,328.3,1943.4,4,""],[66,325.6,1865.4,6,"ffffff"],[66,308.8,1865.7,4,""]]
 }
 # Cell-owned sections: source index for paint, storeys, height, courtyard, finish, optional outline.
@@ -27,7 +28,8 @@ const SECTIONS={
 		[3,22,81,Vector2(267,1611),1,[296.4,1550.8,298.1,1594.3,313.8,1593.6,312.5,1550.4]]
 	],
 	Vector2i(0,7):[[0,11,41,Vector2(258,1916),2],
-		[3,20,74,Vector2(40,1922),4],[4,20,74,Vector2(40,1916),4]],
+		[5,20,74,Vector2(40,1922),4],[7,20,74,Vector2(54,1849),6],
+		[2,12,44,Vector2(39,1918),5]],
 	Vector2i(1,7):[[0,11,41,Vector2(258,1916),2],[2,18,66,Vector2(258,1916),2]]
 }
 const PALETTE=["277375","429397","81aeb0","397c9a","5286a4","6c9dc0","a2bfce","4c548c","655d91","9680a5","a59daf","627c8b","87a3a4","5f853e","a9b658","bfc878","d3bd4d","d1a650","eba83c","b8874d","a56443","b47467","9e475a","b36179","cc778a","b57692","d4b0bc","798672","c98f6b","bd8f77","487d6a","3e697c","7491bc","8476a1","a7ae97","a4879d","d6a9a3","8d9d4c","dfa45f","527678"]
@@ -41,7 +43,11 @@ const LIME=Color("9fb52f")
 const BOULEVARD_BANDS=[Color("954357"),Color("c08d44"),Color("969e57"),Color("a35a47")]
 
 # Built Olonetskaya 4 towers facing the dry fountain, Yandex Panorama (2024).
-const FOUNTAIN_BANDS={0:"b0bd29",1:"a92849",4:"939748",6:"8b8b7e",7:"555a5a",9:"9b274b",11:"d78236",15:"c5a238",17:"919357",18:"ae4654"}
+const FOUNTAIN_BANDS={0:"bfcd27",1:"ce3c62",3:"9c943e",5:"8c8882",6:"555a57",8:"aa2446",10:"e2951a",14:"d6aa13",16:"89875c",18:"7d8173"}
+const FOUNTAIN_TOWER_BANDS={0:"c1ce27",1:"cb3254",2:"9c9640",4:"817f78",6:"a92e4d",7:"da891b",9:"9a9a88",11:"c0a52d",13:"96934b",15:"b53853",17:"69736b",18:"becb25"}
+# Painted reveals on the low Olonetskaya 4 bar measured by visible colour family,
+# not randomized across the full complex. Dark burgundy dominates the upper rows.
+const OLONETSKAYA_ACCENTS=["962d53","ab3957","a79931","c3a038","746a74","d98e26"]
 const PATTERN=19.
 const SHOP=20.
 const INSET=21.
@@ -72,7 +78,11 @@ static func paint_key(p:Array)->String:
 static func apply(id:Vector2i,b,entry,polys:Array,region,edits:Dictionary,distant:bool)->Array:
 	var matches=match_rows(id,polys)
 	if matches.is_empty(): return polys
-	for original in matches:
+	for i in matches.size():
+		# The 74 m duplicate of the low bar and both duplicate tower rows
+		# share rings. Keep one physical wall per footprint.
+		if id==Vector2i(0,7) and i in [3,4,6]: continue
+		var original:Array=matches[i]
 		var k:=paint_key(original)
 		entry.walls.append([[ring(original[4])],k,Color(edits.get(k,WALL)),original[0]])
 	for section in SECTIONS[id]:
@@ -121,7 +131,10 @@ static func section_mesh(b,p:PackedVector2Array,levels:int,h:float,court:Vector2
 		var start:=Vector3(a.x,base,a.y)
 		var end:=Vector3(q.x,base,q.y)
 		var exterior:bool=Vector2(n.x,n.z).dot(court-mid)<0.
-		var bays:=maxi(1,roundi(len_/3.45))
+		var brick_north:=style==2 and levels==11 and n.z<-.90 and len_>20. and mid.y<1875.
+		var olonetskaya_relief:=style==5 and n.x>.65 and len_>30.
+		var pitch:=4.00 if brick_north else (3.8 if style in [4,6] else 3.45)
+		var bays:=maxi(1,roundi(len_/pitch))
 		var step_width:=len_/float(bays)
 		var ground:float=minf(base,minf(region.altitude(a),region.altitude(q)))-.38
 		var plinth:=podium_color(style,exterior)
@@ -130,7 +143,8 @@ static func section_mesh(b,p:PackedVector2Array,levels:int,h:float,court:Vector2
 			var yband:=Vector3.UP*(podium-.23)+n*.049
 			face(b,start+yband,end+yband,.245,n,LIME,4.,0.,0.,1.,0.,1.)
 		var top_start:=start+Vector3.UP*(h-cap)
-		face(b,top_start,end+Vector3.UP*(h-cap),cap,n,wall,4.,0.,0.,1.,0.,1.)
+		var parapet:=Color("b83b5b") if style==4 else (Color("c1cd2e") if style==6 else wall)
+		face(b,top_start,end+Vector3.UP*(h-cap),cap,n,parapet,4.,0.,0.,1.,0.,1.)
 		for row in range(levels-1):
 			var y:=podium+row*floor_h
 			var color:=wall
@@ -138,11 +152,29 @@ static func section_mesh(b,p:PackedVector2Array,levels:int,h:float,court:Vector2
 			var b0:=start+Vector3.UP*y
 			var b1:=end+Vector3.UP*y
 			var tag:=0.
-			if style in [2,3,4]: tag=5.
+			if style in [2,3,4,5,6]: tag=5.
 			elif style==1: tag=4.
 			elif not exterior: tag=1.
 			if len_<2.2: tag=2.
-			if not distant and exterior and style==1 and row>=4 and row%3!=0 and len_>22. and absf(n.x)>.66:
+			if not distant and ((brick_north and row>=3) or olonetskaya_relief):
+				for j in bays:
+					var l:=b0+axis*(j*step_width)
+					var r:=l+axis*step_width
+					var c:Vector3=(l+r)*.5+Vector3.UP*(floor_h*.20)
+					var loggia_slot:=posmod(j-row*2,4)
+					if brick_north and (loggia_slot==0 or (row in [5,7] and loggia_slot==1)):
+						face(b,l,r,floor_h,n,color,4.,0.,0.,1.,0.,1.)
+						loggia(b,c,n,axis,minf(2.36,step_width*.64),floor_h*.66)
+					elif brick_north or posmod(j*3+row*5,8)<3:
+						var reveal:=color
+						if olonetskaya_relief:
+							var pick:=posmod(j*2+row,4)
+							if row>=4: pick=posmod(j+row,2)
+							reveal=Color(OLONETSKAYA_ACCENTS[pick])
+						revealed_bay(b,l,r,n,axis,step_width,floor_h,color,reveal,brick_north,(j+row)%2==0)
+					else:
+						face(b,l,r,floor_h,n,color,PATTERN,5.,0.,1.,0.,1.)
+			elif not distant and exterior and style==1 and row>=4 and row%3!=0 and len_>22. and absf(n.x)>.66:
 				var sill:=.28
 				var window_h:=floor_h-.57
 				face(b,b0,b1,sill,n,color,4.,0.,0.,1.,0.,1.)
@@ -190,27 +222,58 @@ static func section_mesh(b,p:PackedVector2Array,levels:int,h:float,court:Vector2
 # 37 has the lime fascia but quiet white pair-window panels; 39 keeps dark
 # retail and angled white bays. 6 is recognizable by uninterrupted bands.
 static func podium_color(style:int,exterior:bool)->Color:
+	if style in [4,5,6]: return Color("525450")
 	return ESPRESSO_PODIUM if style==1 and exterior else WHITE_PODIUM
 
 static func upper_color(style:int,levels:int,row:int,wall:Color)->Color:
 	if style==4 and FOUNTAIN_BANDS.has(row):
 		return Color(FOUNTAIN_BANDS[row]).lerp(wall,.05)
+	if style==6 and FOUNTAIN_TOWER_BANDS.has(row):
+		return Color(FOUNTAIN_TOWER_BANDS[row]).lerp(wall,.05)
 	if style==2 and (row<3 or (levels==18 and row>=14)):
 		return TERRACOTTA.lerp(wall,.055)
 	if style==3 and levels==20 and (row%4==2 or row==levels-2):
 		return BOULEVARD_BANDS[(row/4)%BOULEVARD_BANDS.size()].lerp(wall,.07)
 	return wall
 
+# Window surface is behind the rim, not on the front of a colored cube.
+# All the returns and glass are emitted in the shared building mesh.
+static func revealed_bay(b,l:Vector3,r:Vector3,n:Vector3,axis:Vector3,pitch:float,h:float,wall:Color,reveal:Color,fold:bool,invert:bool):
+	var c:=(l+r)*.5
+	var half:=pitch*(.255 if fold else .267)
+	var sill:=h*.205
+	var rise:=h*(.586 if fold else .575)
+	var a:=c-axis*half+Vector3.UP*sill
+	var e:=c+axis*half+Vector3.UP*sill
+	var up:=Vector3.UP*rise
+	var d:=n*(.41 if fold else .56)
+	var flat:=Vector3.UP*sill
+	face(b,l,r,sill,n,wall,4.,0.,0.,1.,0.,1.)
+	face(b,l+flat+up,r+flat+up,h-sill-rise,n,wall,4.,0.,0.,1.,0.,1.)
+	face(b,l+flat,a,rise,n,wall,4.,0.,0.,1.,0.,1.)
+	face(b,e,r+flat,rise,n,wall,4.,0.,0.,1.,0.,1.)
+	face(b,a+n*.018,e+n*.018,rise,n,BASE,SHOP,0.,0.,1.,0.,1.)
+	var west:=d*(.32 if fold and invert else 1.)
+	var east:=d*(.32 if fold and not invert else 1.)
+	face(b,a+west,a,rise,axis,reveal.darkened(.11),4.,0.,0.,1.,0.,1.)
+	face(b,e,e+east,rise,-axis,reveal.darkened(.20),4.,0.,0.,1.,0.,1.)
+	b.kind=Vector2(4,0)
+	b.tint=reveal
+	b.quad(a,e,e+east,a+west,Vector3.UP)
+	b.quad(a+up,a+west+up,e+east+up,e+up,Vector3.DOWN)
+	b.quad(a+west-Vector3.UP*.10,e+east-Vector3.UP*.10,e+east,a+west,n)
+	b.quad(a+west+up,e+east+up,e+east+up+Vector3.UP*.10,a+west+up+Vector3.UP*.10,n)
+
 static func loggia(b,c:Vector3,n:Vector3,axis:Vector3,w:float,h:float):
 	var yaw:=atan2(n.x,n.z)
-	var depth:=.95
+	var depth:=1.16
 	var d:=n*depth
 	var lo:=c-axis*w*.5
 	var hi:=c+axis*w*.5
 	var frame:=Color("465155")
-	var slab:=Color("c6cac6")
-	b.box(c+d*.5-Vector3.UP*.095,Vector3(w,.19,depth),slab,yaw)
-	b.box(c+d*.5+Vector3.UP*h,Vector3(w,.105,depth),slab,yaw)
+	var slab:=Color("d8d5c8")
+	b.box(c+d*.5-Vector3.UP*.18,Vector3(w+.11,.36,depth+.055),slab,yaw)
+	b.box(c+d*.51+Vector3.UP*h,Vector3(w+.10,.14,depth+.14),slab,yaw)
 	face(b,lo+d,hi+d,h,n,frame,SHOP,3.,0.,1.,0.,1.)
 	face(b,lo,lo+d,h,-axis,frame,SHOP,3.,0.,1.,0.,1.)
 	face(b,hi+d,hi,h,axis,frame,SHOP,3.,0.,1.,0.,1.)
@@ -243,6 +306,7 @@ static func streetfront(b,start:Vector3,end:Vector3,n:Vector3,axis:Vector3,bays:
 		if lintel-sill<.85: continue
 		var c:=Vector3(center.x,sill,center.z)+n*.035
 		var tint:=LIME if style==0 or style==3 else (Color("b17844") if style==2 else ESPRESSO_PODIUM)
+		if style in [4,5,6]: tint=Color("66735b")
 		var is_louver:bool=style==1 and exterior and shop
 		face(b,c-axis*(opening*.5),c+axis*(opening*.5),lintel-sill,n,BASE,SHOP,2. if is_louver else (1. if door else 0.),0.,1.,0.,1.)
 		if style==0 and shop and k%3!=0:

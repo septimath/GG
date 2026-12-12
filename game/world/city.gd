@@ -81,10 +81,14 @@ func reset():
 	failure=false
 	last=Vector2i(999,999)
 
-func update_area(p):
+var last_lead:=Vector2i.ZERO
+
+func update_area(p,lead:=Vector2.ZERO):
 	var center=Vector2i((p/64).floor())
-	if last==center: return
+	var lead_cell=Vector2i((lead/96.).round())
+	if last==center and last_lead==lead_cell: return
 	last=center
+	last_lead=lead_cell
 	anchor=p
 	var id=Vector2i((p/256).floor())
 	for key in loaded: update_lod(key,p)
@@ -97,12 +101,21 @@ func update_area(p):
 			if distance<radius+188 and (not loaded.has(key) or loaded[key].far and distance<FULL_DISTANCE
 				or not loaded[key].far and distance>FULL_DISTANCE+192.):
 				queue.append(key)
-	queue.sort_custom(func(a,b):return (Vector2(a)*256+Vector2(128,128)).distance_squared_to(p)<(Vector2(b)*256+Vector2(128,128)).distance_squared_to(p))
+	queue.sort_custom(func(a,b):return stream_rank(a,p,lead)<stream_rank(b,p,lead))
 	for key in loaded.keys():
 		if (Vector2(key)*256+Vector2(128,128)).distance_to(p)>radius+350:
 			loaded[key].node.queue_free()
 			loaded.erase(key)
 			clear_bins()
+
+func stream_rank(id:Vector2i,p:Vector2,lead:Vector2)->float:
+	var offset=Vector2(id)*256.+Vector2(128,128)-p
+	var distance=offset.length_squared()
+	# Prioritise the visible corridor ahead of a fast jet without loading extra
+	# cells or letting distant cells jump ahead of the player's immediate ring.
+	if lead.length_squared()<1. or distance<226.*226.: return distance
+	var t=clampf(offset.dot(lead)/lead.length_squared(),0.,1.)
+	return minf(distance,(offset-lead*t).length_squared()+226.*226.+pow(t*125.,2.))
 
 # Stream the distant ring after the immediate walking/driving neighborhood is ready.
 func near_ready(p:Vector2)->bool:

@@ -246,5 +246,15 @@ func run():
 	var nozzles=plaza.nozzle_sites()
 	if not require(nozzles.size()==140 and not g.city.prop_hit(plaza.CENTER),"140 flush outlets, centre traversable"):return
 	if not require(g.city.prop_hit(plaza.q(-16.62,7.5)),"fountain benches are solid"):return
+	var court=preload("res://world/greenpark_court.gd")
+	g.enter(court.CAMERA)
+	for frame in 300:
+		await process_frame
+		if g.ready_ms>=0: break
+	if not require(g.ready_ms>=0 and g.p.distance_to(court.CAMERA)<.35,"Green Park court public access"):return
+	for spot in [court.q(-16.7,2.18),court.q(-15.42,-3.31),court.q(-7.53,-.75),court.q(10.8,0.)]:
+		if not require(g.city.prop_hit(spot),"Green Park climbing, workout and table fixtures are solid"):return
+	for spot in [court.CAMERA,court.q(8.4,3.2),court.q(7.2,5.68),court.q(8.1,-2.2),court.q(5.9,-7.2)]:
+		if not require(not g.city.prop_hit(spot),"Green Park paths and exercise access stay clear"):return
 	print("EW TEST OK")
 	quit()

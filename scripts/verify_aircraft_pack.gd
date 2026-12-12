@@ -18,11 +18,16 @@ func run():
 		root.add_child(aircraft)
 		var model:=Pack.new()
 		model.build(aircraft,mat,type)
-		if not check(aircraft.get_child_count()==(2 if type==1 else 3),"batched meshes"):return
+		if not check(aircraft.get_child_count()==3,"batched meshes"):return
 		var bounds:=AABB()
 		var triangles:=0
 		for m in aircraft.get_children():
 			if not check(m.mesh.get_surface_count()==1,"shared single material per animated part"):return
+			if m==model.exhaust:
+				var positions:PackedVector3Array=m.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+				if not check(positions.size()==36 and not m.visible,"12 triangles in one exhaust draw, off at idle"):return
+				if not check(positions[0].x<-.3 and positions[18].x>.3,"independent nozzle origins"):return
+				continue
 			bounds=bounds.merge(m.transform*m.get_aabb())
 			triangles+=int(m.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()/3.0)
 		if not check(triangles in range(1800,6600),"Web geometry budget"):return
