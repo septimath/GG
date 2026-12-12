@@ -35,6 +35,8 @@ timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_sky.gd"
 grep -q 'EW SKY TEST OK' build/sky-test.log
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_building_seams.gd" 2>&1 | tee build/building-seams-test.log
 grep -q 'EW BUILDING SEAMS OK' build/building-seams-test.log
+timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_titanic_lod.gd" 2>&1 | tee build/titanic-lod-test.log
+grep -q 'EW TITANIC LOD OK' build/titanic-lod-test.log
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_vdnh.gd" 2>&1 | tee build/vdnh-test.log
 grep -q 'EW VDNH TEST OK' build/vdnh-test.log
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_greenpark.gd" 2>&1 | tee build/greenpark-test.log
@@ -47,8 +49,14 @@ timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_aircraf
 grep -q 'EW AIRFRAMES OK' build/airframes-test.log
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_flight_pads.gd" 2>&1 | tee build/flight-pads-test.log
 grep -q 'EW FLIGHT PADS OK' build/flight-pads-test.log
-if grep -q 'ERROR:' build/{driving,flight,aircraft-crash,online-scene,vehicle,sky,building-seams,vdnh,greenpark,khach7,dormition,airframes,flight-pads}-test.log; then exit 1; fi
+timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_malevich.gd" 2>&1 | tee build/malevich-test.log
+grep -q 'EW MALEVICH OK' build/malevich-test.log
+if grep -q 'ERROR:' build/{driving,flight,aircraft-crash,online-scene,vehicle,sky,building-seams,titanic-lod,vdnh,greenpark,khach7,dormition,airframes,flight-pads,malevich}-test.log; then exit 1; fi
 "$godot" --headless --path game --export-release Web "$PWD/site/$prefix.html"
+# Optional public URL (not credentials). Repository variable takes precedence.
+if [[ -z "${EW_HOSTED_RELAY:-}" && -s scripts/online/hosted-url.txt ]]; then
+  export EW_HOSTED_RELAY="$(tr -d '\r\n' < scripts/online/hosted-url.txt)"
+fi
 python scripts/web_shell.py "$prefix"
 
 # Optional local native build; never add it to the Pages bundle.

@@ -95,8 +95,14 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
                 browser.close()
 
     def fly_from_walk():
-        # Ordinary B from the user's street start transfers to an authored pad.
+        # B opens the aircraft picker; only confirmation transfers to a pad.
         page.keyboard.press('b')
+        expect('EW TRANSPORT PICKER air')
+        page.keyboard.press('Escape')
+        expect('EW TRANSPORT CANCEL air')
+        assert not any(line.startswith('EW PLANE on') for line in logs)
+        page.keyboard.press('b')
+        page.keyboard.press('Enter')
         expect('EW PLANE on')
         expect('EW PAD 0 ')
         # Use the economy preset only for the long airborne WebGL smoke test
@@ -205,6 +211,9 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         ('korsakova', 'EW ENTER (-1139.', 'KORSAKOVA_SCREENSHOT'),
         ('pyaterochka7', 'EW ENTER (-1629.5', 'PYATEROCHKA7_SCREENSHOT'),
         ('khachaturyana12', 'EW ENTER (-151', 'KHACHATURYANA_SCREENSHOT'),
+        ('titanic-air', 'EW ENTER (-1540.', 'TITANIC_AIR_SCREENSHOT'),
+        ('malevich', 'EW ENTER (-787.', 'MALEVICH_SCREENSHOT'),
+        ('malevich-wide', 'EW ENTER (-480.', 'MALEVICH_WIDE_SCREENSHOT'),
         ('parkcorner', 'EW ENTER (-1509.', 'PARK_CORNER_SCREENSHOT'),
         ('park', 'EW ENTER (-1191.', 'PARK_SCREENSHOT'),
         ('playground', 'EW ENTER (-128', 'PLAYGROUND_SCREENSHOT'),

@@ -406,6 +406,66 @@ void fragment(){
 				NORMAL_MAP=texture(asphalt_nor_gl,grit).rgb;
 			}
 			rough=mix(rough,.32,wetness);
+		}else if(kind>22.5 && kind<23.5){
+			// Дом Малевич: champagne, honey, rose and minted-gold folds.
+			// Filter small facets before the windows, so the façade reads at
+			// kilometre distance without sparkling or changing colour family.
+			vec2 cell=floor(UV);
+			vec2 p=fract(UV)-.5;
+			vec2 aa=clamp(fwidth(UV)*.77,vec2(.004),vec2(.35));
+			float detail=1.-smoothstep(.055,.57,max(aa.x,aa.y));
+			float flip=mix(-1.,1.,step(.47,hash(cell+UV2.yy*53.)));
+			float v=p.x*flip;
+			float ridge=smoothstep(-.013-aa.x,.013+aa.x,v+.68*p.y+.035);
+			float wedge=smoothstep(-.01-aa.y,.01+aa.y,p.y-.69*v+.07);
+			vec3 champagne=vec3(1.16,1.16,1.22);
+			vec3 honey=vec3(1.08,.94,.55);
+			vec3 rose=vec3(.83,.61,.61);
+			vec3 mint=vec3(.59,.54,.46);
+			vec3 foil=mix(mix(rose,honey,ridge),mix(mint,champagne,ridge),wedge);
+			col*=mix(vec3(.95,.87,.71),foil,detail);
+			float fold_highlight=1.-smoothstep(.005,.045+aa.x,abs(v+.68*p.y+.035));
+			col+=vec3(.15,.12,.067)*fold_highlight*detail;
+			float seam=inset(p,vec2(.492,.488),aa);
+			col*=mix(1.,.89+.11*seam,detail);
+			vec2 w=p-vec2(.045*flip,.080);
+			float frame=inset(w,vec2(.298,.294),aa);
+			float pane=inset(w,vec2(.268,.261),aa);
+			float mullion=smoothstep(.011-aa.x,.025+aa.x,abs(w.x-.056*flip));
+			float sheen=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).y;
+			vec3 glass=mix(vec3(.029,.041,.062),vec3(.135,.235,.313),smoothstep(-.35,.35,sheen));
+			glass*=.74+.26*hash(cell+12.);
+			col=mix(col,vec3(.068,.067,.061),frame);
+			col=mix(col,glass,pane*mullion);
+			// At long distance aa is a large fraction of a bay. Bypass the
+			// overlapping softened window/border masks at sub-pixel scales;
+			// the broad warm area, not the dark frames, should dominate.
+			float far_mix=smoothstep(.10,.33,max(aa.x,aa.y));
+			vec3 gold_average=COLOR.rgb*vec3(1.08,.83,.49);
+			col=mix(col,gold_average*(.89+.11*seam),far_mix*.78);
+			rough=mix(mix(.64,.41,ridge*detail),.23,pane);
+			METALLIC=.13*(1.-frame);
+			EMISSION=vec3(.47,.34,.17)*pane*night*step(.89,hash(cell+54.))*.68;
+		}else if(kind>23.5 && kind<24.5){
+			vec2 aa=clamp(fwidth(UV)*.65,vec2(.004),vec2(.30));
+			float seams=inset(fract(UV)-.5,vec2(.491,.481),aa);
+			col*=.87+.13*seams;
+			rough=.56;
+			METALLIC=.12;
+		}else if(kind>24.5 && kind<25.5){
+			vec2 p=fract(UV)-.5;
+			vec2 aa=clamp(fwidth(UV)*.68,vec2(.004),vec2(.3));
+			vec2 w=p-vec2(0.,.013);
+			float frame=inset(w,vec2(.353,.401),aa);
+			float pane=inset(w,vec2(.329,.377),aa);
+			float bar=smoothstep(.012-aa.x,.026+aa.x,abs(w.x))*
+				smoothstep(.008-aa.y,.018+aa.y,abs(w.y-.215));
+			float sheen=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).y;
+			col*=.84+.16*smoothstep(.10,.29,fract(UV.y*37.));
+			col=mix(col,vec3(.055,.062,.066),frame);
+			col=mix(col,mix(vec3(.055,.083,.100),vec3(.220,.307,.369),smoothstep(-.26,.38,sheen)),pane*bar);
+			rough=mix(.76,.26,pane);
+			EMISSION=vec3(.40,.26,.15)*night*pane*.20;
 		}else if(kind>11.5 && kind<12.5){
 			vec2 t=UV/vec2(.95,.56);
 			vec2 aa=clamp(fwidth(t)*.55,vec2(.006),vec2(.3));

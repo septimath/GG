@@ -1,6 +1,7 @@
 """Use Godot's generated startup code, preserving its feature and progress checks."""
-import sys, re, json, gzip, base64, hashlib
+import sys, re, json, gzip, base64, hashlib, os
 from pathlib import Path
+from urllib.parse import urlsplit
 site=Path('site')
 source=site/(sys.argv[1]+'.html')
 revision=sys.argv[1].removeprefix('ew-')
@@ -14,10 +15,22 @@ assert hashlib.sha256(peer_js).hexdigest()=='7604d8c31bec4f134b0d15c2d80b1d095ea
 bridge=(online/'bridge.js').read_bytes()
 bridge_file=f"ew-online-{hashlib.sha256(bridge).hexdigest()[:12]}.js"
 (site/bridge_file).write_bytes(bridge)
+hosted=(online/'hosted.js').read_bytes()
+hosted_file=f"ew-hosted-{hashlib.sha256(hosted).hexdigest()[:12]}.js"
+(site/hosted_file).write_bytes(hosted)
+relay=os.environ.get("EW_HOSTED_RELAY","").strip()
+if relay:
+    url=urlsplit(relay)
+    assert (
+        re.fullmatch(r"wss?://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?/online",relay)
+        and url.hostname and (url.scheme=="wss" or url.hostname in {"127.0.0.1","localhost"})
+    ), "EW_HOSTED_RELAY must be a credential-free wss://…/online URL (loopback ws:// for local tests)"
+    s=s.replace('</head>',f'<script>window.EW_HOSTED_RELAY={json.dumps(relay)};</script></head>')
+
 with (site/'credits.txt').open('ab') as credits:
     credits.write(b'\n\nPeerJS 1.5.5 / WebRTC dependencies\n')
     credits.write((online/'PEERJS-LICENSE').read_bytes())
-s=s.replace('</head>',f'<script src="./peerjs-1.5.5.min.js"></script><script src="./{bridge_file}"></script></head>')
+s=s.replace('</head>',f'<script src="./peerjs-1.5.5.min.js"></script><script src="./{bridge_file}"></script><script src="./{hosted_file}"></script></head>')
 
 (site/'earthwalk.svg').write_bytes(Path('scripts/icon.svg').read_bytes())
 s=s.replace('</head>', f'<meta name="earthwalk-revision" content="{revision}"><link rel="icon" type="image/svg+xml" href="./earthwalk.svg"></head>')

@@ -38,6 +38,8 @@ var settings={}
 var quality
 var hour_picker
 var aircraft_picker
+var car_picker
+var transport_picker=preload("res://ui/transport_picker.gd").new()
 var spawn
 var zoom_box
 var banner
@@ -212,21 +214,21 @@ func setup(game):
 	button(row2,"FPS  F3",func():stats.visible=not stats.visible)
 	label(menu,"WASD  ·  движение      Shift  ·  бег\nПробел ×2  ·  полёт      Ctrl  ·  быстрее\nПробел / Shift  ·  высота     C  ·  фасад",14,MUTED)
 	label(menu,"ГАРАЖ",13,MINT)
-	choice(menu,"model","Кузов",["Седан","Внедорожник","Спорткар","Пикап"],0)
+	car_picker=choice(menu,"model","Кузов",["Седан","Внедорожник","Спорткар","Пикап"],0)
 	paint=ColorPickerButton.new()
 	paint.color=Color("297699")
 	paint.custom_minimum_size.y=32
 	menu.add_child(paint)
-	button(menu,"Подать машину   ·   G",root.vehicle)
+	button(menu,"Выбрать машину или выйти   ·   G",root.transport.bind("car"))
 	var cars=HBoxContainer.new()
 	menu.add_child(cars)
 	button(cars,"На дорогу  R",root.reset_car)
 	button(cars,"Удалить",root.remove_car)
 	choice(menu,"audio","Двигатель",["Без звука","Со звуком"],0)
-	label(menu,"G  ·  вход / выход      H  ·  фары\nПробел  ·  дрифт      Shift  ·  нитро (спорткар)",14,MUTED)
+	label(menu,"G  ·  выбор / выход      H  ·  фары\nПробел  ·  дрифт      Shift  ·  нитро (спорткар)",14,MUTED)
 	label(menu,"АВИАЦИЯ",13,MINT)
 	aircraft_picker=choice(menu,"aircraft","Техника",["Кукурузник","Су-27 · игровой","Вертолёт"],0)
-	button(menu,"На площадку / выйти   ·   B",root.plane.toggle.bind(root))
+	button(menu,"Выбрать авиацию или выйти   ·   B",root.transport.bind("air"))
 	label(menu,"Самолёты: короткая полоса\nВертолёт: площадка на крыше",14,MUTED)
 	label(menu,"W / S  ·  газ       A / D  ·  крен       Q / E  ·  курс\nСтрелка вниз или Пробел  ·  нос вверх\nСтрелка вверх  ·  нос вниз\nShift  ·  форсаж Су-27 / нос вниз на биплане\nX  ·  горизонт      L  ·  заход на посадку\nR  ·  к старту      V  ·  камера",14,MUTED)
 	label(menu,"Вертолёт: W/S  ·  подъём / снижение\nВверх/Вниз  ·  вперёд / назад\nВлево/Вправо или A/D  ·  поворот",14,MUTED)
@@ -246,6 +248,8 @@ func setup(game):
 		for k in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_SPACE,KEY_SHIFT]:
 			var b=button(hud,["W","A","S","D","+","-"][touch.size()],func():pass)
 			touch[k]=b
+	hud.add_child(transport_picker)
+	transport_picker.setup(self)
 	guide.setup(self)
 	root.mall.add_child(guide.marks)
 	hud.hide()
@@ -382,6 +386,7 @@ func layout():
 	rect(hud,0,0,w,h)
 	guide.layout(w,h)
 	session_menu.fit(w,h)
+	transport_picker.fit(w,h)
 	var small=w<730
 	if small:
 		rect(atlas,0,0,w,h*.48)

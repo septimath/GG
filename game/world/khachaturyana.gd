@@ -23,7 +23,8 @@ const FRAME = Color("3b393d")
 const CAP = Color("727e84")
 const STEP = Color("a2a4a2")
 var b
-var fine = Batch.new()
+var fine
+var distant := false
 var datum: float
 var tint: Color
 var region
@@ -41,7 +42,7 @@ static func part(ring: PackedVector2Array, height: float) -> int:
 		if not Geometry2D.is_point_in_polygon(pin+Vector2(1.3,4.1),ring): return 0
 	return 2 if height != 66. else 3
 
-static func replace(batch, entry, polys, source, edits, material) -> Array:
+static func replace(batch, entry, polys, source, edits, material, far:=false) -> Array:
 	var remaining := []
 	var found := []
 	for poly in polys:
@@ -61,6 +62,8 @@ static func replace(batch, entry, polys, source, edits, material) -> Array:
 	if not primary: return polys
 	var house=new()
 	house.b=batch
+	house.distant=far
+	if not far: house.fine=Batch.new()
 	house.region=source
 	house.parent=entry.node
 	house.datum=source.altitude(Vector2(-1486,1398))+5.58
@@ -81,11 +84,12 @@ static func replace(batch, entry, polys, source, edits, material) -> Array:
 			if i<3: house.gallery(i)
 		house.east_end()
 		house.west_end()
-		for j in range(remaining.size()-1,-1,-1):
-			if house.kope(remaining[j],entry,edits): remaining.remove_at(j)
-		var close=house.fine.attach(entry.node,material)
-		close.visibility_range_end=200
-		close.visibility_range_end_margin=22
+		if not far:
+			for j in range(remaining.size()-1,-1,-1):
+				if house.kope(remaining[j],entry,edits): remaining.remove_at(j)
+			var close=house.fine.attach(entry.node,material)
+			close.visibility_range_end=200
+			close.visibility_range_end_margin=22
 	return remaining
 
 func xy(u: float, v: float) -> Vector2:
@@ -95,6 +99,9 @@ func point(p: Vector2, y: float) -> Vector3:
 	return Vector3(p.x, datum+y, p.y)
 
 func strip(mesh, p: Vector2, q: Vector2, y: float, height: float, width: float, color: Color):
+	# A strip thinner than a pixel at 540 m need not be extruded at
+	# distance. Keep the deeper loggia slabs and large blue crown caps.
+	if mesh==null or (distant and height<.32 and width<=.65): return
 	mesh.box(point((p+q)*.5,y),Vector3(p.distance_to(q),height,width),color,atan2(p.y-q.y,q.x-p.x))
 
 # style 0 = apartment, 1 = slit, 2 = broad, 3 = blue ribbon, 4 = wall,
@@ -125,9 +132,9 @@ func podium(ring, ids):
 		wall(p,q,lo,0.,BRICK if front else tint)
 		strip(b,p,q,-.14,.3,.25,SEA)
 		var length=p.distance_to(q)
-		if ((p+q)*.5).distance_squared_to(Vector2(-1440.65,1374.35))<1.:
+		if not distant and ((p+q)*.5).distance_squared_to(Vector2(-1440.65,1374.35))<1.:
 			entrance(p,q)
-		elif front and length>19:
+		elif not distant and front and length>19:
 			var section=0 if p.x< -1505. else (1 if p.x< -1479. else 2)
 			shop(q,p,section)
 		elif length>10.:
@@ -162,9 +169,10 @@ func tower(i: int):
 			strip(b,l,r,y+.91,.08,.12,FRAME)
 		else:
 			strip(b,l,r,y+1.05,.085,.08,FRAME)
-			for n in 4:
-				strip(fine,l.lerp(r,n/4.),l.lerp(r,n/4.)+ALONG*.05,y+.55,1.,.05,FRAME)
-			for t in [.43,.71]: strip(fine,l,r,y+t,.037,.04,CAP)
+			if not distant:
+				for n in 4:
+					strip(fine,l.lerp(r,n/4.),l.lerp(r,n/4.)+ALONG*.05,y+.55,1.,.05,FRAME)
+				for t in [.43,.71]: strip(fine,l,r,y+t,.037,.04,CAP)
 	# Slanted cheek narrows the solid pier up the building.
 	var p0=point(xy(3.35,-.08),0.)
 	var p1=point(xy(5.2,-.08),0.)

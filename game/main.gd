@@ -96,6 +96,16 @@ func _ready():
 		if fragment=="#bench": benchmark.call_deferred()
 		elif fragment=="#korsakova-bench": benchmark.call_deferred(13)
 		elif fragment=="#khachaturyana12-bench": benchmark.call_deferred(14)
+		elif fragment=="#titanic-air":
+			# Look towards the four stepped towers from beyond the city LOD boundary.
+			enter(Vector2(-1540.,730.))
+			var direction:Vector2=p.direction_to(Vector2(-1494.,1394.))
+			yaw=atan2(-direction.x,-direction.y)
+			pitch=-.12
+			lift=120.
+			flying=true
+			heading=yaw
+			camera()
 		elif fragment in ["#biplane","#jet","#helicopter"]:
 			var craft:int=["#biplane","#jet","#helicopter"].find(fragment)
 			ui.settings.aircraft=craft
@@ -138,6 +148,18 @@ func _ready():
 		elif fragment=="#parkcorner":
 			ui.atlas.choose(ui.atlas.NAMES.find("Сквер · Санникова / Хачатуряна"))
 			ui.submit()
+		elif fragment in ["#malevich","#malevich-wide"]:
+			var wide:bool=fragment=="#malevich-wide"
+			var viewpoint:Vector2=city.Malevich.WIDE if wide else city.Malevich.VIEW
+			if ui.pick(viewpoint):
+				enter(viewpoint)
+				var direction:Vector2=p.direction_to(city.Malevich.LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=-.15 if wide else .60
+				if wide:
+					flying=true
+					lift=149.
+				camera()
 		elif fragment=="#dormition":
 			if ui.pick(city.Dormition.VIEW):
 				enter(city.Dormition.VIEW)
@@ -216,6 +238,7 @@ func enter(pos):
 	ui.hud.show()
 	ui.map_screen.hide()
 	ui.options.hide()
+	ui.transport_picker.dismiss()
 	refresh()
 	camera()
 	tell("WASD ходьба  ·  F полёт  ·  V вид  ·  G авто  ·  B авиация  ·  M карта  ·  F2 меню")
@@ -228,6 +251,7 @@ func refresh():
 	city.update_area(p)
 
 func show_map():
+	ui.transport_picker.dismiss()
 	mall.close(self)
 	lawn.hide()
 	plane.stop(self)
@@ -379,6 +403,43 @@ func reset_car():
 		yaw=car_yaw
 	return true
 
+func transport(kind:String):
+	if kind=="air" and plane.active:
+		plane.toggle(self)
+		return
+	if kind=="car" and driving:
+		vehicle()
+		return
+	if kind=="car" and plane.active: return
+	if plane.pilot_fall.active:
+		tell("Сначала дождитесь приземления")
+		return
+	if mall.active:
+		tell("Внутри FORT доступна пешая прогулка   ·   V камера")
+		return
+	if driving or flying:
+		tell("Сначала выйдите из машины или выключите свободный полёт")
+		return
+	if not active or ready_ms<0 or city.failure:
+		tell("Дождитесь загрузки улиц")
+		return
+	if ui.options.visible:
+		menu(false)
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	ui.transport_picker.show_picker(kind,ui.settings.aircraft if kind=="air" else ui.settings.model)
+
+func confirm_transport(kind:String,selection:int):
+	if kind=="air":
+		ui.settings.aircraft=selection
+		configure("aircraft")
+		plane.toggle(self)
+	else:
+		var changed:bool=ui.settings.model!=selection
+		ui.settings.model=selection
+		ui.car_picker.select(selection)
+		if changed: configure("model")
+		vehicle()
+
 func vehicle():
 	if plane.pilot_fall.active: return
 	if mall.active: return
@@ -429,6 +490,10 @@ func _input(e):
 	if not active: return
 	if e is InputEventKey and e.pressed and not e.echo:
 		var k=e.physical_keycode
+		if ui.transport_picker.visible:
+			ui.transport_picker.key(k)
+			get_viewport().set_input_as_handled()
+			return
 		if ui.guide.visible:
 			if k==KEY_ESCAPE:
 				ui.guide.toggle()
@@ -459,12 +524,12 @@ func _input(e):
 		if mall.active and k in [KEY_B,KEY_F,KEY_G,KEY_C,KEY_SPACE]:
 			tell("Внутри FORT доступна пешая прогулка   ·   V камера")
 			return
-		if k==KEY_B: plane.toggle(self);return
+		if k==KEY_B: transport("air");return
 		if plane.active: plane.key(self,k);return
 		match k:
 			KEY_V: change_view()
 			KEY_F: fly()
-			KEY_G: vehicle()
+			KEY_G: transport("car")
 			KEY_R: if driving: reset_car()
 			KEY_H: if driving: lamp.visible=not lamp.visible
 			KEY_C:
@@ -486,7 +551,7 @@ func _input(e):
 
 func _unhandled_input(e):
 	if plane.active: return
-	if not active or ui.guide.visible or ui.options.visible or ui.hud.get_node("Facade").visible: return
+	if not active or ui.guide.visible or ui.options.visible or ui.transport_picker.visible or ui.hud.get_node("Facade").visible: return
 	if e is InputEventMouseButton and e.pressed and e.button_index==1 and not DisplayServer.is_touchscreen_available():
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 	if (e is InputEventMouseMotion and (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or e.button_mask&1)) or e is InputEventScreenDrag:
@@ -606,7 +671,7 @@ func _process(delta):
 			mall.enter(self,0,mall.requested)
 			mall.requested=""
 		print("EW WORLD ",ready_ms," ms ",city.loaded.size()," cells")
-	if ready_ms>=0 and not city.failure and not ui.guide.visible and not ui.options.visible and not ui.hud.get_node("Facade").visible:
+	if ready_ms>=0 and not city.failure and not ui.guide.visible and not ui.options.visible and not ui.transport_picker.visible and not ui.hud.get_node("Facade").visible:
 		var before=p
 		if plane.active: plane.tick(self,dt)
 		else:

@@ -174,7 +174,14 @@ func run():
 	var roof=Pads.nearest(g.region,home,1)
 	if not check(not strip.is_empty() and not roof.is_empty(),"typed pad lookup"): return
 	press(KEY_B)
-	if not check(await start(g) and a.active and a.visible and g.p.distance_to(strip.p)<.01 and a.launch_name==strip.name,"B uses nearest fixed-wing strip"): return
+	if not check(g.ui.transport_picker.visible and g.ui.transport_picker.kind=="air" and g.p==home and not a.active,"B opens picker without teleport"): return
+	press(KEY_3)
+	if not check(g.ui.transport_picker.selection==2 and a.selected==0 and g.p==home,"aircraft preview does not commit selection"): return
+	press(KEY_ESCAPE)
+	if not check(not g.ui.transport_picker.visible and not a.active and g.p==home,"Escape cancels aircraft picker"): return
+	press(KEY_B)
+	press(KEY_ENTER)
+	if not check(await start(g) and a.active and a.visible and g.p.distance_to(strip.p)<.01 and a.launch_name==strip.name,"confirmed B uses nearest fixed-wing strip"): return
 	if not check(not a.reserves(g,g.p,0,false) and absf(a.position.y-(strip.asl+a.HUBS[0]))<.02,"no traffic hold, correct surface"): return
 	press(KEY_R)
 	if not check(await start(g) and g.p.distance_to(strip.p)<.01,"retry at same strip"): return

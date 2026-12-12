@@ -20,6 +20,7 @@ const OtradnoyeNorth=preload("res://world/otradnoye_north.gd")
 const Dormition=preload("res://world/dormition.gd")
 const Vdnh=preload("res://world/vdnh_landmarks.gd")
 const GreenPark=preload("res://world/greenpark.gd")
+const Malevich=preload("res://world/malevich.gd")
 const FlightPads=preload("res://world/flight_pads.gd")
 const Seams=preload("res://world/building_seams.gd")
 var seams=Seams.new()
@@ -204,8 +205,9 @@ func pump():
 			buildings.paving=entry.paving
 		var polys=data[0]
 		if not distant and id.x in [-6,-5,-4] and id.y in [-3,-2]: polys=Korsakova.remove_overlays(polys)
-		if not distant and id.y==5 and id.x in [-6,-7]: polys=Khachaturyana.replace(buildings,entry,polys,region,edits,mat)
+		if id.y==5 and id.x in [-6,-7]: polys=Khachaturyana.replace(buildings,entry,polys,region,edits,mat,distant)
 		if GreenPark.is_cell(id): polys=GreenPark.apply(id,buildings,entry,polys,region,edits,distant)
+		if id==Malevich.CELL: polys=Malevich.apply(id,buildings,entry,polys,region,edits,distant)
 		var vdnh_cell:bool=id in Vdnh.CELLS
 		if vdnh_cell: Vdnh.own(id,buildings,entry,region,distant)
 		var shape_patches:Dictionary=seams.patches.get(id,{})

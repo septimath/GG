@@ -47,9 +47,13 @@ jobs:
           python scripts/city.py
           bash scripts/install_godot.sh
       - name: Test scenes and export Web
+        env:
+          EW_HOSTED_RELAY: ${{ vars.EW_HOSTED_RELAY }}
         run: bash scripts/export.sh
       - name: Test and package LAN fallback
         run: |
+          node --check scripts/online/hosted.js
+          node --check services/relay/relay.mjs
           node --test scripts/lan/server.test.mjs
           bash scripts/lan/package.sh
       - name: Launch Chromium at /GG/ before publication
