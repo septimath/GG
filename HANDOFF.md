@@ -1,10 +1,10 @@
 # EarthWalk · СВАО — передача разработки 12.12.2026
 
-[Игра](https://septimath.github.io/GG/) · [Windows x64](https://septimath.github.io/GG/EarthWalk-Windows.zip) · [Сборки](https://github.com/septimath/GG/actions/workflows/pages.yml)
+[Игра](https://septimath.github.io/GG/) · [Сборки](https://github.com/septimath/GG/actions/workflows/pages.yml)
 
 ## Базовое состояние до доработки ЖК
 
-Ветка main, Godot 4.8 stable Compatibility, WebGL 2 без потоков и Windows x64. Сначала проверь git log, последний Actions и SHA в имени ew-*.js на Pages. Предыдущая база 6cd367a, затем 7372386 (метро), e211dca (площадь, парк, профиль Windows). В коммите с этим документом добавлены автобус, цикл света, шейдеры и ограничения отрисовки.
+Ветка main, Godot 4.8 stable Compatibility, WebGL 2 без потоков. GitHub Pages публикует только веб-версию. Сначала проверь git log, последний Actions и SHA в имени ew-*.js на Pages. Предыдущая база 6cd367a, затем 7372386 (метро), e211dca (площадь, парк, профиль Windows). В коммите с этим документом добавлены автобус, цикл света, шейдеры и ограничения отрисовки.
 
 - 13 точек старта. Прямые ссылки #metro, #otrada, #fort, #baikonur, #park, #avenue, #shops. M открывает карту, Esc настройки, F3 статистику, 1–3 пресеты. Полное управление в README.md.
 - game/main.gd управляет сценой, движением, полётом, камерой, вождением, настройками и тестовым режимом. game/ui/atlas.gd содержит координаты и названия. game/ui/interface.gd собирает меню.
@@ -93,7 +93,7 @@ python scripts/verify_browser.py
 python -m http.server 8000 --directory site
 ~~~
 
-При необходимости укажи BROWSER_BIN. Корневой index.html — классический клиент, site/index.html создаёт экспорт. Пуш в main запускает .github/workflows/pages.yml. Проверить build, windows и deploy. Windows запускает распакованный EXE без графики и пробует ANGLE с графикой. Отсутствие графики даёт предупреждение. Итоговые строки EW BENCH ищи в журнале Windows для конкретного SHA. Браузерный замер доступен через /GG/#bench в консоли. Замер фиксирует 60 кадров после 30 кадров прогрева. Не выдавай headless за FPS. Проверяй публикацию по SHA ресурсов и запуску прогулки.
+При необходимости укажи BROWSER_BIN. Корневой index.html — классический клиент, site/index.html создаёт экспорт. Пуш в main запускает .github/workflows/pages.yml. Проверить build (сцены, экспорт Web, Chromium) и deploy. Локальная сборка для Windows остаётся возможной через `bash scripts/export.sh --windows`, архив сохраняется в build, не на Pages. Браузерный замер доступен через /GG/#bench в консоли. Замер фиксирует 60 кадров после 30 кадров прогрева. Не выдавай headless за FPS. Проверяй публикацию по SHA ресурсов и запуску прогулки.
 
 ## Следующему разработчику
 

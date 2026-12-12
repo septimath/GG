@@ -138,7 +138,6 @@ func setup(game):
 	v.add_child(links)
 	if OS.has_feature("web"):
 		button(links,"Классика",open_link.bind("classic.html"))
-		button(links,"Windows",open_link.bind("EarthWalk-Windows.zip"))
 		button(links,"Лицензии",open_link.bind("credits.txt"))
 	else:
 		button(links,"Лицензии",open_link.bind("https://septimath.github.io/GG/credits.txt"))
