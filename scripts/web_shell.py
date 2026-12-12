@@ -25,13 +25,19 @@ s=s.replace('<div id="status-notice"></div>','''<div id="status-notice"></div>
 <div id="help" hidden><a href="./">Повторить</a> &nbsp; <a href="classic.html">Классическая версия</a></div>
 <script>
 function reportFailure(){
- document.querySelector('#phase').textContent='Ошибка загрузки. Проверьте подключение и поддержку WebGL 2.';
- document.querySelector('#help').hidden=false;
+ const phase = document.getElementById('phase');
+ if (!phase) return;
+ phase.textContent='Ошибка загрузки. Проверьте подключение и поддержку WebGL 2.';
+ const help = document.getElementById('help');
+ if (help) help.hidden=false;
 }
 window.addEventListener("error",()=>{if(document.getElementById("phase"))reportFailure()});
 </script>''')
 s=s.replace('function displayFailureNotice(err) {','function displayFailureNotice(err) { reportFailure();')
-s=s.replace('statusProgress.value = current;',"""document.querySelector('#phase').textContent = current>=total ?
+s=s.replace('statusProgress.value = current;',"""// A late engine-progress callback may outlive the loading overlay.
+const phase = document.getElementById('phase');
+if (!phase) return;
+phase.textContent = current>=total ?
 'Готовим карту СВАО…' : 'Загружаем город и движок · '+Math.floor(current*100/total)+'%';
 statusProgress.value = current;""")
 (site/'index.html').write_text(s)
