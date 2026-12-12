@@ -222,7 +222,7 @@ func _fold_limbs(mesh):
 	if stride==null: return mesh
 	var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	for i in verts.size():
-		if absf(stride[i].x-13.)>.1: continue
+		if absf(stride[i].x-13.)>.1 or absf(stride[i].y)>2.5: continue
 		var point:=verts[i]
 		var hand:=absf(stride[i].y)>1.5
 		var pivot:=Vector3(point.x,.46 if not hand else 1.32,0.)

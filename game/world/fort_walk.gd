@@ -1,6 +1,7 @@
 extends Node3D
 ## Street coordinates are retained even inside, so M, F3 and both exits
 ## refer to the same physical places. The street scene stays in memory.
+const Life=preload("res://world/fort_life.gd")
 const Person=preload("res://art/person.gd")
 const Hall=preload("res://world/fort_hall.gd")
 const Front=preload("res://world/fort_detail.gd")
@@ -20,6 +21,8 @@ var side=1
 var progress=0.
 var travel=0.
 var units=[]
+var seats=[]
+var counters=[]
 var belts=[]
 var finish_material
 var solids=[{},{}]
@@ -239,6 +242,7 @@ func sync_people(g):
 		body.position=Vector3(start.x,group*H+.03,start.y)
 		crowd.append({"body":body,"pos":start,"level":group,"path":PackedVector2Array(),"index":0,
 			"speed":rng.randf_range(.95,1.52),"pause":0.,"phase":i*1.66})
+		Life.assign(self,crowd.back(),i)
 
 func random_point(storey):
 	for j in 36:
@@ -251,10 +255,12 @@ func visitors(dt):
 	for person in crowd:
 		var body=person.body
 		body.visible=person.level==level or ride!=0 or absf(person.pos.y+17.)<7.
+		if person.role in ["eat","serve"]: continue
 		if person.pause>0.:
 			person.pause-=dt
 			Person.drive(body,person.phase,0.)
 			continue
+		if person.role=="ride" and Life.transit(self,person,dt): continue
 		if person.index>=person.path.size():
 			if budget<1: continue
 			budget-=1
@@ -273,7 +279,11 @@ func visitors(dt):
 		body.position=Vector3(next.x,person.level*H+.03,next.y)
 		if person.pos==target:
 			person.index+=1
-			if person.index==person.path.size(): person.pause=rng.randf_range(.6,3.6)
+			if person.index==person.path.size():
+				person.pause=rng.randf_range(.6,3.6)
+				if person.role=="ride" and person.leg==3:
+					person.leg=0
+					person.pause=.3
 
 func animate(dt,g):
 	finish_material.set_shader_parameter("daylight",1.-g.sky.night)
@@ -285,7 +295,7 @@ func animate(dt,g):
 	visitors(dt)
 	var n=0
 	for person in crowd:
-		if not person.body.visible: continue
+		if not person.body.visible or person.role=="ride" and person.leg==0: continue
 		shadows.multimesh.set_instance_transform(n,Transform3D(Basis.IDENTITY,person.body.position-Vector3.UP*.009))
 		n+=1
 	if g.third and not ride:

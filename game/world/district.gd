@@ -98,7 +98,7 @@ func populate(id,entry,data):
 					color=Color("929693")
 				paving(b,point,0.,size,color,.043,4)
 	Otrada.populate(self,id,b,groups)
-	if owns(id,FORT): fort(b,parent,groups)
+	if owns(id,FORT): fort(b,parent,groups,entry.solids)
 	if owns(id,BAIK):
 		baikonur(b,parent,groups)
 		forecourt(b,groups)
@@ -154,14 +154,39 @@ func doors(b,p,yaw):
 	b.box(at(p,yaw,0,2.96,.25),Vector3(3.72,.099,.62),LIGHT,yaw,true)
 	b.box(at(p,yaw,0,3.05,.22),Vector3(3.85,.135,.81),DARK,yaw)
 
-func fort(b,parent,groups):
-	FortDetail.new(self,b,parent).build(groups)
+func fort(b,parent,groups,solids):
+	var facade=FortDetail.new(self,b,parent)
+	# A marked row between the curb and the first cross-aisle. Leave room
+	# for the centre walk, the crossing, and a clear view of the doors.
+	const VehiclePack=preload("res://art/vehicle_pack.gd")
+	var parked=[[],[],[],[]]
+	var paints=["536775","aba7a2","8d4138","dfded7"]
+	for i in range(-26,27):
+		var x=i*3.06
+		if absf(x+1.)<4.8 or absf(x-48.)<6.2: continue
+		var q=facade.ground(x,18.72)
+		for sign_ in [-1.,1.]:
+			paving(b,facade.ground(x+sign_*1.495,18.72),FortDetail.YAW,Vector2(.066,5.44),Color("dfded3"),.084,4)
+		paving(b,facade.ground(x,16.),FortDetail.YAW,Vector2(2.99,.104),Color("dfded3"),.084,4)
+		if absi(i*13+4)%9<3: continue
+		var kind=absi(i*5+1)%4
+		var angle=FortDetail.YAW+(PI if i%3==0 else 0.)+.026*sin(i*3.5)
+		parked[kind].append(Transform3D(Basis(Vector3.UP,angle),region.point(q,.086)))
+		for j in range(-2,3): StreetSolids.put(solids,q+Vector2.DOWN.rotated(-angle)*(.83*j),1.07)
+	for k in 4:
+		if parked[k].is_empty(): continue
+		var id="parked-fort-"+str(k)
+		if not props.has(id): props[id]=VehiclePack.traffic(Color(paints[k]),k if k<2 else 0)
+		var row=Models.instances(parent,props[id],parked[k])
+		row.visibility_range_end=257.
+	facade.build(groups)
 	# OSM service aisles fan out across the car park. Park in rows between them.
 	var rows=[[],[],[],[]]
 	var aisles=[Vector2(-1161,639),Vector2(-1146,647),Vector2(-1132,655),Vector2(-1119,662),Vector2(-1104,670),Vector2(-1090,678),Vector2(-1076,686),Vector2(-1064,696),Vector2(-1048,704)]
 	for n in 8:
 		for j in 12:
 			var q=aisles[n].lerp(aisles[n+1],.5)+Vector2(.483,-.876)*(j*3.2+7.)
+			paving(b,q+Vector2(.483,-.876)*1.6,FortDetail.YAW,Vector2(5.46,.11),Color("e2e0d2"),.084,4)
 			if q.distance_to(Vector2(-1044,694))<12: continue
 			if (j+3*n)%5<2: continue
 			var origin=region.point(q,.073)

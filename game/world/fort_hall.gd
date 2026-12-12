@@ -202,6 +202,13 @@ func food_court():
 				continue
 			var high=(i%3==2)
 			var y=1.07 if high else .78
+			if not high and i in [1,4,6]:
+				for s in [-1,1]:
+					var seat=[Vector2(x-.61,z+s*.84),PI if s<0 else 0.]
+					if x in [55.,61.]: hall.seats.push_front(seat)
+					else: hall.seats.append(seat)
+					Models.limb(b,at(x-.67,.852,z+s*.286),at(x-.67,1.019,z+s*.286),.047,.065,Color("567e7a"))
+					Models.limb(b,at(x-.67,1.019,z+s*.286),at(x-.67,1.04,z+s*.286),.068,.063,BONE)
 			block(x,z,2.43,2.61)
 			shade(x,z,4.,3.97)
 			box(x,y,z,2.25,.085,.95,WOOD if high else BONE)

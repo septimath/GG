@@ -70,6 +70,8 @@ func populate(owner,id):
 		pad(Vector2(-1296,915),11.,APRICOT,RUBBER)
 		select(NET,-.16)
 		rope_arch()
+		select(Vector2(-1298,916),-.42)
+		rope_bridge()
 		select(Vector2(-1300,902),-.37)
 		swing()
 		park.instance("bench",Vector2(-1306.7,912),1.32)
@@ -283,6 +285,32 @@ func rope_arch():
 				tube(p,q,.018,ORANGE)
 			if k==0:
 				tube(p,at(-3.72*cos(a),2.83*sin(a),-z),.024,ORANGE)
+
+func rope_bridge():
+	var green=Color("297462")
+	var yellow=Color("dbab45")
+	for side in [-1.,1.]:
+		var x=side*2.61
+		tube(at(x,-.09,0),at(x,2.04,0),.098,PIPE)
+		tube(at(x,2.04,0),at(x,2.09,0),.103,STEEL)
+		for h in [.43,1.83]: tube(at(x,h-.034,0),at(x,h+.034,0),.117,yellow)
+		solid(x,0,.24,.24,"rope-post"+str(int(side)))
+	var bottom
+	var rail
+	for j in 23:
+		var t=j/22.
+		var x=5.22*t-2.61
+		var sag=4.*t*(1.-t)
+		var a=at(x,.43-.19*sag,0)
+		var d=at(x,1.83-.39*sag,0)
+		if j:
+			tube(bottom,a,.113,Color("a28767"))
+			tube(rail,d,.028,green)
+		if j%2==1:
+			tube(a,d,.019,green)
+			tube(a-UP*.071,a+UP*.071,.125,PIPE)
+		bottom=a
+		rail=d
 
 func swing():
 	for s in [-1,1]:

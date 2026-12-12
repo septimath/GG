@@ -150,6 +150,10 @@ func display_case(x,z,width,kind):
 					box(u,y+.092,z+.12,w*.61,.035,.018,BONE)
 
 func kitchen(w,d,col,kind):
+	var clerk=at(.18,0,-2.02)
+	var station=[Vector2(clerk.x,clerk.z),level,turn+PI]
+	if level and w>5.: hall.counters.push_front(station)
+	else: hall.counters.append(station)
 	var length=w*.77
 	box(0,.53,-1.05,length,1.06,.89,WOOD,true)
 	box(0,1.08,-1.05,length+.1,.083,.96,INK)

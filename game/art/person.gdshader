@@ -4,6 +4,8 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform vec4 motion;
 uniform float lean;
 uniform float climb;
+uniform float sitting;
+uniform float serving;
 varying vec3 rest;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(vec2(c,s),vec2(-s,c));}
 void vertex(){
@@ -11,6 +13,7 @@ void vertex(){
 	float phase=motion.x, flight=motion.w;
 	float moving=motion.y*(1.-flight), run=motion.z;
 	float breath=sin(TIME*2.8+phase*.05);
+	float gesture=sin(TIME*1.53+phase*3.3)*.5+.5;
 	float joint=UV2.x>12.5?abs(UV2.y):0.;
 	float side=sign(UV2.y);
 	float swing=sin(phase)*side;
@@ -23,6 +26,8 @@ void vertex(){
 		float hip=(.14+swing*(.43+.32*run)+max(0.,bend)*.21)*moving;
 		knee-=flight*(side>0.?.08:.38);
 		hip+=flight*(side>0.?-.05:.15);
+		hip=mix(hip,1.536,sitting);
+		knee=mix(knee,-1.575,sitting);
 		float shin=1.-smoothstep(.43,.53,VERTEX.y);
 		float foot=1.-smoothstep(.105,.17,VERTEX.y);
 		mat2 ankle_rot=rot(foot*(-hip-knee-.49*max(0.,bend)*moving-.71*flight));
@@ -39,7 +44,11 @@ void vertex(){
 			float arm=-.14-moving*(.14+.3*run+swing*(.35+.33*run));
 			arm=mix(arm,side>0.?2.99:-.48+.045*breath,flight);
 			elbow=mix(elbow,side>0.?.12:.83,flight);
-			mat2 e=rot(elbow*(1.-smoothstep(.99,1.10,VERTEX.y)));
+			arm=mix(arm,.36+.1*gesture,sitting);
+		elbow=mix(elbow,1.29+.34*gesture,sitting);
+		arm=mix(arm,.18+.37*gesture,serving);
+		elbow=mix(elbow,.77+.21*gesture,serving);
+		mat2 e=rot(elbow*(1.-smoothstep(.99,1.10,VERTEX.y)));
 			mat2 a=rot(arm);
 			VERTEX.yz=e*(VERTEX.yz-vec2(1.05,.016))+vec2(1.05,.016);
 			VERTEX.yz=a*(VERTEX.yz-vec2(1.356,.0))+vec2(1.356,.0);
@@ -60,6 +69,8 @@ void vertex(){
 		VERTEX.y+=.007*breath*smoothstep(.92,1.33,VERTEX.y);
 		VERTEX.z-=torso*max(0.,VERTEX.y-.91);
 	}
+	VERTEX.y-=sitting*.36;
+	VERTEX.z-=sitting*(.12+.07*gesture)*max(0.,VERTEX.y-.62);
 	VERTEX.y+=moving*(.018-.024*cos(phase*2.));
 	VERTEX.x+=.028*sin(phase)*moving;
 	mat2 dive=rot(flight*(-1.48+climb));
@@ -72,7 +83,10 @@ void vertex(){
 void fragment(){
 	vec3 dye=COLOR.rgb;
 	float weave=.012*sin(rest.y*420.)*sin(rest.x*375.);
-	ALBEDO=dye*(1.+weave);
+	// Soft bounce under the skylight, darker folds under the collar and bag.
+	float upper=clamp((INV_VIEW_MATRIX*vec4(NORMAL,0.)).y,-1.,1.);
+	float ambient=.9+.14*upper+.065*smoothstep(.07,1.46,rest.y);
+	ALBEDO=dye*(ambient+weave);
 	ROUGHNESS=.78;
 	EMISSION=dye*.075;
 }

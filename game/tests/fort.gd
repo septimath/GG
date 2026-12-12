@@ -16,7 +16,22 @@ func run():
 	g.ui.submit()
 	while g.ready_ms<0: await process_frame
 	var m=g.mall
+	for spot in [6,23]:
+		if spot!=6:
+			g.ui.atlas.choose(spot)
+			g.ui.submit()
+			while g.ready_ms<0: await process_frame
+		g.ui.touch[KEY_W]={"button_pressed":true}
+		for tick in 400:
+			if m.active: break
+			g.walk(.05)
+		g.ui.touch.erase(KEY_W)
+		if not check(m.active,"straight street approach %d"%spot): return
+		m.interact(g)
+		if spot==6: g.show_map()
+
 	var guide=g.ui.guide
+	if not check(g.city.prop_hit(m.street(Vector2(11*3.06,18.72))),"marked spaces in front of FORT"): return
 	for i in 2:
 		g.p=m.street(m.DOORS[i]+m.NORMALS[i]*3.2)
 		if not check(not g.city.obstacle(g.p) and m.nearby(g.p,4.)==i,"street threshold"): return
@@ -52,9 +67,12 @@ func run():
 	guide.select_current()
 	guide.update_path()
 	if not check(guide.target[1]==1 and guide.marks.multimesh.visible_instance_count>1,"guide to escalator"): return
+	if not check(m.crowd[5].role=="eat" and m.crowd[11].role=="serve","food court activity"):return
 	var old=m.crowd[0].pos
 	for j in 20: m.animate(.067,g)
 	if not check(m.crowd[0].pos.distance_to(old)>.4,"walking visitor"): return
+	for tick in 154: m.visitors(.067)
+	if not check(m.crowd[6].level==1 and m.crowd[8].level==0,"visitors change floors"):return
 	for side in [1,-1]:
 		for direction in [1,-1]:
 			m.pos=Vector2(side*(34.95 if direction==1 else 17.05),-17.+direction*1.02)
