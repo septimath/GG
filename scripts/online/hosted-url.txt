@@ -1,0 +1,1 @@
+wss://earthwalk-relay.septimasite.workers.dev/online
