@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_lambert, specular_disabled;
 uniform sampler2D canopy : repeat_disable, filter_linear_mipmap;
 uniform float snow;
+uniform float season;
 varying float variation;
 void vertex(){
 	vec3 root=MODEL_MATRIX[3].xyz;
@@ -14,10 +15,16 @@ void vertex(){
 void fragment(){
 	vec3 color=COLOR.rgb;
 	if (UV2.x>6.5){
+		// UV2.y marks evergreen silhouettes, not an arbitrary global tint.
+		if(season>=3. && UV2.y<1.5) discard;
 		vec3 pattern=texture(canopy,UV).rgb;
 		if(pattern.g<.42) discard;
 		color*=.35+1.09*pattern.r;
 		color*=mix(vec3(.76,.93,.86),vec3(1.16,1.03,.84),variation);
+		if(season<.5) color*=vec3(1.05,1.16,.94);
+		if(season>1.5 && season<2.5 && UV2.y<1.5){
+			color=mix(color, mix(vec3(.54,.18,.035),vec3(.74,.49,.08),variation),.66+pattern.r*.11);
+		}
 		color=mix(color,vec3(.87,.9,.91),snow*smoothstep(.34,.72,pattern.r));
 		if(!FRONT_FACING) NORMAL=-NORMAL;
 		NORMAL=normalize(NORMAL*.24+VIEW_MATRIX[1].xyz*.76);

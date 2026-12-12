@@ -70,27 +70,45 @@ static func limb(b,p,q,ra,rb,col):
 		b.quad(p+a*ra,p+d*ra,q+d*rb,q+a*rb,a)
 		b.tri(q,q+d*rb,q+a*rb)
 
-static func human(mat,color,walking=false):
+static func human(mat,color,walking=false,variant=0):
 	var b=Batch.new()
-	var skin=Color("c58660")
-	limb(b,Vector3(0,.79,0),Vector3(0,1.28,0),.178,.213,color)
-	limb(b,Vector3(0,1.28,0),Vector3(0,1.44,0),.213,.12,color)
-	limb(b,Vector3(0,1.42,0),Vector3(0,1.635,-.018),.081,.119,skin)
-	limb(b,Vector3(0,1.61,0),Vector3(0,1.72,0),.129,.093,Color("3c2d25"))
-	limb(b,Vector3(0,1.29,.029),Vector3(0,1.44,.04),.225,.135,color.darkened(.14))
-	for s in [-1,1]:
-		if walking: b.stride=s
-		var knee=Vector3(s*.108,.47,s*.06-.04)
-		var foot=Vector3(s*.12,.109,s*.12)
-		limb(b,Vector3(s*.091,.88,0),knee,.105,.084,Color("37455a"))
-		limb(b,knee,foot,.082,.058,Color("303e54"))
-		b.box(foot+Vector3(0,-.047,-.045),Vector3(.14,.12,.254),Color("25282c"))
-		if walking: b.stride=-2*s
-		var elbow=Vector3(s*.254,1.07,.063)
-		var wrist=Vector3(s*.231,.807,-.048)
-		limb(b,elbow,Vector3(s*.17,1.34,0),.074,.092,color)
-		limb(b,wrist,elbow,.06,.074,color.darkened(.06))
-		limb(b,wrist-Vector3.UP*.105,wrist,.042,.052,skin)
+	var shape=variant%6
+	var skin=Color(["c58660","9c664b","e1ad87","825644","bc8466","d49b76"][shape])
+	var hair=Color(["3c2d25","2e2625","79452d","24201f","564031","3a3028"][shape])
+	var pants=Color(["36445b","484b50","7b7062","34404d","465957","30333d"][shape])
+	var width=[.211,.175,.221,.187,.158,.200][shape]
+	limb(b,Vector3(0,.82,0),Vector3(0,1.255,0),width*.77,width,color)
+	limb(b,Vector3(0,1.24,0),Vector3(0,1.40,0),width,.105,color.lightened(.08))
+	limb(b,Vector3(0,1.39,0),Vector3(0,1.50,0),.074,.070,skin.darkened(.13))
+	limb(b,Vector3(0,1.47,-.025),Vector3(0,1.65,-.018),.081,.113,skin)
+	limb(b,Vector3(0,1.60,.002),Vector3(0,1.72,.007),.112,.084,hair)
+	if shape in [1,4,5]:
+		limb(b,Vector3(0,1.39,.068),Vector3(0,1.68,.041),.073,.099,hair)
+	if shape==2:
+		limb(b,Vector3(0,1.648,-.018),Vector3(0,1.746,.004),.121,.086,color.darkened(.33))
+		b.box(Vector3(0,1.656,-.118),Vector3(.171,.025,.17),color.darkened(.33))
+	if shape in [0,5]:
+		b.box(Vector3(0,1.105,.157),Vector3(.27,.40,.148),Color("3c4748") if shape==0 else Color("86654b"))
+	if shape in [3,4]:
+		b.box(Vector3(.12,.977,-.122),Vector3(.135,.13,.035),color.darkened(.23),.24)
+		b.box(Vector3(-.12,.977,-.122),Vector3(.135,.13,.035),color.darkened(.23),-.24)
+	b.box(Vector3(0,1.077,-.191),Vector3(.016,.44,.022),color.darkened(.28))
+	b.box(Vector3(0,1.563,-.120),Vector3(.043,.056,.046),skin.lightened(.03))
+	for side in [-1,1]:
+		b.box(Vector3(side*.041,1.603,-.118),Vector3(.020,.010,.011),hair)
+		if walking: b.stride=side
+		var knee=Vector3(side*.10,.47,-.037)
+		var foot=Vector3(side*.107,.109,.013)
+		limb(b,Vector3(side*.09,.86,0),knee,.103,.071,pants)
+		limb(b,knee,foot,.074,.048,pants.darkened(.13))
+		b.box(foot+Vector3(0,-.055,-.05),Vector3(.128,.102,.23),Color("27282a"))
+		b.box(foot+Vector3(0,-.09,-.044),Vector3(.13,.027,.24),Color("70767a"))
+		if walking: b.stride=-2*side
+		var elbow=Vector3(side*(width+.04),1.075,.042)
+		var wrist=Vector3(side*(width+.047),.86,-.026)
+		limb(b,elbow,Vector3(side*(width-.03),1.315,0),.065,.083,color)
+		limb(b,wrist,elbow,.046,.066,color.darkened(.08))
+		limb(b,wrist-Vector3.UP*.096,wrist,.037,.045,skin)
 	return b.mesh(mat)
 
 static func tree(mat,variant,far=false):
@@ -104,6 +122,20 @@ static func tree(mat,variant,far=false):
 		limb(b,Vector3.UP*.48,Vector3(.018,.75,0),.009,.003,wood)
 	var leaf=[Color("627a36"),Color("7d903c"),Color("43633c")][variant]
 	# Crossed, inclined sprays use a masked texture with mipmaps. No alpha sorting.
+	if variant<2:
+		# Deciduous silhouette survives winter, including the distant LOD.
+		for j in (5 if far else 8):
+			var a=j*2.399+variant*.4
+			var h=.24+j*.047
+			var out=Vector3(cos(a),0,sin(a))
+			var fork=Vector3.UP*(h+.13)+out*(.08 if variant==1 else .13)
+			var tip=fork+out*.071+Vector3.UP*.13
+			limb(b,Vector3.UP*h,fork,.008-j*.00047,.0037,wood)
+			limb(b,fork,tip,.0037,.0011,wood)
+			if not far:
+				for side in [-1,1]:
+					var split=out.rotated(Vector3.UP,side*.6)
+					limb(b,fork.lerp(tip,.42),tip+split*.052,.0027,.00065,wood)
 	var amount=2 if far else 8
 	for j in amount:
 		var a=j*2.4+rng.randf_range(-.22,.22)
@@ -123,7 +155,7 @@ static func tree(mat,variant,far=false):
 			var side=Vector3(-sin(a),0,cos(a))*.012
 			b.quad(start-side,start+side,mid+side*.6,mid-side*.6,Vector3.UP)
 			b.quad(mid-side*.6,mid+side*.6,p+side*.2,p-side*.2,Vector3.UP)
-		b.kind=Vector2(7,0)
+		b.kind=Vector2(7,variant)
 		b.tint=leaf.darkened(.23-j*.029)
 		for i in (1 if far else 2):
 			var angle=a+i*1.56

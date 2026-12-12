@@ -1,5 +1,6 @@
 extends RefCounted
 const Otradnoye=preload("res://world/otradnoye.gd")
+const StreetSolids=preload("res://world/street_solids.gd")
 const FortDetail=preload("res://world/fort_detail.gd")
 const Otrada=preload("res://world/otrada.gd")
 const Metro=preload("res://art/metro.gd")
@@ -100,8 +101,10 @@ func populate(id,entry,data):
 		forecourt(b,groups)
 	if owns(id,STORE): shops(b,parent,groups)
 	if id.x in [-6,-5] and id.y in [3,4]: Otradnoye.new(self,b,groups,entry).populate(id)
-	if owns(id,ROAD): crossing(b,parent)
+	if owns(id,ROAD): crossing(b,parent,entry.solids)
 	for key in groups:
+		if key in ["light","bus_stop"]:
+			for pose in groups[key]: StreetSolids.fixture(entry.solids,key,pose)
 		if not props.has(key): props[key]=Street.prop(key,mat)
 		var node=Models.instances(parent,props[key],groups[key])
 		node.visibility_range_end=240
@@ -249,7 +252,7 @@ func shops(b,parent,shop_groups):
 	b.box(at(side,yaw+PI/2,0,3.83,.6),Vector3(16.4,1.3,1.5),Color("147d56"),yaw+PI/2)
 	sign_text(parent,at(side,yaw+PI/2,0,3.82,1.42),yaw+PI/2,"ОТРАДНОЕ",.83,LIGHT)
 
-func crossing(b,_parent):
+func crossing(b,_parent,solids):
 	var yaw=PI/2+.275
 	var across=Vector2(.271,.963)
 	for road_id in 2:
@@ -259,6 +262,7 @@ func crossing(b,_parent):
 		var view=yaw+PI*road_id
 		var pole=center+across*(-5.45 if road_id==0 else 5.45)
 		var p=region.point(pole)
+		StreetSolids.put(solids,pole,.34)
 		b.box(p+Vector3.UP*3.14,Vector3(.14,6.28,.14),METAL,view)
 		b.box(at(p,view,-2.76,6.22,0),Vector3(5.7,.15,.14),METAL,view)
 		for x in [0,-5.5]:

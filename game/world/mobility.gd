@@ -1,4 +1,5 @@
 extends Node3D
+const DividedRoad=preload("res://world/khachaturyana_road.gd")
 const Models=preload("res://art/models.gd")
 var game
 var agents=[]
@@ -23,7 +24,7 @@ func setup(g):
 	rng.seed=1252558
 	for c in ["e3e0db","46566c","9c3c32","dab33c","34393b","a6b8c6"]:
 		cars.append(Models.car(g.city.mat,Color(c),cars.size()%3==0))
-		people.append(Models.human(g.city.mat,Color(c),true))
+		people.append(Models.human(g.city.mat,Color(c),true,people.size()))
 
 func clear():
 	for a in agents: a.node.queue_free()
@@ -32,6 +33,30 @@ func clear():
 
 func key(p):
 	return Vector2i((p*10).round())
+
+func direction_for(a:Vector2,b:Vector2,w:float)->int:
+	return DividedRoad.direction_for(a,b,w)
+
+func lane_shift(width:float,dirflag:bool,lane:int)->float:
+	return DividedRoad.LANE*(1-clampi(lane,0,2)) if dirflag else maxf(0.,width*.25-.20)
+
+func route_key(point:Vector2,kind:int)->Vector2i:
+	return key(point) if kind==0 else Vector2i((point/1.6).round())
+
+func register(a:Vector2,b:Vector2,w:float,kind:int,directed:bool,player:Vector2):
+	var k=route_key(a,kind)
+	if not graph[kind].has(k): graph[kind][k]=[]
+	var list:Array=graph[kind][k]
+	# Road geometry can straddle two cells; avoid doubling the navigation edge.
+	for edge in list:
+		if edge[0].distance_squared_to(a)<.03 and edge[1].distance_squared_to(b)<.03: return
+	var len2=a.distance_squared_to(b)
+	if len2<.4: return
+	var r=[a,b,w,directed]
+	list.append(r)
+	if kind==0 and w>=8. and len2>17.*17. and a.distance_squared_to(player)<175.*175.: trunk_routes.append(r)
+	if len2>8.*8. and Geometry2D.get_closest_point_to_segment(player,a,b).distance_squared_to(player)<220.*220.:
+		routes[kind].append(r)
 
 func collect(p):
 	last=p
@@ -46,17 +71,49 @@ func collect(p):
 		for row in entry.roads:
 			var a=Vector2(row[0],row[1])
 			var b=Vector2(row[2],row[3])
-			if a.distance_to(p)>355: continue
-			var kind=int(row[4]<3)
-			for i in 2:
-				var x=a if i==0 else b
-				var y=b if i==0 else a
-				var k=key(x)
-				if not graph[kind].has(k): graph[kind][k]=[]
-				var r=[x,y,row[4]]
-				graph[kind][k].append(r)
-				if row[4]>=8 and a.distance_to(b)>17 and x.distance_to(p)<175: trunk_routes.append(r)
-				if a.distance_to(b)>8 and x.distance_to(p)<220: routes[kind].append(r)
+			if a.distance_squared_to(p)>360.*360. and b.distance_squared_to(p)>360.*360.: continue
+			var w:float=row[4]
+			if w<3.:
+				register(a,b,w,1,false,p)
+				register(b,a,w,1,false,p)
+				continue
+			var flag=direction_for(a,b,w)
+			if flag>=0: register(a,b,w,0,flag!=0,p)
+			if flag<=0: register(b,a,w,0,flag!=0,p)
+			if w<6.: continue
+			# Foot traffic uses the pavement edge, never vehicle centerlines.
+			# On a mapped divided road only the outer pavement is a sidewalk.
+			var dir=a.direction_to(b)
+			var n=Vector2(-dir.y,dir.x)
+			var sides=[flag] if flag!=0 else [-1,1]
+			var edge=(DividedRoad.WIDTH if flag!=0 else w)*.5+.87
+			for side in sides:
+				var off=n*(side*edge)
+				register(a+off,b+off,w,1,false,p)
+				register(b+off,a+off,w,1,false,p)
+
+func outgoing(point:Vector2,kind:int)->Array:
+	var k=route_key(point,kind)
+	if kind==0:
+		var result=graph[0].get(k,[]).duplicate()
+		for x in range(-2,3):
+			for z in range(-2,3):
+				if x==0 and z==0: continue
+				for edge in graph[0].get(k+Vector2i(x,z),[]):
+					if point.distance_squared_to(edge[0])<.24*.24: result.append(edge)
+		return result
+	var next=[]
+	for x in range(-1,2):
+		for z in range(-1,2):
+			for edge in graph[1].get(k+Vector2i(x,z),[]):
+				if point.distance_squared_to(edge[0])<2.1*2.1 and not game.city.obstacle(point.lerp(edge[0],.5)):
+					next.append(edge)
+	return next
+
+func lane_point(route:Array,t:float,lane:int,kind:int)->Vector2:
+	var dir:Vector2=route[0].direction_to(route[1])
+	var shift=0. if kind!=0 else lane_shift(route[2],route[3],lane)
+	return route[0].lerp(route[1],t)+Vector2(-dir.y,dir.x)*shift
 
 func create(p,kind):
 	if routes[kind].is_empty(): return
@@ -70,12 +127,18 @@ func create(p,kind):
 	for j in 8:
 		var route=pool[rng.randi()%pool.size()]
 		var t=rng.randf_range(.18,.82)
-		var pos=route[0].lerp(route[1],t)
-		if pos.distance_to(p)<14 or blocked(pos,null,8 if use_bus else 5): continue
+		var lane=0 if use_bus or not route[3] else rng.randi_range(0,2)
+		var pos=lane_point(route,t,lane,kind)
+		if pos.distance_to(p)<14 or blocked(pos,null,8 if use_bus else (4 if kind==0 else 1.15)):
+			continue
+		if game.city.obstacle(pos): continue
 		var node=MeshInstance3D.new()
 		node.mesh=bus_mesh if use_bus else (cars if kind==0 else people)[rng.randi()%cars.size()]
 		add_child(node)
-		var a={"bus":use_bus,"dwell":0.,"last_stop":Vector2.INF,"node":node,"route":route,"kind":kind,"t":t,"speed":rng.randf_range(5.,10.) if not kind else rng.randf_range(.9,1.6),"pos":pos}
+		if kind==1:
+			var stature=rng.randf_range(.91,1.083)
+			node.scale=Vector3(stature*rng.randf_range(.91,1.08),stature,stature)
+		var a={"bus":use_bus,"dwell":0.,"last_stop":Vector2.INF,"node":node,"route":route,"kind":kind,"lane":lane,"t":t,"speed":rng.randf_range(5.,10.) if not kind else rng.randf_range(.9,1.6),"pos":pos}
 		agents.append(a)
 		place(a)
 		break
@@ -92,8 +155,15 @@ func blocked(p,who,r):
 func place(a):
 	var route=a.route
 	var dir=route[0].direction_to(route[1])
-	var shift=0. if a.kind else maxf(0.,route[2]*.25-.26)
-	a.pos=route[0].lerp(route[1],a.t)+Vector2(-dir.y,dir.x)*shift
+	var old:Vector2=a.pos
+	a.pos=lane_point(route,a.t,a.lane,a.kind)
+	if "join" in a:
+		var s=smoothstep(0., minf(.6,7./maxf(1.,route[0].distance_to(route[1]))),a.t)
+		a.pos=a.join.lerp(a.pos,s)
+		if s>=1.: a.erase("join")
+	if a.kind and game.city.obstacle(a.pos):
+		a.pos=old
+		a.t=1.
 	a.node.position=game.region.point(a.pos,.16 if not a.kind else .07+.035*absf(sin(a.t*route[0].distance_to(route[1])*5)))
 	a.node.rotation.y=atan2(-dir.x,-dir.y)
 
@@ -104,7 +174,7 @@ func at_stop(a,dir,dt):
 	for stop in stops:
 		var to=stop-a.pos
 		if to.length_squared()>72 or stop==a.last_stop: continue
-		if dir.cross(to)>0. and absf(dir.dot(to)-2.)<.64:
+		if dir.cross(to)>0. and absf(dir.dot(to)-2.)<1.10:
 			a.last_stop=stop
 			a.dwell=3.8
 			return true
@@ -131,34 +201,31 @@ func tick(p,dt):
 		if not a.kind and signal_id!=2 and r[2]==9:
 			var delta=game.city.District.ROAD-nose
 			if dir.x>0.: delta+=Vector2(3.96,14.06)
-			if absf(dir.cross(delta))<4.7 and dir.dot(delta)>6.5 and dir.dot(delta)<8.1: continue
+			if absf(dir.cross(delta))<5.25 and dir.dot(delta)>6.5 and dir.dot(delta)<8.1: continue
 		if not a.kind and (blocked(nose+dir*3.,a,2.45) or p.distance_to(nose+dir*3.)<2.5): continue
 		a.t+=dt*a.speed/maxf(.1,r[0].distance_to(r[1]))
 		if a.t>=1.:
-			var next=graph[a.kind].get(key(r[1]),[])
-			if a.bus:
-				var straight=null
-				var alignment=.48
-				for outgoing in next:
-					var dot=dir.dot(outgoing[0].direction_to(outgoing[1]))
-					if outgoing[2]>=8 and dot>alignment:
-						alignment=dot
-						straight=outgoing
-				if straight==null:
-					a.node.queue_free()
-					agents.remove_at(i)
-					continue
-				a.route=straight
-				a.t=0.
-			elif not next.size():
-				a.t=0
-				a.route=[r[1],r[0],r[2]]
-			else:
-				var chosen=next[rng.randi()%next.size()]
-				for alt in next:
-					if chosen[1]==r[0]: chosen=alt
-				a.route=chosen
-				a.t=0
+			var next=outgoing(r[1],a.kind)
+			var chosen=null
+			var best=-10.
+			for alt in next:
+				var aligned=dir.dot(alt[0].direction_to(alt[1]))
+				# Never issue a same-road U-turn for vehicles including buses.
+				if not a.kind and aligned<-.74: continue
+				if a.bus and (alt[2]<8 or aligned<.48): continue
+				var score=aligned*(.8 if a.bus else .52)+rng.randf_range(0.,.72)
+				if r[3] and alt[3]: score+=.7
+				if a.kind and aligned<-.80: score-=.7
+				if score>best:
+					best=score
+					chosen=alt
+			if chosen==null:
+				a.node.queue_free()
+				agents.remove_at(i)
+				continue
+			a.join=a.pos
+			a.route=chosen
+			a.t=0.
 		place(a)
 	for kind in 2:
 		if count[kind]<[auto_count,ped_count][kind]: create(p,kind)

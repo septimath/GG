@@ -12,16 +12,24 @@ uniform bool grass;
 uniform bool asphalt;
 uniform bool concrete;
 uniform float snow;
+uniform float season;
+uniform float wetness;
 uniform float night;
 uniform float signal_phase;
 varying vec3 pos;
 void vertex(){
 	if(UV2.x>12.5 && UV2.x<13.5){
 		float hip=abs(UV2.y)>1.5 ? 1.34 : .86;
-		float angle=.39*sign(UV2.y)*sin(TIME*5.7+COLOR.r*9.);
+		float phase=TIME*6.0+dot(MODEL_MATRIX[3].xz,vec2(.17,.13));
+		float cycle=sin(phase);
+		float angle=(abs(UV2.y)>1.5 ? .27 : .39)*sign(UV2.y)*cycle;
 		float y=VERTEX.y-hip;
 		VERTEX.y=hip+y*cos(angle)-VERTEX.z*sin(angle);
 		VERTEX.z=y*sin(angle)+VERTEX.z*cos(angle);
+		if(abs(UV2.y)<1.5) {
+			float ankle=1.-smoothstep(.15,.55,VERTEX.y);
+			VERTEX.y+=ankle*max(0.,cycle*sign(UV2.y))*.085;
+		}
 	}
 	pos = VERTEX;
 }
@@ -56,7 +64,7 @@ void fragment(){
 			col*=.65+texture(grass_diff,uv*.016).g*.68;
 		}
 		cover=snow;
-	}else if(kind<1.5){
+	}else if(kind<1.5 || (kind>17.5 && kind<18.5)){
 		float w=UV2.y;
 		float x=abs(UV.x);
 		float edge=max(fwidth(UV.x),.012);
@@ -85,7 +93,7 @@ void fragment(){
 		col=mix(col,walk*(.86+.09*hash(vec2(floor(UV.y),0.))),border);
 		col*=1.-.36*(1.-smoothstep(.03,.11,curb));
 		float stripe=min(abs(x-w*.5+.32),max(x,step(.52,fract(UV.y*.13))));
-		if(w>8.5 && w<10.){
+		if(kind>17.5 || (w>8.5 && w<10.)){
 			stripe=min(abs(x-w*.5+.32),max(abs(x-1.53),step(.52,fract(UV.y*.127))));
 		}
 		float paint=(1.-smoothstep(.06-edge,.085+edge,stripe))*step(5.9,w);
@@ -311,6 +319,11 @@ void fragment(){
 				rough=.18;
 			}
 		}
+	}
+	if(kind<.5 && season>1.5 && season<2.5) col*=vec3(1.12,.93,.80);
+	if(kind<1.5 || (kind>9.5 && kind<10.5) || (kind>17.5 && kind<18.5)){
+		col*=1.-wetness*.21;
+		rough=mix(rough,.29,wetness);
 	}
 	ALBEDO=mix(col,vec3(.86,.91,.98),clamp(cover,0.,1.));
 	ROUGHNESS=clamp(rough,.11,1.);

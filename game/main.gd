@@ -141,17 +141,20 @@ func menu(on):
 func configure(key):
 	var s=ui.settings
 	city.quality=s.quality
-	city.radius=[320,490,700,950][s.distance]
+	city.radius=[320,490,700,1000][s.distance]
 	city.names=s.labels==1
 	cam.far=city.radius+450
 	get_viewport().scaling_3d_scale=[.54,.80,1.][s.quality]
-	sky.apply(s.light,s.quality,city.radius)
-	sky.flakes.emitting=s.snow>0
-	sky.flakes.amount=[1,180,480,750][s.snow]
-	sky.flakes.gravity=Vector3(s.snow*.48,-1.65,0)
+	if key in ["hour","light"]: sky.clock=float(s.hour)
+	sky.apply(s.hour,s.weather,s.quality,city.radius,s.light==1)
+	sky.precipitation(s.weather,s.snow,s.quality)
 	city.mat.set_shader_parameter("night",sky.night)
-	city.leaves.set_shader_parameter("snow",[0.,.68,1.][s.season])
-	city.mat.set_shader_parameter("snow",[0.,.68,1.][s.season])
+	city.mat.set_shader_parameter("wetness",.68 if s.weather==3 else 0.)
+	var snow_cover=[0.,0.,0.,.70,1.][s.season]
+	city.leaves.set_shader_parameter("snow",snow_cover)
+	city.leaves.set_shader_parameter("season",float(s.season))
+	city.mat.set_shader_parameter("snow",snow_cover)
+	city.mat.set_shader_parameter("season",float(s.season))
 	traffic.auto_count=[0,10,25,40,60][s.traffic]
 	traffic.ped_count=[0,10,25,50,75,100,150,200][s.people]
 	if key=="labels" and active: refresh()
@@ -359,6 +362,7 @@ func drive(dt):
 func camera():
 	var point=region.point(p,lift)
 	sky.flakes.position=point+Vector3(0,10,0)
+	sky.rain.position=point+Vector3(0,12,0)
 	avatar.visible=third and not driving
 	avatar.position=point
 	avatar.rotation.y=yaw
@@ -380,11 +384,11 @@ func _process(delta):
 	if not active: return
 	var dt=minf(delta,.085)
 	var now=Time.get_ticks_msec()
-	if ui.settings.light==4 and sky.advance(delta,city.quality,city.radius):
+	if ui.settings.light==1 and sky.advance(delta,ui.settings.weather,city.quality,city.radius):
 		city.mat.set_shader_parameter("night",sky.night)
 	city.update_area(p)
 	city.pump()
-	if ready_ms<0 and city.queue.is_empty():
+	if ready_ms<0 and city.near_ready(p):
 		safe_spawn()
 		frames.clear()
 		frame_time=0

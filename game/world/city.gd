@@ -2,6 +2,8 @@ extends Node3D
 const Batch=preload("res://world/batch.gd")
 const Models=preload("res://art/models.gd")
 const PALETTE=["d4c8b5","b88067","e0d5bd","c1c3bd","b8b2a8","c6cccd","c8b79b","d6b99c"]
+const StreetSolids=preload("res://world/street_solids.gd")
+const DividedRoad=preload("res://world/khachaturyana_road.gd")
 const District=preload("res://world/district.gd")
 const Korsakova=preload("res://world/korsakova.gd")
 const Khachaturyana=preload("res://world/khachaturyana.gd")
@@ -76,6 +78,10 @@ func update_area(p):
 			loaded[key].node.queue_free()
 			loaded.erase(key)
 
+# Stream the distant ring after the immediate walking/driving neighborhood is ready.
+func near_ready(p:Vector2)->bool:
+	return queue.is_empty() or (loaded.size()>=10 and (Vector2(queue[0])*256.+Vector2(128,128)).distance_squared_to(p)>475.*475.)
+
 func update_lod(id,p):
 	var entry=loaded[id]
 	var near=(Vector2(id)*256+Vector2(128,128)).distance_to(p)<[0,255,375][quality]
@@ -106,7 +112,7 @@ func pump():
 			continue
 		var node=Node3D.new()
 		add_child(node)
-		var entry={"node":node,"walls":[],"roads":data[1],"stops":[],"rails":null,"balconies":[],"woods":[],"near":true}
+		var entry={"node":node,"walls":[],"roads":data[1],"solids":{},"wall_bins":{},"stops":[],"rails":null,"balconies":[],"woods":[],"near":true}
 		if data.size()>4:
 			for fixture in data[4]:
 				if fixture[2]=="bus_stop": entry.stops.append(Vector2(fixture[0],fixture[1]))
@@ -124,6 +130,8 @@ func pump():
 				ground.quad(a,b,c,d,(d-a).cross(b-a).normalized())
 		var lamps=[]
 		for line in data[1]: road(ground,line,lamps)
+		for pole in lamps: StreetSolids.fixture(entry.solids,"light",pole)
+		DividedRoad.median(ground,region,id)
 		var surface=ground.attach(node,mat)
 		surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var buildings=Batch.new()
@@ -133,6 +141,7 @@ func pump():
 		for poly in polys: building(buildings,entry,poly)
 		buildings.attach(node,mat)
 		district.populate(id,entry,data)
+		index_walls(entry)
 		if entry.balconies.size():
 			var rails=Models.instances(node,balcony,entry.balconies)
 			entry.rails=rails
@@ -149,6 +158,8 @@ func pump():
 		for row in data[2]:
 			if row[2]<0 and (district.clearance(Vector2(row[0],row[1])) or OtradnoyeSouth.clearance(Vector2(row[0],row[1]))): continue
 			var h=absf(row[2])
+			if h>=3.:
+				StreetSolids.put(entry.solids,Vector2(row[0],row[1]),maxf(.34,h*.023))
 			var seed_=absi(hash(Vector2(row[0],row[1])))
 			var tier=0 if row[2]>=0 or seed_%100<30 else (1 if seed_%100<68 else 2)
 			var xf=Transform3D(Basis(Vector3.UP,float(seed_%628)*.01).scaled(Vector3.ONE*h),region.point(Vector2(row[0],row[1])))
@@ -183,9 +194,11 @@ func road(b,line,lamps):
 	var a=Vector2(line[0],line[1])
 	var d=Vector2(line[2],line[3])
 	var dir=a.direction_to(d)
-	var w=line[4]
+	var divided=DividedRoad.direction_for(a,d,line[4])!=0
+	var w=DividedRoad.WIDTH if divided else line[4]
 	var path=w<3
 	var span=w*.5+(1.65 if w>=6 else .0)
+	var inner=w*.5+.09 if divided else span
 	var right=Vector2(-dir.y,dir.x)*span
 	var len_=a.distance_to(d)
 	var extra=minf(.72,len_*.25)
@@ -193,11 +206,12 @@ func road(b,line,lamps):
 	d+=dir*extra
 	var steps=ceili((len_+2*extra)/5.)
 	var offset=.05+w*.009
-	b.kind=Vector2(1,w)
+	b.kind=Vector2(18 if divided else 1,w)
 	for i in steps:
 		var p=a.lerp(d,float(i)/steps)
 		var q=a.lerp(d,float(i+1)/steps)
-		b.quad(region.point(p-right,offset),region.point(p+right,offset),region.point(q+right,offset),region.point(q-right,offset),Vector3.UP,Vector2(-span,p.dot(dir)),Vector2(span,q.dot(dir)))
+		var inward=right*(inner/span)
+		b.quad(region.point(p-inward,offset),region.point(p+right,offset),region.point(q+right,offset),region.point(q-inward,offset),Vector3.UP,Vector2(-inner,p.dot(dir)),Vector2(span,q.dot(dir)))
 	if w>=6 and len_>18:
 		var yaw=atan2(right.x,right.y)
 		lamps.append(Transform3D(Basis(Vector3.UP,yaw),region.point(a.lerp(d,.5)+right*.9)))
@@ -307,13 +321,42 @@ func building(b,entry,poly):
 			b.box(Vector3(p.x,top+.78,p.y),Vector3(3,1.6,2.4),Color("9c9d97"))
 			b.box(Vector3(p.x,top+1.62,p.y),Vector3(3.3,.13,2.7),Color("555962"))
 
+func index_walls(entry):
+	var bins:Dictionary=entry.wall_bins
+	for wall in entry.walls:
+		var ring:PackedVector2Array=wall[0][0]
+		if ring.is_empty(): continue
+		var lo:Vector2=ring[0]
+		var hi:Vector2=lo
+		for point in ring:
+			lo=lo.min(point)
+			hi=hi.max(point)
+		var lower=Vector2i((lo/32.).floor())
+		var upper=Vector2i((hi/32.).floor())
+		for x in range(lower.x,upper.x+1):
+			for z in range(lower.y,upper.y+1):
+				var key=Vector2i(x,z)
+				if not bins.has(key): bins[key]=[]
+				bins[key].append(wall)
+
+func prop_hit(p:Vector2)->bool:
+	var cell=Vector2i((p/256.).floor())
+	for x in range(-1,2):
+		for z in range(-1,2):
+			var key=cell+Vector2i(x,z)
+			if loaded.has(key) and StreetSolids.hit(loaded[key].solids,p): return true
+	return false
+
 func obstacle(p,water=true):
+	if water and prop_hit(p): return StreetSolids.HIT
 	if water and District.Otrada.in_water(p) and not District.Otrada.on_bridge(p):
 		return [[],"lihoborka",Color("326b79"),0.]
 	var cell_xy=Vector2i((p/256).floor())
-	for key in loaded:
-		if absi(key.x-cell_xy.x)>1 or absi(key.y-cell_xy.y)>1: continue
-		for wall in loaded[key].walls:
+	var bin=Vector2i((p/32.).floor())
+	for off in [Vector2i.ZERO,Vector2i(-1,-1),Vector2i(0,-1),Vector2i(1,-1),Vector2i(-1,0),Vector2i(1,0),Vector2i(-1,1),Vector2i(0,1),Vector2i(1,1)]:
+		var key=cell_xy+off
+		if not loaded.has(key): continue
+		for wall in loaded[key].wall_bins.get(bin,[]):
 			if not water and wall[3]==0: continue
 			if not Geometry2D.is_point_in_polygon(p,wall[0][0]): continue
 			var hole=false

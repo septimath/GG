@@ -14,6 +14,33 @@ func run():
 	var g=load("res://main.tscn").instantiate()
 	root.add_child(g)
 	await process_frame
+	var climate=g.ui.settings
+	if not require(g.city.radius==1000 and g.traffic.auto_count==25 and g.traffic.ped_count==25
+		and climate.hour==16 and climate.season==1 and climate.weather==1 and g.sky.night<.05,"world defaults"):return
+	climate.weather=3
+	g.configure("weather")
+	if not require(g.sky.rain.emitting and not g.sky.flakes.emitting,"rain preset"):return
+	climate.weather=5
+	climate.season=3
+	climate.hour=2
+	g.configure("hour")
+	if not require(not g.sky.rain.emitting and g.sky.flakes.emitting and g.sky.night>.97
+		and g.city.leaves.get_shader_parameter("season")==3.,"winter night"):return
+	climate.hour=16
+	climate.season=1
+	climate.weather=1
+	g.configure("hour")
+	var west=Vector2(-1493.9,1336.9)
+	var east=Vector2(-1439.8,1321.9)
+	if not require(g.traffic.direction_for(west,east,9.)==1 and g.traffic.direction_for(east,west,9.)==-1
+		and g.traffic.lane_shift(9.,true,0)>3. and g.traffic.lane_shift(9.,true,2)<-3.,
+		"Khachaturyana paired one-way lanes"):return
+	var solids={}
+	var street=g.city.StreetSolids
+	street.fixture(solids,"bus_stop",Transform3D.IDENTITY)
+	street.fixture(solids,"light",Transform3D(Basis.IDENTITY,Vector3(10,0,10)))
+	if not require(street.hit(solids,Vector2(.23,-.68)) and not street.hit(solids,Vector2(0,1.15))
+		and street.hit(solids,Vector2(10.27,10.)),"shelter walls and pole collision with clear access"):return
 	var small = g.city.lowrise
 	if not require(small.outline.size()>20,"Otradnoye administrative outline"):return
 	var c: Vector2 = g.region.project(37.6,55.861)
@@ -98,7 +125,9 @@ func run():
 				g.configure("snow")
 				g.ui.settings.people=1
 				g.configure("people")
-				for n in 45: await process_frame
+				for n in 300:
+					await process_frame
+					if n>=45 and g.city.queue.is_empty(): break
 				if not require(g.traffic.agents.size()>10 and not g.city.queue.size(),"simulation"):return
 		g.show_map()
 	print("EW TEST OK")
