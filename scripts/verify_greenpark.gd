@@ -14,6 +14,12 @@ func fail(msg:String):
 func run():
 	var region=Region.new()
 	if not region.read(): fail("world data"); return
+	if Model.podium_color(0,true)==Model.podium_color(1,true) or Model.upper_color(2,11,2,Model.WALL)==Model.upper_color(2,11,3,Model.WALL):
+		fail("street-specific podiums and three brick courses"); return
+	if Model.upper_color(3,20,2,Model.WALL)==Model.WALL or Model.upper_color(3,20,3,Model.WALL)!=Model.WALL:
+		fail("continuous separated boulevard bands"); return
+	if Model.upper_color(4,20,0,Model.WALL)==Model.WALL or Model.upper_color(4,20,2,Model.WALL)!=Model.WALL:
+		fail("alternating white and colour levels facing the dry fountain"); return
 	var units:=0
 	var near_vertices:=0
 	var far_vertices:=0

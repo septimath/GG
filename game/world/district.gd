@@ -2,6 +2,7 @@ extends RefCounted
 const Otradnoye=preload("res://world/otradnoye.gd")
 const StreetSolids=preload("res://world/street_solids.gd")
 const FortDetail=preload("res://world/fort_detail.gd")
+const GreenParkPlaza=preload("res://world/greenpark_plaza.gd")
 const NorthTerrace=preload("res://world/north_terrace.gd")
 const Otrada=preload("res://world/otrada.gd")
 const Metro=preload("res://art/metro.gd")
@@ -18,16 +19,19 @@ const ROAD=Vector2(-1579.5,1345.2)
 const FORT=Vector2(-1094.2,706.4)
 const BAIK=Vector2(-950.95,592)
 const STAGE=Vector2(-1176.65,988.05)
+const Khach7=preload("res://world/khachaturyana_7.gd")
 const STORE=Vector2(-1643.2,1319.75)
 var region
 var mat
 var paved=[]
 var props={}
+var gp_jets=ShaderMaterial.new()
 var cars=[]
 
 func _init(source,material):
 	region=source
 	mat=material
+	gp_jets.shader=preload("res://art/greenpark_jets.gdshader")
 	for c in ["dddcd8","475664","8b342e","353a42"]:
 		cars.append(Models.car(mat,Color(c),cars.size()==1))
 
@@ -103,8 +107,9 @@ func populate(id,entry,data):
 	if owns(id,BAIK):
 		baikonur(b,parent,groups)
 		forecourt(b,groups)
+	if id==GreenParkPlaza.OWNER: GreenParkPlaza.plaza(self,b,entry)
 	if owns(id,NorthTerrace.CENTER): NorthTerrace.populate(self,b,entry.solids)
-	if owns(id,STORE): shops(b,parent,groups)
+	if owns(id,STORE): Khach7.populate(self,b,parent)
 	if id.x in [-6,-5] and id.y in [3,4]: Otradnoye.new(self,b,groups,entry).populate(id)
 	if owns(id,ROAD): crossing(b,parent,entry.solids)
 	for key in groups:
@@ -262,27 +267,6 @@ func baikonur(b,parent,groups):
 			add(groups,"planter",at(q,yaw,0,0,-1),yaw)
 			add(groups,"light",at(q,yaw,2,0,0),yaw)
 
-func shops(b,parent,shop_groups):
-	var yaw=.2685
-	var p=region.point(STORE)
-	paving(b,STORE+Vector2(1.3,4.7),yaw,Vector2(86,9.8),Color("aea69c"),.044)
-	curtain(b,at(p,yaw,0,-1,.28),yaw,84.7,4.6,56,0.)
-	for i in range(-42,43,4):
-		b.box(at(p,yaw,i,1.51,.68),Vector3(.43,4.4,.86),MILK,yaw)
-	b.box(at(p,yaw,0,3.81,.66),Vector3(85,1.35,1.51),Color("147d56"),yaw)
-	b.box(at(p,yaw,0,4.61,.61),Vector3(85,.25,1.74),MILK,yaw)
-	for x in [-32,-16,-4,12,28]:
-		doors(b,at(p,yaw,x,-.11,.5),yaw)
-	for x in [-38,-22,3,20,37]:
-		var q=at(p,yaw,x,0,2.4)
-		add(shop_groups,"planter",region.point(Vector2(q.x,q.z),.05),yaw)
-	for row in [[-29,"АПТЕКА"],[-5,"АТЕЛЬЕ"],[24,"ЧАЙХАНА"]]:
-		sign_text(parent,at(p,yaw,row[0],3.79,1.47),yaw,row[1],.82,LIGHT)
-	var side=region.point(Vector2(-1604.5,1300.65))
-	curtain(b,at(side,yaw+PI/2,0,-1,.16),yaw+PI/2,16,4.62,10,0.)
-	b.box(at(side,yaw+PI/2,0,3.83,.6),Vector3(16.4,1.3,1.5),Color("147d56"),yaw+PI/2)
-	sign_text(parent,at(side,yaw+PI/2,0,3.82,1.42),yaw+PI/2,"ОТРАДНОЕ",.83,LIGHT)
-
 func crossing(b,_parent,solids):
 	var yaw=PI/2+.275
 	var across=Vector2(.271,.963)
@@ -332,6 +316,7 @@ func crossing(b,_parent,solids):
 			for h in [.32,.94]: b.box(p+Vector3.UP*h,Vector3(2,.06,.06),METAL,.249)
 
 func clearance(q):
+	if q.x>135. and q.x<182. and q.y>1819.6 and q.y<1835.6: return true
 	if NorthTerrace.clears(q): return true
 	if Otrada.nearby(q) and (Otrada.in_water(q,1.6) or Otrada.on_bridge(q,1.)): return true
 	if q.x> -1800 and q.x< -870 and q.y>520 and q.y<1450:

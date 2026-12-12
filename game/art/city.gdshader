@@ -330,51 +330,69 @@ void fragment(){
 			rough=.34;
 			METALLIC=.13;
 		}else if(kind>18.5 && kind<21.5){
-			// Green Park: aluminium cassette reveals, true inclined bay faces
-			// and neutral panes. Geometry and shader share normalized bays.
+			// Green Park: paired openings of unequal width and height on
+			// the cassette blocks, separate square windows on the brick wing.
 			vec2 f=vec2(fract(UV.x)-.5,UV.y-.5);
 			vec2 aa=clamp(fwidth(UV)*.63,vec2(.003),vec2(.25));
 			float mode=round(UV2.y);
 			float cell=hash(vec2(floor((pos.x+pos.z*.71)*.18),floor(pos.y*.32)));
-			float seam=inset(f,vec2(.488,.478),aa);
-			col*=.84+.16*seam;
+			float seam=inset(f,vec2(.491,.486),aa);
+			col*=.90+.10*seam;
 			if(kind<19.5 && mode!=2.0){
-				vec2 wh=mode==1.0?vec2(.299,.287):vec2(.345,.322);
-				if(mode==3.0) wh=vec2(.225,.322);
-				float frame=inset(f,wh+.026,aa);
-				float pane=inset(f,wh-.023,aa);
-				pane*=smoothstep(.006-aa.x,.021+aa.x,abs(f.x-.07))*
-					smoothstep(.004-aa.y,.018+aa.y,abs(f.y+.075));
-				if(mode==1.0 || mode==4.0){
-					float color_mask=inset(f-vec2(.393,0.),vec2(.078,.32),aa);
-					vec3 inset_color=mix(vec3(.51,.12,.24),vec3(.73,.47,.12),cell);
-					inset_color=mix(inset_color,vec3(.12,.40,.45),step(.60,cell));
-					col=mix(col,inset_color,color_mask*(mode==4.0 ? 1. : step(.51,cell)));
+				bool paired=mode==0.0 || mode==1.0 || mode==4.0;
+				vec2 wpoint=f+vec2(.149,-.063);
+				vec2 wh=vec2(.163,.267);
+				if(!paired){
+					wpoint=f;
+					wh=mode==3.0?vec2(.223,.337):vec2(.258,.267);
+				}
+				float frame=inset(wpoint,wh+.021,aa);
+				float pane=inset(wpoint,wh-.025,aa);
+				pane*=smoothstep(.004-aa.y,.017+aa.y,abs(wpoint.y+.090));
+				if(paired){
+					vec2 slit=f-vec2(.198,0.);
+					float fin=inset(slit,vec2(.071,.370),aa);
+					frame=max(frame,fin);
+					pane=max(pane,inset(slit,vec2(.047,.343),aa)*
+						smoothstep(.004-aa.y,.015+aa.y,abs(slit.y+.065)));
+					if(mode==1.0 || mode==4.0){
+						float strip=inset(f-vec2(.279,0.),vec2(.030,.368),aa);
+						float vert_group=floor((pos.x+pos.z*.85)*.137);
+						float tone=hash(vec2(vert_group,2.));
+						vec3 accent=mix(vec3(.43,.19,.23),vec3(.72,.56,.29),step(.72,tone));
+						accent=mix(accent,vec3(.56,.55,.47),step(.88,tone));
+						col=mix(col,accent,strip*step(.58,tone));
+					}
 				}
 				float reflection=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).y;
-				vec3 glass=mix(vec3(.035,.059,.072),vec3(.288,.418,.51),smoothstep(-.20,.29,reflection));
-				glass*=.58+.54*cell;
-				glass=mix(glass,vec3(.53,.49,.42),.42*step(.72,cell)*smoothstep(.11,.15,f.y));
-				col=mix(col,vec3(.083,.095,.10),frame);
+				vec3 glass=mix(vec3(.033,.055,.064),vec3(.221,.344,.432),smoothstep(-.19,.38,reflection));
+				glass*=.76+.25*cell;
+				col=mix(col,vec3(.073,.084,.095),frame);
 				col=mix(col,glass,pane);
-				rough=mix(.61,.19,pane);
-				EMISSION=vec3(.87,.55,.22)*night*pane*step(.79,cell)*(.33+.53*cell);
+				rough=mix(.64,.22,pane);
+				EMISSION=vec3(.85,.54,.24)*night*pane*step(.85,cell)*.52;
 			}else if(kind>19.5 && kind<20.5){
 				float frame=inset(f,vec2(.49,.486),aa);
 				float pane=inset(f,vec2(.467,.46),aa);
-				float rail=smoothstep(.012-aa.x,.026+aa.x,abs(f.x))*
-					smoothstep(.007-aa.y,.021+aa.y,abs(f.y-.277));
+				float rail=smoothstep(.014-aa.x,.028+aa.x,abs(f.x))*
+					smoothstep(.010-aa.y,.027+aa.y,abs(f.y-.205));
+				if(mode==3.0){
+					rail=smoothstep(.012-aa.x,.025+aa.x,abs(fract(UV.x*3.0)-.5))*
+						smoothstep(.007-aa.y,.018+aa.y,abs(f.y+.205));
+				}
 				float refl=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).y;
-				vec3 glazing=mix(vec3(.046,.068,.073),vec3(.316,.467,.53),smoothstep(-.32,.37,refl));
-				float poster=inset(f+vec2(.225,.19),vec2(.082,.125),aa)*step(.48,cell)*(1.-mode);
-				glazing=mix(glazing,vec3(.67,.53,.29),.55*poster);
-				col=mix(vec3(.36,.38,.36),vec3(.072,.083,.086),frame);
+				vec3 glazing=mix(vec3(.037,.059,.068),vec3(.245,.382,.450),smoothstep(-.32,.37,refl));
+				if(mode==2.0){
+					float vent=smoothstep(.245-aa.y,.26+aa.y,f.y);
+					float slats=smoothstep(.28,.55,fract(f.y*36.));
+					glazing=mix(glazing,mix(vec3(.064,.067,.067),vec3(.148,.15,.15),slats),vent);
+				}
+				col=mix(vec3(.33,.345,.34),vec3(.068,.077,.084),frame);
 				col=mix(col,glazing,pane*rail);
-				if(mode>0.5)col=mix(col,vec3(.52,.55,.51),inset(f+vec2(.058,.015),vec2(.031,.011),aa));
-				rough=mix(.59,.20,pane);
-				EMISSION=vec3(.37,.22,.10)*night*pane*(.2+.35*cell);
+				if(mode==1.0)col=mix(col,vec3(.52,.55,.51),inset(f+vec2(.058,.015),vec2(.031,.011),aa));
+				rough=mix(.60,.21,pane);
+				EMISSION=vec3(.37,.22,.10)*night*pane*(.16+.27*cell);
 			}else if(kind>20.5){
-				// The AC recess is screened, not an open projecting balcony.
 				float louver=smoothstep(.30,.62,fract(UV.y*9.0));
 				col*=.46+.54*louver;
 				rough=.76;

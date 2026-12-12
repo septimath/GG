@@ -94,9 +94,35 @@ func _ready():
 			mall.requested=fragment
 			ui.atlas.choose(6)
 			ui.submit()
+		elif fragment=="#greenpark-35":
+			var street:Vector2=region.project(37.625335,55.853471)
+			if ui.pick(street):
+				enter(street)
+				yaw=2.46
+				pitch=.23
+				camera()
+		elif fragment=="#greenpark-fountain":
+			var plaza=city.District.GreenParkPlaza
+			if ui.pick(plaza.CAMERA):
+				enter(plaza.CAMERA)
+				var direction:Vector2=p.direction_to(plaza.LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.09
+				camera()
 		elif fragment=="#parkcorner":
 			ui.atlas.choose(ui.atlas.NAMES.find("Сквер · Санникова / Хачатуряна"))
 			ui.submit()
+		elif fragment=="#dormition":
+			if ui.pick(city.Dormition.VIEW):
+				enter(city.Dormition.VIEW)
+				var direction:Vector2=p.direction_to(city.Dormition.CENTER)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.37
+				camera()
+		elif fragment=="#pyaterochka7":
+			enter(city.district.Khach7.CAMERA)
+			yaw=.48
+			pitch=.048
 		elif fragment=="#north-terrace":
 			enter(Vector2(-908.5,513.))
 			yaw=-2.02
@@ -204,12 +230,14 @@ func configure(key):
 	sky.apply(s.hour,s.weather,s.quality,city.radius,s.light==1)
 	sky.precipitation(s.weather,s.snow,s.quality)
 	city.mat.set_shader_parameter("night",sky.night)
+	city.district.gp_jets.set_shader_parameter("night",sky.night)
 	city.mat.set_shader_parameter("wetness",.68 if s.weather==3 else 0.)
 	var snow_cover=[0.,0.,0.,.70,1.][s.season]
 	city.leaves.set_shader_parameter("snow",snow_cover)
 	city.leaves.set_shader_parameter("season",float(s.season))
 	city.mat.set_shader_parameter("snow",snow_cover)
 	city.mat.set_shader_parameter("season",float(s.season))
+	city.district.gp_jets.set_shader_parameter("season",float(s.season))
 	traffic.auto_count=[0,10,25,40,60][s.traffic]
 	traffic.ped_count=[0,10,25,50,75,100,150,200][s.people]
 	if key=="people" and mall.active: mall.sync_people(self)
@@ -506,6 +534,7 @@ func _process(delta):
 	var now=Time.get_ticks_msec()
 	if ui.settings.light==1 and sky.advance(delta,ui.settings.weather,city.quality,city.radius):
 		city.mat.set_shader_parameter("night",sky.night)
+		city.district.gp_jets.set_shader_parameter("night",sky.night)
 	if not mall.active:
 		city.update_area(p)
 		city.pump()

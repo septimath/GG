@@ -237,5 +237,14 @@ func run():
 	if not require(g.ready_ms>=0 and g.p.distance_to(Vector2(-908.5,513.))<.25,"Northern Boulevard terrace access"):return
 	if not require(g.city.prop_hit(terrace.q(-10.2,-4.9)) and not g.city.obstacle(terrace.CENTER),
 		"terrace retaining planters and open paved centre"):return
+	var plaza=preload("res://world/greenpark_plaza.gd")
+	g.enter(plaza.CAMERA)
+	for frame in 300:
+		await process_frame
+		if g.ready_ms>=0: break
+	if not require(g.ready_ms>=0 and g.p.distance_to(plaza.CAMERA)<.35,"Green Park fountain public access"):return
+	var nozzles=plaza.nozzle_sites()
+	if not require(nozzles.size()==140 and not g.city.prop_hit(plaza.CENTER),"140 flush outlets, centre traversable"):return
+	if not require(g.city.prop_hit(plaza.q(-16.62,7.5)),"fountain benches are solid"):return
 	print("EW TEST OK")
 	quit()

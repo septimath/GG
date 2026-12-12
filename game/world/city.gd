@@ -17,6 +17,7 @@ const KargopolskayaShop=preload("res://world/kargopolskaya_shop.gd")
 const Karg11=preload("res://world/kargopolskaya_11.gd")
 const OtradnoyeSouth=preload("res://world/otradnoye_south.gd")
 const OtradnoyeNorth=preload("res://world/otradnoye_north.gd")
+const Dormition=preload("res://world/dormition.gd")
 const Vdnh=preload("res://world/vdnh_landmarks.gd")
 const GreenPark=preload("res://world/greenpark.gd")
 const Seams=preload("res://world/building_seams.gd")
@@ -183,7 +184,11 @@ func pump():
 		var vdnh_cell:bool=id in Vdnh.CELLS
 		if vdnh_cell: Vdnh.own(id,buildings,entry,region,distant)
 		var shape_patches:Dictionary=seams.patches.get(id,{})
+		var dormition_cell:bool=id==Dormition.CELL
 		for poly in polys:
+			if dormition_cell and Dormition.mapped(poly):
+				Dormition.draw(buildings,entry,poly,region,distant)
+				continue
 			if vdnh_cell and not Vdnh.kind_of(id,poly).is_empty(): continue
 			var seam:Dictionary=shape_patches.get(Seams.key(poly),{}) if not shape_patches.is_empty() else {}
 			if seam.is_empty() or poly!=seam.source:

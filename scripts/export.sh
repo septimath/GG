@@ -35,7 +35,11 @@ timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_vdnh.gd
 grep -q 'EW VDNH TEST OK' build/vdnh-test.log
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_greenpark.gd" 2>&1 | tee build/greenpark-test.log
 grep -q 'EW GREEN PARK OK' build/greenpark-test.log
-if grep -q 'ERROR:' build/{driving,flight,vehicle,sky,building-seams,vdnh,greenpark}-test.log; then exit 1; fi
+timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_khachaturyana_7.gd" 2>&1 | tee build/khach7-test.log
+grep -q 'EW KHACH7 OK' build/khach7-test.log
+timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_dormition.gd" 2>&1 | tee build/dormition-test.log
+grep -q 'EW DORMITION OK' build/dormition-test.log
+if grep -q 'ERROR:' build/{driving,flight,vehicle,sky,building-seams,vdnh,greenpark,khach7,dormition}-test.log; then exit 1; fi
 "$godot" --headless --path game --export-release Web "$PWD/site/$prefix.html"
 python scripts/web_shell.py "$prefix"
 

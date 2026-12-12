@@ -33,6 +33,9 @@
 | [ВДНХ](https://septimath.github.io/GG/#vdnh) | Арка главного входа, [Центральный павильон](https://septimath.github.io/GG/#vdnh-center) и [фонтан](https://septimath.github.io/GG/#vdnh-fountain) |
 | [Останкинская башня](https://septimath.github.io/GG/#ostankino) | Сужающийся ствол, смотровые уровни и ступенчатая антенна |
 | [Green Park](https://septimath.github.io/GG/#greenpark) | Фасады на Сельскохозяйственной и [пешеходный бульвар](https://septimath.github.io/GG/#greenpark-boulevard) |
+| [Фонтан Green Park](https://septimath.github.io/GG/#greenpark-fountain) | Пешеходная площадка со струями из мощения |
+| [Храм Успения](https://septimath.github.io/GG/#dormition) | Белокаменный храм на Берёзовой аллее |
+| [«Пятёрочка», Хачатуряна, 7](https://septimath.github.io/GG/#pyaterochka7) | Витрины, вывеска и подход с пандусом |
 | [Санникова / Хачатуряна](https://septimath.github.io/GG/#parkcorner) | Вход в сквер, три дорожки и посадки |
 | [Террасы у Байконура](https://septimath.github.io/GG/#north-terrace) | Цветники с бетонными кромками, скамьи и светильники |
 | [Санникова, 17](https://septimath.github.io/GG/#sann17) | Фасад жилого дома и полоса взрослых деревьев со стороны FORT |
