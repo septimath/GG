@@ -48,6 +48,10 @@ jobs:
           bash scripts/install_godot.sh
       - name: Test scenes and export Web
         run: bash scripts/export.sh
+      - name: Test and package LAN fallback
+        run: |
+          node --test scripts/lan/server.test.mjs
+          bash scripts/lan/package.sh
       - name: Launch Chromium at /GG/ before publication
         run: python scripts/verify_browser.py
       - uses: actions/upload-pages-artifact@v3

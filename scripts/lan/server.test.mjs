@@ -1,0 +1,34 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeRooms } from './server.mjs';
+
+test('LAN rooms, equal player access, snapshots, addressed collision, expiry',()=>{
+  let time=10000;
+  const relay=makeRooms(()=>time);
+  const room=relay.handle('create',{nick:'Хозяин'});
+  const code=room.events[0].code;
+  const friend=relay.handle('join',{nick:'Друг',code});
+  const other=relay.handle('join',{nick:'Ещё один',code});
+  assert.match(code,/^[0-9]{4}$/);
+  assert.equal(friend.events[1].nick,'Хозяин');
+  assert.equal(relay.handle('join',{nick:'No',code:'bad'}).code,400);
+  assert.equal(relay.handle('step',{token:'nope'}).code,404);
+  const s={x:32,y:150,z:56,yaw:.2,pitch:0,roll:0,speed:90,mode:'air',model:1,airborne:true};
+  assert.equal(relay.handle('step',{token:friend.token,state:s}).ok,true);
+  assert.equal(relay.handle('step',{token:friend.token,state:s}).code,429);
+  const synced=relay.handle('step',{token:room.token});
+  assert.equal(synced.events.some(e=>e.type==='snapshot'&&e.state.airborne&&e.state.x===32),true);
+  time+=180;
+  const hostId=room.events[0].id;
+  assert.equal(relay.handle('step',{token:friend.token,hit:hostId}).ok,true);
+  assert.equal(relay.handle('step',{token:other.token}).events.some(e=>e.type==='impact'),false);
+  assert.equal(relay.handle('step',{token:room.token}).events.some(e=>e.type==='impact'&&e.target===hostId),true);
+  relay.handle('leave',{token:other.token});
+  time+=180;
+  assert.equal(relay.handle('step',{token:room.token}).events.some(e=>e.type==='peer_leave'),true);
+  relay.handle('leave',{token:room.token});
+  assert.equal(relay.handle('step',{token:friend.token}).code,404);
+  const abandoned=relay.handle('create',{nick:'Лобби без игроков'});
+  time+=46000;relay.cleanup();
+  assert.equal(relay.handle('step',{token:abandoned.token}).code,404);
+});
