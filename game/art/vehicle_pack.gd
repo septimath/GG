@@ -1,0 +1,570 @@
+extends RefCounted
+## Original road vehicles for EarthWalk. Coordinates are metres; forward is -Z,
+## origin is the centre of the ground footprint. Each silhouette, axle location
+## and cabin is authored separately. Mount only on spawn or a paint/model change.
+const Batch=preload("res://world/batch.gd")
+const Finish=preload("res://art/vehicle_finish.gdshader")
+const NAMES=["Седан","Внедорожник","Спорткар","Пикап"]
+const HALF_WIDTH=[.94,1.005,.982,1.]
+const HALF_LENGTH=[2.33,2.40,2.21,2.57]
+const RADIUS=[.333,.388,.34,.387]
+const AXLES=[[-1.40,1.38],[-1.42,1.43],[-1.33,1.34],[-1.58,1.57]]
+# Windshield foot, front roof, rear roof, tail glass foot, belt and roof.
+const CABINS=[[-1.17,-.41,.84,1.54,.959,1.485],
+	[-1.11,-.54,1.66,2.05,1.094,1.805],
+	[-1.18,-.21,.53,1.48,.852,1.232],
+	[-1.16,-.63,.69,.79,1.115,1.779]]
+const TYRE=Color("181d24")
+const GRILLE=Color("121923")
+const TRIM=Color("323b44")
+const BRIGHT=Color("c7d0d6")
+const SATIN=Color("82929e")
+const GLASS=Color("183043")
+const WHITE=Color("e9f8ff")
+const RED=Color("e21827")
+const UP=Vector3.UP
+const SIDE=Vector3.RIGHT
+const BACK=Vector3.BACK
+var kind:int
+var paint:Color
+var w:float
+var zmax:float
+var radius:float
+var detail:bool
+var axles:Array
+var cab:Array
+var shell=Batch.new()
+var panes=Batch.new()
+var wheel=Batch.new()
+var profile:Array
+
+static func mount(car:MeshInstance3D, color:Color, model:int):
+	var vehicle=new()
+	vehicle.make(color,model,true)
+	vehicle.install(car)
+
+static func traffic(color:Color,model:int) -> ArrayMesh:
+	var vehicle=new()
+	vehicle.make(color,model,false)
+	return vehicle.shell.mesh(vehicle.material())
+
+static func animate(car:MeshInstance3D,dt:float,speed:float,steer:float,braking:bool,headlights:bool,nitro:bool):
+	if not car.has_meta(&"road_pack"): return
+	var kit=car.get_meta(&"road_pack")
+	kit.spin=fposmod(kit.spin-speed*dt/kit.radius,TAU)
+	var heading=clampf(steer,-1.,1.)*.48
+	for part in kit.parts:
+		part.layers=car.layers
+		if part.has_meta(&"axle"):
+			part.basis=Basis(UP,heading if part.get_meta(&"axle")==0 else 0.)*Basis(SIDE,kit.spin)
+	var lights=Vector4(float(headlights),float(braking),float(speed< -.42),float(nitro))
+	if kit.lights!=lights:
+		kit.mat.set_shader_parameter(&"lamps",lights)
+		kit.lights=lights
+
+# Input direction is local XZ from the car toward the point of contact.
+# Creases accumulate on the correct end of this car only, without modifying
+# shared traffic meshes, and clear with a new mount (R / new vehicle).
+static func dent(car:MeshInstance3D,severity:float,direction:Vector2):
+	if not car.has_meta(&"road_pack") or severity<=0.: return
+	var kit=car.get_meta(&"road_pack")
+	var v=Vector2.UP if direction.is_zero_approx() else direction.normalized()
+	var hit=Vector4(maxf(0.,-v.y),maxf(0.,v.y),maxf(0.,-v.x),maxf(0.,v.x))
+	kit.damage=(kit.damage+hit*clampf(severity,0.,1.)).clamp(Vector4.ZERO,Vector4.ONE)
+	kit.mat.set_shader_parameter(&"damage",kit.damage)
+
+func material():
+	var mat=ShaderMaterial.new()
+	mat.shader=Finish
+	mat.set_shader_parameter(&"size_xz",Vector2(w,zmax))
+	return mat
+
+func install(car):
+	if car.has_meta(&"road_pack"):
+		for child in car.get_meta(&"road_pack").parts:
+			car.remove_child(child)
+			child.queue_free()
+	var mat=material()
+	mat.set_shader_parameter(&"damage",Vector4.ZERO)
+	car.mesh=shell.mesh(mat)
+	var parts=[]
+	if panes.count>0:
+		var glazing=StandardMaterial3D.new()
+		glazing.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		glazing.cull_mode=BaseMaterial3D.CULL_DISABLED
+		glazing.albedo_color=Color(.135,.235,.32,.71)
+		glazing.metallic=.21
+		glazing.roughness=.15
+		var glass=MeshInstance3D.new()
+		glass.mesh=panes.mesh(glazing)
+		glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		car.add_child(glass)
+		parts.append(glass)
+	var rims=wheel.mesh(material())
+	for i in 2:
+		for side in [-1,1]:
+			var tire=MeshInstance3D.new()
+			tire.mesh=rims
+			tire.position=axle_point(side,i)
+			tire.set_meta(&"axle",i)
+			car.add_child(tire)
+			parts.append(tire)
+	for child in parts: child.layers=car.layers
+	car.set_meta(&"road_pack",{"parts":parts,"mat":mat,"spin":0.,"damage":Vector4.ZERO,"radius":radius,"lights":Vector4.ZERO})
+
+func make(color:Color,model:int,near:bool):
+	kind=clampi(model,0,3)
+	paint=color
+	detail=near
+	w=HALF_WIDTH[kind]
+	zmax=HALF_LENGTH[kind]
+	radius=RADIUS[kind]
+	axles=AXLES[kind]
+	cab=CABINS[kind]
+	# Longitudinal stations: distance, fractional beam, shoulder height.
+	profile=[
+		[[-2.33,.84,.708],[-2.18,.952,.814],[-1.65,1.,.921],[-1.16,.997,.96],[.58,.99,.986],[1.5,1.,1.012],[2.16,.968,.968],[2.33,.875,.862]],
+		[[-2.40,.905,.942],[-2.25,.978,1.036],[-1.65,1.,1.103],[-1.03,1.,1.09],[1.31,1.,1.11],[2.15,.995,1.115],[2.40,.91,1.035]],
+		[[-2.21,.822,.568],[-2.04,.968,.678],[-1.45,1.,.849],[-1.08,.988,.856],[.15,.948,.843],[1.28,1.,.931],[1.98,.988,.871],[2.21,.88,.768]],
+		[[-2.57,.895,.954],[-2.4,.983,1.037],[-1.8,1.,1.134],[-1.11,.992,1.118],[.7,.986,1.139],[1.1,1.,1.122],[2.4,.99,1.123],[2.57,.922,1.071]]
+	][kind]
+	body()
+	cabin()
+	ends()
+	if detail:
+		signature()
+		rim(wheel,Vector3.ZERO)
+	else:
+		for side in [-1,1]:
+			for i in 2: rim(shell,axle_point(side,i))
+
+func face(b,a,c,d,e,col,tag=4,normal=Vector3.ZERO):
+	b.tint=col
+	b.kind=Vector2(tag,0)
+	var n=(d-a).cross(c-a).normalized() if normal==Vector3.ZERO else normal
+	if n.is_zero_approx(): n=(e-a).cross(d-a).normalized()
+	# Keep vertex normals and clockwise triangle winding in agreement.
+	if (d-a).cross(c-a).dot(n)<0.: b.quad(e,d,c,a,n)
+	else: b.quad(a,c,d,e,n)
+
+func box(p,x,y,z,col,angle=0.):
+	shell.box(p,Vector3(x,y,z),col,angle)
+
+func stroke(p:Vector3,q:Vector3,thick:float,col,tag=4,b=null):
+	if b==null: b=shell
+	var along=p.direction_to(q)
+	var u=along.cross(SIDE if absf(along.y)>.94 else UP).normalized()*(thick*.5)
+	var v=along.cross(u)
+	var section=[u+v,v-u,-u-v,u-v]
+	for i in 4:
+		var a=section[i-1]
+		var c=section[i]
+		face(b,p+a,p+c,q+c,q+a,col,tag,(a+c).normalized())
+
+func shape(z:float) -> Vector2:
+	for i in range(1,profile.size()):
+		var a=profile[i-1]
+		var c=profile[i]
+		if z<=c[0]+.001:
+			var t=clampf((z-a[0])/(c[0]-a[0]),0.,1.)
+			return Vector2(w*lerpf(a[1],c[1],t),lerpf(a[2],c[2],t))
+	return Vector2(w*profile[-1][1],profile[-1][2])
+
+func axle_point(side,i):
+	return Vector3(side*(w-.121),radius,axles[i])
+
+func body():
+	var sill=[.195,.299,.156,.284][kind]
+	var stations=[]
+	for row in profile: stations.append(row[0])
+	var arc=radius+.048
+	var steps=14 if detail else 5
+	for z in axles:
+		for k in range(steps+1): stations.append(z+arc*cos(PI*k/steps))
+		stations.append(z-arc-.024)
+		stations.append(z+arc+.024)
+	stations.sort()
+	var prev=[]
+	var last=-100.
+	for z in stations:
+		if absf(z-last)<.00001: continue
+		var a=shape(z)
+		var x=a.x
+		var y=a.y
+		var delta=minf(absf(z-axles[0]),absf(z-axles[1]))
+		var arch=delta<=arc+.00001
+		var base=radius+sqrt(maxf(0.,arc*arc-delta*delta)) if arch else sill
+		var row=[]
+		for side in [-1,1]:
+			var s=side*x
+			var edge=side*(x-.024 if arch else x-.077)
+			var col=[Vector3(edge,base,z),Vector3(s*.99,lerpf(base,y,.23),z),Vector3(s*.996,lerpf(base,y,.74),z),
+				Vector3(s,y-.065,z),Vector3(s*.959,y,z),Vector3(s*.733,y+.029,z),Vector3(0,y+.045,z)]
+			if kind==3 and z>.855:
+				col[5].y=y-.014
+				col[6].y=y-.014
+			row.append(col)
+			var j=0 if side<0 else 1
+			if prev.is_empty(): continue
+			for i in range(1,col.size()):
+				var color=paint
+				if i==1: color=paint.darkened(.22) if kind in [0,2] else TRIM
+				if i==2: color=paint.darkened(.1)
+				if kind==3 and z>1. and i>=5: color=TYRE
+				var n=(prev[j][i]-prev[j][i-1]).cross(col[i]-prev[j][i]).normalized()*side
+				face(shell,prev[j][i-1],prev[j][i],col[i],col[i-1],color,0,n)
+			var inner=Vector3(side*.616,base,z)
+			face(shell,prev[j][0],col[0],inner,Vector3(side*.616,prev[j][0].y,last),TYRE)
+			if detail and not arch and delta>arc+.03:
+				stroke(col[0],prev[j][0],.033,TRIM)
+		# Use the actual section to seal the ends. A flat rectangle left
+		# triangular holes where the bumper tapers into the sills.
+		if absf(absf(z)-zmax)<.001:
+			for j in range(1,row[0].size()):
+				face(shell,row[0][j-1],row[1][j-1],row[1][j],row[0][j],paint,0,BACK*signf(z))
+		last=z
+		prev=row
+	box(Vector3(0,sill+.042,0),1.25,.082,zmax*1.88,TYRE)
+	for side in [-1,1]:
+		for z in axles:
+			var pt=Vector3(side*w,radius,z)
+			var lip=.065 if kind in [1,3] else .03
+			var start=UP.rotated(SIDE,-PI*.5)
+			for k in range(1,steps+1):
+				var end=UP.rotated(SIDE,PI*(k*1./steps-.5))
+				face(shell,pt+start*arc,pt+end*arc,pt+end*(arc+lip),pt+start*(arc+lip),TRIM if kind in [1,3] else paint,0,SIDE*side)
+				if detail: face(shell,pt+start*arc,pt+end*arc,pt+end*arc-SIDE*.24*side,pt+start*arc-SIDE*.24*side,TYRE)
+				start=end
+			if detail:
+				for sign_z in [-1,1]:
+					stroke(pt+BACK*sign_z*(arc+lip*.48),pt+BACK*sign_z*(arc+lip*.48)-UP*(radius-sill),lip,TRIM if kind in [1,3] else paint)
+		if kind in [1,3]:
+			box(Vector3(side*(w-.025),sill+.015,0),.132,.067,1.78,TRIM)
+			if detail: box(Vector3(side*(w+.04),sill+.044,0),.024,.019,1.62,BRIGHT)
+
+func cabin():
+	var front=cab[0]
+	var top=cab[1]
+	var back=cab[2]
+	var boot=cab[3]
+	var sill=cab[4]
+	var roof=cab[5]
+	var base_w=w*[.94,.952,.927,.94][kind]
+	var top_w=w*[.758,.862,.734,.857][kind]
+	var window=panes if detail else shell
+	for side in [-1,1]:
+		var s=float(side)
+		var a=Vector3(s*base_w,sill,front)
+		var b=Vector3(s*top_w,roof-.062,top)
+		var c=Vector3(s*top_w,roof-.062,back)
+		var d=Vector3(s*base_w,sill+.022,boot)
+		# A-, B- and C-pillars bound individually tapered side windows.
+		var e=Vector3(0,sill+.019,front-.043)
+		var f=Vector3(0,roof-.017,top-.084)
+		var g=Vector3(0,roof-.017,back+.061)
+		var h=Vector3(0,sill+.041,boot+.031)
+		face(window,a,e,f,b,GLASS,1,Vector3(0,top-front,-(roof-sill)).normalized())
+		face(window,d,c,g,h,GLASS,1,Vector3(0,boot-back,roof-sill).normalized())
+		face(window,a,b,c,d,GLASS,1,Vector3(s,.25,0).normalized())
+		# Painted upper body shell closes the gap to the curved shoulder.
+		for k in 6:
+			var u=a.lerp(d,k/6.)
+			var v=a.lerp(d,(k+1)/6.)
+			var left=shape(u.z)
+			var right=shape(v.z)
+			face(shell,u,v,Vector3(right.x*s*.961,right.y-.012,v.z),Vector3(left.x*s*.961,left.y-.012,u.z),paint,0,SIDE*s)
+		for pair in [[a,b],[c,d]]:
+			stroke(pair[0],pair[1],.077,paint,0)
+		stroke(a,d,.049,TRIM)
+		stroke(b,c,.084,paint,0)
+		stroke(e,f.lerp(e,.92),.024,TRIM)
+		stroke(a,e,.061,TRIM)
+		stroke(d,h,.055,TRIM)
+		stroke(b,f,.076,paint,0)
+		stroke(c,g,.078,paint,0)
+		var rear_pillar=.17 if kind==0 else .115
+		face(shell,d+SIDE*s*.006,c+SIDE*s*.006,c.lerp(b,rear_pillar)+SIDE*s*.006,d.lerp(a,rear_pillar)+SIDE*s*.006,paint,0,SIDE*s)
+		if kind!=2:
+			var divider=[.125,.054,.03,.127][kind]
+			stroke(a.lerp(d,(divider-front)/(boot-front)),b.lerp(c,(divider-top)/(back-top)),.102,GRILLE)
+			if kind==1: stroke(a.lerp(d,.718),b.lerp(c,.779),.087,GRILLE)
+		else:
+			stroke(a.lerp(d,.61),b.lerp(c,.92),.075,TRIM)
+		# Slightly crowned roof with a longitudinal crease and a separate inset.
+		var roof_side=b.lerp(f,.13)+UP*.05
+		var roof_end=c.lerp(g,.13)+UP*.05
+		face(shell,b,roof_side,roof_end,c,paint,0,Vector3(s*.6,.8,0))
+		face(shell,roof_side,f+UP*.039,g+UP*.039,roof_end,paint,0,UP)
+		face(shell,b,f,f+UP*.039,roof_side,paint,0)
+		face(shell,c,g,g+UP*.039,roof_end,paint,0)
+		if not detail: continue
+		var door_ends=[.12,1.052] if kind in [0,1] else ([.63] if kind==2 else [.1,.58])
+		for z in door_ends:
+			var pos=Vector3(s*shape(z-.14).x,sill-.119,z-.14)
+			box(pos,.042,.034,.208,BRIGHT if kind!=2 else TRIM)
+			stroke(Vector3(s*(shape(z).x+.003),sill-.061,z),Vector3(s*(shape(z).x-.019),.289,z-.042),.011,TRIM)
+		stroke(a+UP*.019,d+UP*.019,.017,BRIGHT,2)
+		var mirror=a.lerp(d,.098)+UP*.093
+		stroke(mirror,mirror+Vector3(s*.142,.041,.046),.045,TRIM)
+		var outer=mirror+Vector3(s*.207,.047,.061)
+		box(outer,.204,.093,.119,paint,s*.17)
+		box(outer+Vector3(0,0,.059),.17,.071,.016,SATIN,s*.17)
+		box(outer+Vector3(0,0,-.061),.14,.017,.013,WHITE,s*.17)
+		for i in 2:
+			var foot=e.lerp(a,.15+.43*i)
+			stroke(foot+UP*.034,foot+UP*.041+Vector3(.34*s,0,.012),.019,GRILLE)
+		if kind in [1,3]:
+			# Roof bars on the SUV; tie-down rails on the pickup.
+			var z1=top+.046 if kind==1 else boot+.059
+			var z2=back-.043 if kind==1 else zmax-.08
+			var x=s*(top_w*.794 if kind==1 else w*.886)
+			var y=roof+.093 if kind==1 else sill+.134
+			box(Vector3(x,y,(z1+z2)*.5),.05,.05,z2-z1,BRIGHT)
+			for z in [z1,z2]: box(Vector3(x,y-.05,z),.055,.129,.107,TRIM)
+		# Upholstery and headrests sit below the glass. Interior is in the
+		# driven mesh only; distant traffic uses a single opaque window surface.
+		var seat=Vector3(s*.388,sill-.21,.19)
+		box(seat,.46,.54,.146,TRIM)
+		box(seat+Vector3(0,.307,.022),.255,.136,.112,GRILLE)
+		if kind in [0,1]:
+			box(seat+BACK*.797,.618,.516,.13,TRIM)
+			box(seat+Vector3(0,.29,.8),.252,.111,.094,GRILLE)
+	if detail:
+		box(Vector3(0,sill-.054,front+.18),1.52,.157,.42,GRILLE)
+		box(Vector3(0,sill+.072,front+.393),.211,.134,.023,GLASS)
+		var hub=Vector3(-.382,sill+.072,front+.547)
+		var pt=hub+UP*.142
+		for i in range(1,15):
+			var q=hub+UP.rotated(BACK,i*TAU/14.)*.142
+			stroke(pt,q,.024,GRILLE)
+			pt=q
+		box(hub,.23,.062,.047,TRIM)
+		if kind in [0,1,2]:
+			box(Vector3(0,roof+.017,(back+top)*.5),top_w*1.25,.027,(back-top)*.626,GLASS)
+		if kind==3:
+			for i in range(-5,6):
+				box(Vector3(i*.131,1.138,1.677),.029,.026,1.421,TRIM)
+			box(Vector3(0,1.12,2.4),1.85,.084,.173,paint)
+		if kind==2:
+			for s in [-1,1]:
+				box(Vector3(s*.72,.953,1.94),.045,.159,.087,GRILLE)
+			box(Vector3(0,1.037,1.989),1.913,.049,.147,GRILLE)
+			box(Vector3(0,1.062,2.054),1.898,.023,.021,paint)
+		if kind==1:
+			box(Vector3(0,roof,2.),1.702,.058,.222,paint)
+
+func plate(y,z,s):
+	box(Vector3(0,y,z),.553,.139,.028,GRILLE)
+	box(Vector3(0,y,z+s*.017),.51,.111,.016,Color("d8dfe0"))
+	if detail:
+		for i in 7:
+			box(Vector3(-.197+i*.058,y,z+s*.029),.025 if i%2 else .033,.056,.011,TRIM)
+		box(Vector3(.19,y,z+s*.029),.006,.095,.009,GRILLE)
+
+# A planar luminous strip placed on the bumper, facing outwards.
+func lens(x,y,z,dx,dy,col,tag,sgn):
+	var p=Vector3(x,y,z)
+	var a=SIDE*dx*.5
+	var b=UP*dy*.5
+	face(shell,p-a-b,p-a+b,p+a+b,p+a-b,col,tag,BACK*sgn)
+
+func ends():
+	var floor_y=[.202,.296,.162,.291][kind]
+	for side in [-1,1]:
+		var end=side*zmax
+		var section=shape(end)
+		var x=section.x
+		var y=section.y
+		box(Vector3(0,floor_y+.041,end),x*1.954,.117,.075,TYRE)
+		if side<0:
+			var grille_height=[.214,.398,.158,.365][kind]
+			var gy=y-.148-grille_height*.48
+			var grille_w=[.865,1.045,.927,1.104][kind]
+			box(Vector3(0,gy,end-.018),grille_w+.041,grille_height+.038,.028,SATIN)
+			box(Vector3(0,gy,end-.039),grille_w,grille_height,.022,GRILLE)
+			if detail:
+				for i in range(1,6):
+					var ry=gy-grille_height*.5+grille_height*i/6.
+					box(Vector3(0,ry,end-.054),grille_w-.024,.008,.01,TRIM if kind!=1 else SATIN)
+				if kind in [1,3]:
+					for i in range(-3,4):
+						box(Vector3(i*.124,gy,end-.061),.024,grille_height-.015,.015,BRIGHT if kind==1 else TRIM)
+				box(Vector3(0,y-.09,end-.034),x*1.851,.032,.054,TRIM)
+			plate(floor_y+.116,end-.059,-1.)
+		else:
+			plate(y-.243,end+.039,1.)
+			if kind==3:
+				box(Vector3(0,y-.125,end+.032),.396,.061,.071,TYRE)
+			if detail:
+				box(Vector3(0,floor_y+.112,end+.019),x*1.707,.039,.043,SATIN)
+				for k in [-1,1]:
+					box(Vector3(k*.506,floor_y+.053,end+.041),.225,.112,.053,SATIN)
+					lens(k*.506,floor_y+.053,end+.069,.183,.081,GRILLE,8,1.)
+					if kind==2:
+						box(Vector3(k*.729,floor_y+.045,end+.02),.023,.124,.164,TYRE)
+			lens(0,y-.12,end+.023,1.283,.021,RED,5,1.)
+		for s in [-1,1]:
+			var pos=Vector3(s*x*.746,y-.075,end+side*.035)
+			var head_w=[.394,.398,.415,.315][kind]
+			var head_h=[.113,.169,.086,.165][kind]
+			box(pos,head_w,head_h,.051,GRILLE)
+			var front=side<0
+			var tint=WHITE if front else RED
+			var tag=3 if front else 5
+			lens(pos.x,pos.y+head_h*.224,end+side*.066,head_w*.925,head_h*.222,tint,tag,side)
+			lens(pos.x+s*head_w*.379,pos.y,end+side*.066,.037,head_h*.76,tint,tag,side)
+			if detail:
+				for j in 3:
+					var lamp_x=pos.x-s*head_w*(.304-j*.215)
+					lens(lamp_x,pos.y-head_h*.127,end+side*.066,head_w*.17,head_h*.337,tint if front or j!=0 else BRIGHT,tag if front or j!=0 else 7,side)
+				if kind in [1,3]:
+					lens(s*x*.874,y-.226,end+side*.062,.086,.118,Color("ee8e2c") if front else RED,6 if front else 5,side)
+				stroke(Vector3(s*x*.917,y-.079,end+side*.032),Vector3(s*shape(end-side*.28).x,y+.036,end-side*.28),.035,tint,tag)
+				if front:
+					var fog=Vector3(s*x*.784,floor_y+.136,end-.044)
+					box(fog,.219,.094,.035,TYRE)
+					lens(fog.x,fog.y,end-.068,.141,.029,WHITE,3,-1.)
+		if detail:
+			# Paired body-colour chevrons, not an actual manufacturer's badge.
+			for s in [-1,1]:
+				stroke(Vector3(0,y-.108,end+side*.073),Vector3(s*.063,y-.054,end+side*.073),.017,BRIGHT,2)
+
+func rim(b,p):
+	var steps=22 if detail else 8
+	var disc=radius*[.636,.566,.742,.574][kind]
+	var width=.127
+	var tread=radius*.946
+	for j in steps:
+		var u=UP.rotated(SIDE,j*TAU/steps)
+		var v=UP.rotated(SIDE,(j+1)*TAU/steps)
+		var l=p-SIDE*width*.827
+		var r=p+SIDE*width*.827
+		face(b,l+u*radius,r+u*radius,r+v*radius,l+v*radius,TYRE,4,(u+v).normalized())
+		for s in [-1,1]:
+			if not detail and s*p.x<0.: continue
+			var n=SIDE*s
+			var edge=p+n*width
+			var inside=p+n*width*.827
+			face(b,inside+u*radius,inside+v*radius,edge+v*tread,edge+u*tread,TRIM if j%3==0 and detail else TYRE,4,(u+v+n*2).normalized())
+			face(b,edge+u*tread,edge+v*tread,edge+v*disc,edge+u*disc,TYRE,4,n)
+			var mid=edge+n*.002
+			if detail:
+				face(b,mid+u*disc,mid+v*disc,mid+v*(disc-.016),mid+u*(disc-.016),BRIGHT,2,n)
+				var hub=mid-n*.027
+				face(b,hub,hub+u*(disc-.01),hub+v*(disc-.01),hub,TRIM,2,n)
+				face(b,mid+u*(disc-.016),mid+v*(disc-.016),hub+v*(disc-.016),hub+u*(disc-.016),GRILLE)
+			else:
+				face(b,mid,mid+u*disc,mid+v*disc,mid,SATIN,2,n)
+		if not detail: continue
+		for s in [-1,1]:
+			var out=SIDE*s
+			var mid=p+out*(width+.005)
+			var color=BRIGHT if kind!=2 else Color("8b949e")
+			var count=[7,6,5,6][kind]
+			if j<count:
+				var spoke=UP.rotated(SIDE,TAU*j/count)
+				for sign_ in [-1,1]:
+					var a=spoke.rotated(SIDE,sign_*.108)
+					var c=spoke.rotated(SIDE,sign_*.206)
+					face(b,mid+spoke*.026,mid+spoke*.071,mid+c*(disc-.008),mid+a*(disc-.008),color,2,out)
+			var hub=mid+out*.013
+			face(b,hub,hub+u*.049,hub+v*.049,hub,SATIN,2,out)
+			if j<5:
+				var d=hub+UP.rotated(SIDE,TAU*j/5.)*.029
+				face(b,d+UP*.008,d+BACK*.008,d-UP*.008,d-BACK*.008,GRILLE,4,out)
+
+func signature():
+	# Hood character lines run up the contour, not through the hood.
+	var nose=-zmax
+	var tail=zmax
+	var rear_y=shape(tail).y
+	for s in [-1,1]:
+		var last=Vector3.ZERO
+		for row in profile:
+			var z=minf(cab[0],row[0])
+			var point=Vector3(s*shape(z).x*.71,shape(z).y+.033,z)
+			if not last.is_zero_approx():
+				stroke(last,point,.011,paint.darkened(.63),0)
+			last=point
+			if row[0]>=cab[0]: break
+		# Wrap the headlamp and rear reflector around each bumper corner.
+		for sign_z in [-1,1]:
+			var p=sign_z*zmax
+			var edge=shape(p)
+			var q=p-sign_z*.184
+			var q2=p-sign_z*.346
+			var a=Vector3(s*(edge.x+.004),edge.y-.079,p)
+			var b=Vector3(s*(shape(q).x+.014),shape(q).y-.083,q)
+			var c=Vector3(s*(shape(q2).x+.014),shape(q2).y-.071,q2)
+			var color=WHITE if sign_z<0 else RED
+			var tag=3 if sign_z<0 else 5
+			face(shell,a-UP*.044,a+UP*.049,b+UP*.028,b-UP*.032,GRILLE,4,SIDE*s)
+			face(shell,a+SIDE*s*.014,a+UP*.026+SIDE*s*.014,b+UP*.023+SIDE*s*.004,b+SIDE*s*.004,color,tag,SIDE*s)
+			face(shell,b,b+UP*.023,c+UP*.011,c,color,tag,SIDE*s)
+		# Recessed rocker panels. Three-dimensional splitters on the coupe;
+		# textured bed steps and tail lamps on the pickup.
+		if kind==2:
+			var x=s*.975
+			var a=Vector3(x,.725,.813)
+			var b=Vector3(x,.355,.704)
+			var c=Vector3(x*.992,.403,.25)
+			var d=Vector3(x*.992,.674,.197)
+			face(shell,a,b,c,d,GRILLE,4,SIDE*s)
+			stroke(a,b,.048,TRIM)
+			stroke(c,d,.029,paint,0)
+			for k in range(1,5):
+				var t=k/5.
+				var lift=SIDE*s*.014
+				stroke(a.lerp(b,t)+lift,d.lerp(c,t)+lift,.014,TRIM)
+			stroke(Vector3(x,.192,-.935),Vector3(x,.192,.923),.059,TYRE)
+			# Narrow vent slats on either side of the bonnet.
+			for j in 4:
+				var z=nose+.355+j*.084
+				var h=shape(z).y+.039
+				stroke(Vector3(s*.299,h,z),Vector3(s*.529,h+.003,z+.028),.029,TRIM)
+			var edge=Vector3(s*.778,.219,nose-.068)
+			stroke(edge,edge+Vector3(s*.142,.025,.303),.045,GRILLE)
+			stroke(Vector3(s*.316,.182,tail+.046),Vector3(s*.307,.348,tail+.055),.044,TYRE)
+		elif kind==1:
+			var pos=Vector3(s*.577,.946,tail+.038)
+			box(pos,.133,.361,.057,GRILLE)
+			for i in 3: lens(pos.x,.706+i*.064,tail+.074,.107,.041,RED,5,1.)
+			for j in 3:
+				var z=-.913+j*.071
+				box(Vector3(s*shape(z).x,.855,z),.023,.085,.029,TRIM)
+		elif kind==3:
+			var x=s*.728
+			box(Vector3(x,.884,tail+.048),.17,.339,.051,GRILLE)
+			lens(x,.873,tail+.082,.128,.239,RED,5,1.)
+			lens(x,.891,tail+.085,.125,.043,WHITE,7,1.)
+			box(Vector3(x,.365,tail+.066),.364,.086,.165,TYRE)
+			box(Vector3(x,.415,tail+.076),.308,.017,.127,SATIN)
+			stroke(Vector3(s*w*.994,1.109,.826),Vector3(s*w*.988,.42,.835),.013,TRIM)
+		else:
+			stroke(Vector3(s*.917,.284,-.982),Vector3(s*.917,.284,.92),.029,SATIN,2)
+			stroke(Vector3(s*.714,.646,tail+.02),Vector3(s*.638,.438,tail+.028),.015,TRIM)
+		# Vary the location and proportions of the lower intakes by model.
+		if kind in [0,2]:
+			var yc=[.382,.0,.308,.0][kind]
+			var vent=Vector3(s*.613,yc,nose-.072)
+			box(vent,.253,.129,.022,GRILLE)
+			for row in [-1,1]:
+				box(vent+Vector3(0,row*.022,-.016),.214,.01,.015,TRIM)
+			lens(vent.x,yc+.041,nose-.09,.201,.012,WHITE,3,-1.)
+	if kind==2:
+		box(Vector3(0,.177,nose-.065),1.649,.055,.137,TYRE)
+		box(Vector3(0,.348,tail+.018),1.473,.177,.04,TRIM)
+		for j in range(-2,3):
+			box(Vector3(j*.122,.269,tail+.039),.024,.173,.146,TYRE)
+	else:
+		var high=cab[5]-.083
+		var zz=cab[2]+.086
+		box(Vector3(0,high,zz),.522,.046,.054,GRILLE)
+		lens(0,high,zz+.031,.461,.026,RED,5,1.)
+		if kind!=0:
+			box(Vector3(0,.331,nose-.056),.944,.086,.087,SATIN)
+			for i in range(-3,4):
+				lens(i*.107,.331,nose-.101,.047,.046,TRIM,4,-1.)
+			box(Vector3(0,rear_y-.396,tail+.016),1.416,.029,.035,TRIM)
+		else:
+			box(Vector3(0,.44,tail+.021),1.306,.024,.035,SATIN)

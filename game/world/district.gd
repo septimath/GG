@@ -75,6 +75,7 @@ func populate(id,entry,data):
 				if portal>=0:
 					Metro.place(self,b,groups,entry,portal)
 					continue
+			if Otradnoye.replaces_fixture(key,point): continue
 			add(groups,key,p,yaw)
 			if key=="subway_entrance":
 				for side in [0.,PI]:

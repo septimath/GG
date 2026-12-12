@@ -6,9 +6,12 @@ var region=preload("res://world/region.gd").new()
 var sky=preload("res://world/sky.gd").new()
 var traffic=preload("res://world/mobility.gd").new()
 var ui=preload("res://ui/interface.gd").new()
+var plane=preload("res://world/airplane.gd").new()
 var cam=Camera3D.new()
 var avatar=MeshInstance3D.new()
 var car=MeshInstance3D.new()
+const VehiclePack=preload("res://art/vehicle_pack.gd")
+var drivetrain=preload("res://world/driving.gd").new()
 var lamp=SpotLight3D.new()
 var audio=AudioStreamPlayer.new()
 var active=false
@@ -38,7 +41,7 @@ func _ready():
 		err.text="Не удалось прочитать карту. Перезагрузите страницу."
 		add_child(err)
 		return
-	for node in [sky,city,traffic,cam,avatar,car,ui,audio]: add_child(node)
+	for node in [sky,city,traffic,cam,avatar,car,ui,audio,plane]: add_child(node)
 	city.setup(region)
 	traffic.setup(self)
 	avatar.mesh=Models.human(city.mat,Color("b85330"))
@@ -72,11 +75,12 @@ func _ready():
 	if "--ew-bench" in OS.get_cmdline_user_args():
 		benchmark.call_deferred()
 	elif OS.has_feature("web"):
-		var places={"#fort":6,"#baikonur":7,"#park":8,"#avenue":9,"#shops":10,"#metro":11,"#otrada":12,"#korsakova":13,"#khachaturyana12":14,"#kargopolskaya":15,"#chapel":16,"#sport":17,"#playground":18}
+		var places={"#fort":6,"#baikonur":7,"#park":8,"#avenue":9,"#shops":10,"#metro":11,"#otrada":12,"#korsakova":13,"#khachaturyana12":14,"#kargopolskaya":15,"#chapel":16,"#sport":17,"#playground":18,"#grechaninov":19,"#workout":20,"#vvs":21,"#gym":22,"#fortmetro":23,"#sann17":24}
 		var fragment=JavaScriptBridge.get_interface("window").location.hash
 		if fragment=="#bench": benchmark.call_deferred()
 		elif fragment=="#korsakova-bench": benchmark.call_deferred(13)
 		elif fragment=="#khachaturyana12-bench": benchmark.call_deferred(14)
+		elif fragment=="#biplane": plane.quick_start(self)
 		elif places.has(fragment):
 			ui.atlas.choose(places[fragment])
 			ui.submit()
@@ -91,7 +95,7 @@ func enter(pos):
 	vertical=0.
 	yaw=1.59
 	pitch=.09
-	for spot in [[6,2.48,.185],[7,-.18,.244],[8,-.516,.074],[9,-.512,.085],[10,.98,.23],[11,2.625,.12],[12,.867,-.068],[13,-.62,.37],[14,-2.76,.38],[15,-1.96,.07],[16,-.79,.17],[17,-2.99,.12],[18,-1.03,.018]]:
+	for spot in [[6,2.48,.135],[7,-.18,.244],[8,-.516,.074],[9,-.512,.085],[10,.98,.23],[11,2.625,.12],[12,.867,-.068],[13,-.62,.37],[14,-2.76,.38],[15,-1.96,.07],[16,-.79,.17],[17,-2.99,.12],[18,-1.03,.018],[19,-2.67,.21],[20,-.33,-.055],[21,.54,.145],[22,-1.96,.045],[23,1.056,.234],[24,1.89,.225]]:
 		var coords=ui.atlas.SPOTS[spot[0]]
 		if p.distance_to(region.project(coords[0],coords[1]))<2:
 			yaw=spot[1]
@@ -117,6 +121,7 @@ func refresh():
 	city.update_area(p)
 
 func show_map():
+	plane.stop(self)
 	active=false
 	remove_car()
 	release()
@@ -165,7 +170,10 @@ func configure(key):
 		city.apply_quality(p)
 		frames.clear()
 		frame_time=0
-	if key in ["model"] and car.visible: car.mesh=Models.car(city.mat,ui.paint.color,s.model==1)
+	if key=="model" and car.visible:
+		VehiclePack.mount(car,ui.paint.color,s.model)
+		drivetrain.reset()
+		speed=0.
 	sound()
 	print("EW SETTINGS ",key," ",s[key])
 
@@ -175,11 +183,15 @@ func tell(text):
 	last_message=Time.get_ticks_msec()
 
 func change_view():
-	if driving: cabin=not cabin
+	if plane.active: plane.key(self,KEY_V);return
+	if driving:
+		cabin=not cabin
+		pitch=.0 if cabin else -.21
 	else: third=not third
 	print("EW VIEW ",third," ",cabin)
 
 func fly():
+	if plane.active: return
 	if driving: return
 	flying=not flying
 	vertical=0.
@@ -203,6 +215,7 @@ func sound():
 	else: audio.stop()
 
 func reset_car():
+	if plane.active: return false
 	var best=INF
 	var target
 	var angle
@@ -212,20 +225,27 @@ func reset_car():
 			var a=Vector2(r[0],r[1])
 			var b=Vector2(r[2],r[3])
 			if a.distance_to(b)<5: continue
-			var point=Geometry2D.get_closest_point_to_segment(p,a,b)
+			var base=Geometry2D.get_closest_point_to_segment(p,a,b)
+			if p.distance_to(base)>130: continue
+			var way=traffic.direction_for(a,b,r[4])
+			var dir=a.direction_to(b)
+			if way<0 or (way==0 and dir.dot(Vector2.UP.rotated(-yaw))<0.): dir=-dir
+			var offset=traffic.lane_shift(r[4],way!=0,0)
+			var point=base+Vector2(-dir.y,dir.x)*offset
 			var dist=p.distance_to(point)
 			if dist>=best or dist>120 or not region.contains(point) or city.obstacle(point): continue
+			if traffic.blocked(point,null,4.2) or not drivetrain.free_space(self,point,dir,ui.settings.model): continue
 			best=dist
 			target=point
-			angle=atan2(a.x-b.x,a.y-b.y)
+			angle=atan2(-dir.x,-dir.y)
 	if target==null:
 		tell("Нет свободной дороги в радиусе 120 м")
 		return false
 	car_pos=target
 	car_yaw=angle
-	if cos(car_yaw-yaw)<0: car_yaw+=PI
 	speed=0.
-	car.mesh=Models.car(city.mat,ui.paint.color,ui.settings.model==1)
+	drivetrain.reset()
+	VehiclePack.mount(car,ui.paint.color,ui.settings.model)
 	car.show()
 	if driving:
 		p=car_pos
@@ -233,6 +253,7 @@ func reset_car():
 	return true
 
 func vehicle():
+	if plane.active: return
 	if flying:
 		tell("Для посадки выключите полёт")
 		return
@@ -242,6 +263,7 @@ func vehicle():
 			if region.contains(q) and not city.obstacle(q):
 				p=q
 				driving=false
+				drivetrain.park()
 				speed=0.
 				sound()
 				break
@@ -253,15 +275,16 @@ func vehicle():
 		driving=true
 		lift=0.
 		vertical=0.
-		pitch=-.21
+		pitch=.0 if cabin else -.21
 		yaw=car_yaw
 		lamp.visible=sky.night>.45
 		sound()
-		tell("WASD  вождение   ·   Пробел  тормоз   ·   H  фары   ·   R  сброс   ·   G  выйти")
+		tell("WASD  вождение   ·   Пробел  дрифт   ·   H  фары   ·   R  сброс   ·   G  выйти"+("   ·   Shift  нитро" if ui.settings.model==2 else ""))
 	if ui.options.visible: menu(false)
 	print("EW DRIVE ",driving)
 
 func remove_car():
+	drivetrain.reset()
 	driving=false
 	speed=0
 	car.hide()
@@ -294,6 +317,8 @@ func _input(e):
 			get_viewport().set_input_as_handled()
 			return
 		if ui.options.visible or ui.hud.get_node("Facade").visible: return
+		if k==KEY_B: plane.toggle(self);return
+		if plane.active: plane.key(self,k);return
 		match k:
 			KEY_V: change_view()
 			KEY_F: fly()
@@ -318,6 +343,7 @@ func _input(e):
 					if not flying and lift<=.01: vertical=5.3
 
 func _unhandled_input(e):
+	if plane.active: return
 	if not active or ui.options.visible or ui.hud.get_node("Facade").visible: return
 	if e is InputEventMouseButton and e.pressed and e.button_index==1 and not DisplayServer.is_touchscreen_available():
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
@@ -343,39 +369,26 @@ func walk(dt):
 		if lift==0.: vertical=0.
 
 func drive(dt):
-	var control=axis(KEY_W,KEY_S)
-	var accel=4.7 if ui.settings.model else 5.7
-	if ui.settings.season: accel*=.72
-	speed=move_toward(speed,0. if held(KEY_SPACE) else control*(32. if control>=0. else 9.),dt*(15. if held(KEY_SPACE) else (accel if control else 2.2)))
-	var turn=axis(KEY_A,KEY_D)*clampf(speed*.17,-1.5,1.5)*dt
-	car_yaw+=turn
-	yaw+=turn
-	var dir=Vector2.UP.rotated(-car_yaw)
-	var q=p+dir*speed*dt
-	var nose=q+dir*signf(speed)*2.2
-	if region.contains(q) and region.contains(nose) and not city.obstacle(nose) and not traffic.blocked(nose,null,1.5):
-		p=q
-	else: speed=0.
-	car_pos=p
-	audio.pitch_scale=.8+absf(speed)*.084
+	drivetrain.step(self,dt,axis(KEY_W,KEY_S),axis(KEY_A,KEY_D),held(KEY_SPACE),held(KEY_SHIFT))
 
 func camera():
 	var point=region.point(p,lift)
 	sky.flakes.position=point+Vector3(0,10,0)
 	sky.rain.position=point+Vector3(0,12,0)
+	if plane.active: plane.camera(self);return
 	avatar.visible=third and not driving
 	avatar.position=point
 	avatar.rotation.y=yaw
 	if car.mesh and (driving or car.visible):
-		car.position=region.point(car_pos,.17)
-		car.rotation.y=car_yaw
+		car.position=region.point(car_pos,.115)
 		car.visible=true
 		car.layers=2 if driving and cabin else 1
+		drivetrain.pose(self)
 	cam.rotation=Vector3(pitch,yaw,0)
 	var back=cam.basis.z
 	cam.position=point+Vector3.UP*1.78
 	if driving:
-		if cabin: cam.position=point+Vector3(0,1.53,-.42).rotated(Vector3.UP,car_yaw)
+		if cabin: cam.position=car.to_global(Vector3(-.34,drivetrain.EYE[ui.settings.model],-.42))
 		else: cam.position+=back*7.3+Vector3.UP*.95
 	elif third: cam.position+=back*4.1+Vector3.UP*.63
 	cam.position.y=maxf(cam.position.y,region.altitude(Vector2(cam.position.x,cam.position.z))+.48)
@@ -395,15 +408,18 @@ func _process(delta):
 		ready_ms=Time.get_ticks_msec()-started
 		print("EW WORLD ",ready_ms," ms ",city.loaded.size()," cells")
 	if ready_ms>=0 and not city.failure and not ui.options.visible and not ui.hud.get_node("Facade").visible:
-		yaw+=axis(KEY_LEFT,KEY_RIGHT)*dt*1.6
-		pitch=clampf(pitch+axis(KEY_UP,KEY_DOWN)*dt,-1.42,1.42)
-		if driving: drive(dt)
-		else: walk(dt)
+		if plane.active: plane.tick(self,dt)
+		else:
+			yaw+=axis(KEY_LEFT,KEY_RIGHT)*dt*1.6
+			pitch=clampf(pitch+axis(KEY_UP,KEY_DOWN)*dt,-1.42,1.42)
+			if driving: drive(dt)
+			else: walk(dt)
 		traffic.tick(p,dt)
 	camera()
 	ui.meter.visible=driving and not ui.options.visible
 	ui.note.position.y=ui.hud.size.y-(132 if driving else 72)
-	ui.meter.text="    %03d км/ч       %s   "%[roundi(absf(speed)*3.6),"R" if speed<0 else "D"]
+	if driving: ui.meter.text=drivetrain.meter(speed,ui.settings.model)
+	if plane.active: plane.hud(self)
 	if now-last_message>6500: ui.note.hide()
 	if ready_ms<0:
 		ui.status.text="Подготовка улиц  ·  %d%%"%roundi(100.*city.loaded.size()/maxi(1,city.loaded.size()+city.queue.size()))
@@ -413,6 +429,7 @@ func _process(delta):
 	if ready_ms>=0 and now-last_stats>400:
 		last_stats=now
 		var name_="Авто" if driving else ("Полёт" if flying else "Прогулка")
+		if plane.active: name_="Биплан"
 		var geo=region.geo(p)
 		ui.status.text=" СВАО   /   %s    ·    %03d° "%[name_,posmod(roundi(-rad_to_deg(yaw)),360)]
 		if city.queue.size(): ui.status.text+="  %d/%d"%[city.loaded.size(),city.loaded.size()+city.queue.size()]

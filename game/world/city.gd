@@ -2,6 +2,8 @@ extends Node3D
 const Batch=preload("res://world/batch.gd")
 const Models=preload("res://art/models.gd")
 const PALETTE=["d4c8b5","b88067","e0d5bd","c1c3bd","b8b2a8","c6cccd","c8b79b","d6b99c"]
+const FortNeighbors=preload("res://world/fort_neighbors.gd")
+const Schools=preload("res://world/schools.gd")
 const StreetSolids=preload("res://world/street_solids.gd")
 const DividedRoad=preload("res://world/khachaturyana_road.gd")
 const District=preload("res://world/district.gd")
@@ -23,6 +25,8 @@ var balcony
 var loaded={}
 var queue=[]
 var last=Vector2i(999,999)
+var anchor=Vector2.ZERO
+const FULL_DISTANCE=540.
 var quality=1
 var radius=490
 var edits={}
@@ -63,6 +67,7 @@ func update_area(p):
 	var center=Vector2i((p/64).floor())
 	if last==center: return
 	last=center
+	anchor=p
 	var id=Vector2i((p/256).floor())
 	for key in loaded: update_lod(key,p)
 	queue.clear()
@@ -70,7 +75,8 @@ func update_area(p):
 	for i in range(-r,r+1):
 		for j in range(-r,r+1):
 			var key=id+Vector2i(i,j)
-			if not loaded.has(key) and (Vector2(key)*256+Vector2(128,128)).distance_to(p)<radius+188:
+			var distance=(Vector2(key)*256+Vector2(128,128)).distance_to(p)
+			if distance<radius+188 and (not loaded.has(key) or loaded[key].far and distance<FULL_DISTANCE):
 				queue.append(key)
 	queue.sort_custom(func(a,b):return (Vector2(a)*256+Vector2(128,128)).distance_squared_to(p)<(Vector2(b)*256+Vector2(128,128)).distance_squared_to(p))
 	for key in loaded.keys():
@@ -106,14 +112,16 @@ func pump():
 	var start=Time.get_ticks_usec()
 	while queue.size() and Time.get_ticks_usec()-start<4200:
 		var id=queue.pop_front()
+		var distant=(Vector2(id)*256+Vector2(128,128)).distance_squared_to(anchor)>FULL_DISTANCE*FULL_DISTANCE
 		var data=region.cell(id)
 		if data==null:
 			failure=true
 			continue
+		if loaded.has(id): loaded[id].node.queue_free()
 		var node=Node3D.new()
 		add_child(node)
-		var entry={"node":node,"walls":[],"roads":data[1],"solids":{},"wall_bins":{},"stops":[],"rails":null,"balconies":[],"woods":[],"near":true}
-		if data.size()>4:
+		var entry={"node":node,"walls":[],"roads":data[1],"solids":{},"wall_bins":{},"stops":[],"rails":null,"balconies":[],"woods":[],"near":true,"far":distant}
+		if not distant and data.size()>4:
 			for fixture in data[4]:
 				if fixture[2]=="bus_stop": entry.stops.append(Vector2(fixture[0],fixture[1]))
 		loaded[id]=entry
@@ -130,17 +138,19 @@ func pump():
 				ground.quad(a,b,c,d,(d-a).cross(b-a).normalized())
 		var lamps=[]
 		for line in data[1]: road(ground,line,lamps)
-		for pole in lamps: StreetSolids.fixture(entry.solids,"light",pole)
+		if not distant:
+			for pole in lamps: StreetSolids.fixture(entry.solids,"light",pole)
 		DividedRoad.median(ground,region,id)
 		var surface=ground.attach(node,mat)
 		surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var buildings=Batch.new()
 		var polys=data[0]
-		if id.x in [-6,-5,-4] and id.y in [-3,-2]: polys=Korsakova.remove_overlays(polys)
-		if id.y==5 and id.x in [-6,-7]: polys=Khachaturyana.replace(buildings,entry,polys,region,edits,mat)
-		for poly in polys: building(buildings,entry,poly)
-		buildings.attach(node,mat)
-		district.populate(id,entry,data)
+		if not distant and id.x in [-6,-5,-4] and id.y in [-3,-2]: polys=Korsakova.remove_overlays(polys)
+		if not distant and id.y==5 and id.x in [-6,-7]: polys=Khachaturyana.replace(buildings,entry,polys,region,edits,mat)
+		for poly in polys: building(buildings,entry,poly,distant)
+		var skyline=buildings.attach(node,mat)
+		if distant and skyline: skyline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not distant: district.populate(id,entry,data)
 		index_walls(entry)
 		if entry.balconies.size():
 			var rails=Models.instances(node,balcony,entry.balconies)
@@ -149,22 +159,24 @@ func pump():
 			rails.visibility_range_end=265 if quality==1 else 385
 			rails.visibility_range_end_margin=18
 			entry.balconies.clear()
-		var lamp_group=Models.instances(node,lamp,lamps)
+		var lamp_group=null if distant else Models.instances(node,lamp,lamps)
 		if lamp_group:
 			lamp_group.visibility_range_end=320
 			lamp_group.visibility_range_end_margin=18
 		var poses=[[[],[],[]],[[],[],[]],[[],[],[]]]
-		district.greens(id,data[2])
+		if id==Vector2i(-4,1) and not distant: Schools.greens(poses,region,entry.solids)
+		if not distant: district.greens(id,data[2])
 		for row in data[2]:
 			if row[2]<0 and (district.clearance(Vector2(row[0],row[1])) or OtradnoyeSouth.clearance(Vector2(row[0],row[1]))): continue
 			var h=absf(row[2])
-			if h>=3.:
+			if h>=3. and not distant:
 				StreetSolids.put(entry.solids,Vector2(row[0],row[1]),maxf(.34,h*.023))
 			var seed_=absi(hash(Vector2(row[0],row[1])))
+			if distant and (h<4.5 or seed_%5>=2): continue
 			var tier=0 if row[2]>=0 or seed_%100<30 else (1 if seed_%100<68 else 2)
 			var xf=Transform3D(Basis(Vector3.UP,float(seed_%628)*.01).scaled(Vector3.ONE*h),region.point(Vector2(row[0],row[1])))
 			poses[seed_%3][tier].append(xf)
-			if seed_%4==0:
+			if not distant and seed_%4==0:
 				poses[2][maxi(tier,1)].append(Transform3D(Basis.from_scale(Vector3(2.8,1.7,2.8)),xf.origin+Vector3(1,-.5,1)))
 		for i in 3:
 			var combined=[]
@@ -177,7 +189,7 @@ func pump():
 				grove.multimesh.visible_instance_count=counts[quality]
 				entry.woods.append([grove,i,counts])
 		update_lod(id,Vector2(last)*64+Vector2(32,32))
-		if names:
+		if names and not distant:
 			for row in data[3].slice(0,8):
 				var label=Label3D.new()
 				label.text=row[2]
@@ -216,21 +228,23 @@ func road(b,line,lamps):
 		var yaw=atan2(right.x,right.y)
 		lamps.append(Transform3D(Basis(Vector3.UP,yaw),region.point(a.lerp(d,.5)+right*.9)))
 
-func building(b,entry,poly):
+func building(b,entry,poly,distant=false):
 	var h=poly[0]
 	var pts=PackedVector2Array()
 	var xy=poly[4]
 	for i in range(0,xy.size(),2): pts.append(Vector2(xy[i],xy[i+1]))
 	if District.Metro.shell(pts,h): return
 	var key="%.1f,%.1f"%[xy[0],xy[1]]
-	if KargopolskayaShop.build(b,entry,pts,poly,region,key,edits): return
-	if OtradnoyeNorth.build(b,entry,pts,poly,region,key,edits): return
-	if OtradnoyeSouth.build(b,entry,pts,poly,key,region,edits): return
+	if not distant and FortNeighbors.build(b,entry,pts,poly,key,region,edits,district): return
+	if not distant and KargopolskayaShop.build(b,entry,pts,poly,region,key,edits): return
+	if not distant and OtradnoyeNorth.build(b,entry,pts,poly,region,key,edits): return
+	if not distant and OtradnoyeSouth.build(b,entry,pts,poly,key,region,edits): return
+	if not distant and Schools.build(b,entry,pts,poly,key,region,edits): return
 	var seed_=absi(hash(key))
 	var base=region.altitude(pts[0])
 	var landmark=District.identity(pts,h)
 	var estate=Korsakova.palette(pts,h)
-	if estate>=0:
+	if not distant and estate>=0:
 		# Keep the roof and window rows aligned across the clipped tall wings.
 		# Separate buildings keep their local datum so a hillside cannot float their entrances.
 		base=region.altitude(Korsakova.datum(estate) if h in [88.,92.] else Korsakova.center(pts))
@@ -245,7 +259,7 @@ func building(b,entry,poly):
 		"panel": h=52.5
 	var special=landmark in ["fort","baikonur","stage","shops","retail"]
 	var top=base+h
-	var refined=landmark=="" and estate<0 and lowrise.eligible(pts,h,poly[1],poly[3].size())
+	var refined=not distant and landmark=="" and estate<0 and lowrise.eligible(pts,h,poly[1],poly[3].size())
 	var tint=Color(PALETTE[seed_%PALETTE.size()])
 	if poly[2]!="": tint=Color(poly[2]).lerp(Color("ccbeb0"),.44)
 	if landmark in ["panel","tower"]: tint=Color("d4d2c8")
@@ -279,7 +293,7 @@ func building(b,entry,poly):
 			var up=Vector3.UP*(top-bottom)
 			var n=(up.cross(d-a)).normalized()
 			var width=p.distance_to(q)
-			if estate>=0:
+			if not distant and estate>=0:
 				Korsakova.facade(b,a,d,n,up,base,estate,tint,ring,region)
 				continue
 			if refined:
@@ -287,7 +301,7 @@ func building(b,entry,poly):
 				continue
 			var blank=h>=16 and width<14.8 and not special
 			var pattern=0 if landmark=="panel" else seed_%15
-			if h>=11 and h<92 and not special and not blank and width>14 and rings.size()==1:
+			if not distant and h>=11 and h<92 and not special and not blank and width>14 and rings.size()==1:
 				var outward=n
 				if Geometry2D.is_point_in_polygon((p+q)*.5+Vector2(n.x,n.z)*.2,ring): outward=-n
 				var basis=Basis(Vector3.UP,atan2(outward.x,outward.z))
@@ -303,7 +317,7 @@ func building(b,entry,poly):
 			b.kind=Vector2(8 if blank else (12 if special else 2),pattern)
 			if special and landmark=="shops": b.kind=Vector2(9,0)
 			b.quad(a,d,d+up,a+up,n,Vector2(0,bottom-base),Vector2(maxf(1,roundf(width/3.25))*3.25,h))
-			if h>12 and width>7:
+			if not distant and h>12 and width>7:
 				b.box((a+d)*.5+up,Vector3(width,.38,.32),tint.lightened(.14),atan2(p.y-q.y,q.x-p.x))
 	entry.walls.append([rings,key,tint,h])
 	b.kind=Vector2(17,3) if refined else Vector2(3 if h==0 else 4,0)

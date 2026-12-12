@@ -1,4 +1,5 @@
 extends Node3D
+const VehiclePack=preload("res://art/vehicle_pack.gd")
 const DividedRoad=preload("res://world/khachaturyana_road.gd")
 const Models=preload("res://art/models.gd")
 var game
@@ -23,7 +24,7 @@ func setup(g):
 	bus_mesh=Models.bus(g.city.mat)
 	rng.seed=1252558
 	for c in ["e3e0db","46566c","9c3c32","dab33c","34393b","a6b8c6"]:
-		cars.append(Models.car(g.city.mat,Color(c),cars.size()%3==0))
+		cars.append(VehiclePack.traffic(Color(c),cars.size()%4))
 		people.append(Models.human(g.city.mat,Color(c),true,people.size()))
 
 func clear():
@@ -194,6 +195,7 @@ func tick(p,dt):
 			agents.remove_at(i)
 			continue
 		count[a.kind]+=1
+		if game.drivetrain.recover_agent(game,a,dt): continue
 		var r=a.route
 		var dir=r[0].direction_to(r[1])
 		if a.bus and at_stop(a,dir,dt): continue

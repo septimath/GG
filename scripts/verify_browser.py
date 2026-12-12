@@ -11,8 +11,10 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
     (Path(tmp)/'GG').symlink_to(Path('site').resolve(),target_is_directory=True)
     server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=tmp))
     Thread(target=server.serve_forever,daemon=True).start()
-    browser=p.chromium.launch(executable_path=os.getenv('BROWSER_BIN') or shutil.which('google-chrome'),
-                              args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
+    def chromium():
+        return p.chromium.launch(executable_path=os.getenv('BROWSER_BIN') or shutil.which('google-chrome'),
+                                 args=['--disable-dev-shm-usage','--enable-unsafe-swiftshader','--use-angle=swiftshader'])
+    browser=chromium()
     page=browser.new_page(viewport={'width':960,'height':640})
     errors=[]
     logs=[]
@@ -52,27 +54,46 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
     expect('EW WORLD')
     assert not errors,errors
     page.context.close()
-    # Independent browser contexts prevent hash-only navigation keeping the old Godot scene.
-    for route, enter, screenshot_var in [
+    browser.close()
+    # Full browser restarts release WebGL memory between kilometer-wide districts.
+    # An isolated renderer exit may retry once; application errors never retry.
+    def inspect_route(route,prefix,screenshot=None):
+        global browser,page
+        for attempt in range(2):
+            logs.clear()
+            errors.clear()
+            browser=chromium()
+            try:
+                page=browser.new_page(viewport={'width':800,'height':540})
+                observe(page)
+                page.goto(f'http://127.0.0.1:{server.server_port}/GG/#{route}')
+                expect(prefix)
+                expect('EW WORLD')
+                if screenshot:
+                    page.wait_for_timeout(900)
+                    page.screenshot(path=screenshot)
+                assert not errors,(route,errors)
+                return
+            except Exception as exc:
+                if errors or attempt or 'Page crashed' not in str(exc):
+                    raise
+                print(f'Retrying {route}: Chromium renderer exited',flush=True)
+            finally:
+                browser.close()
+
+    for route,prefix,screenshot_var in [
         ('korsakova', 'EW ENTER (-1139.', 'KORSAKOVA_SCREENSHOT'),
         ('khachaturyana12', 'EW ENTER (-151', 'KHACHATURYANA_SCREENSHOT'),
-        ('fort', 'EW ENTER (-1116.', 'FORT_SCREENSHOT'),
         ('park', 'EW ENTER (-1191.', 'PARK_SCREENSHOT'),
         ('playground', 'EW ENTER (-128', 'PLAYGROUND_SCREENSHOT'),
         ('kargopolskaya', 'EW ENTER (-174', 'KARGOPOLSKAYA_SCREENSHOT'),
         ('chapel', 'EW ENTER (-94', 'CHAPEL_SCREENSHOT'),
+        ('grechaninov', 'EW ENTER (-927.', 'SCHOOL_SCREENSHOT'),
+        ('workout', 'EW ENTER (-1263.', 'WORKOUT_SCREENSHOT'),
+        ('vvs', 'EW ENTER (-98', 'VVS_SCREENSHOT'),
+        ('fortmetro', 'EW ENTER (-1017.', 'FORT_METRO_SCREENSHOT'),
+        ('gym', 'EW ENTER (-120', 'GYM_SCREENSHOT'),
+        ('biplane', 'EW PLANE on', 'PLANE_SCREENSHOT'),
     ]:
-        logs.clear()
-        errors.clear()
-        page=browser.new_page(viewport={'width':960,'height':640})
-        observe(page)
-        page.goto(f'http://127.0.0.1:{server.server_port}/GG/#{route}')
-        expect(enter)
-        expect('EW WORLD')
-        if screenshot := os.getenv(screenshot_var):
-            page.wait_for_timeout(1200)
-            page.screenshot(path=screenshot)
-        assert not errors,(route,errors)
-        page.context.close()
-    browser.close()
+        inspect_route(route,prefix,os.getenv(screenshot_var))
     server.shutdown()

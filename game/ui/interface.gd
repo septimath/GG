@@ -106,11 +106,17 @@ func setup(game):
 			var place=button(places,["ТЦ  FORT","Байконур","Парк · сцена","Аллея"][i-6],atlas.choose.bind(i))
 			place.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	button(v,"Сквер  ·  Аэропорт",atlas.choose.bind(18))
+	button(v,"Сквер  ·  Воркаут",atlas.choose.bind(20))
+	button(v,"Сквер  ·  Тренажёры",atlas.choose.bind(22))
+	button(v,"Хачатуряна, 15Б  ·  ТЦ ВВС",atlas.choose.bind(21))
+	button(v,"FORT  ·  вход со стороны метро",atlas.choose.bind(23))
+	button(v,"Санникова, 17",atlas.choose.bind(24))
 	button(v,"Метро «Отрадное»",atlas.choose.bind(11))
 	button(v,"Отрада  ·  мост через Лихоборку",atlas.choose.bind(12))
 	button(v,"ЖК  ·  Римского-Корсакова, 11",atlas.choose.bind(13))
 	button(v,"Каргопольская, 14  ·  магазин",atlas.choose.bind(15))
 	button(v,"Декабристов  ·  часовня",atlas.choose.bind(16))
+	button(v,"Школа Гречанинова",atlas.choose.bind(19))
 	button(v,"Хачатуряна  ·  спорткомплекс",atlas.choose.bind(17))
 	button(v,"Хачатуряна, 12к1  ·  Титаник",atlas.choose.bind(14))
 	button(v,"Хачатуряна  ·  витрины",atlas.choose.bind(10))
@@ -168,7 +174,7 @@ func setup(game):
 	button(row2,"FPS  F3",func():stats.visible=not stats.visible)
 	label(menu,"WASD  ·  движение      Shift  ·  бег\nПробел ×2  ·  полёт      Ctrl  ·  быстрее\nПробел / Shift  ·  высота     C  ·  фасад",14,MUTED)
 	label(menu,"ГАРАЖ",13,MINT)
-	choice(menu,"model","Кузов",["Седан","Кроссовер"],0)
+	choice(menu,"model","Кузов",["Седан","Внедорожник","Спорткар","Пикап"],0)
 	paint=ColorPickerButton.new()
 	paint.color=Color("297699")
 	paint.custom_minimum_size.y=32
@@ -179,7 +185,10 @@ func setup(game):
 	button(cars,"На дорогу  R",root.reset_car)
 	button(cars,"Удалить",root.remove_car)
 	choice(menu,"audio","Двигатель",["Без звука","Со звуком"],0)
-	label(menu,"G  ·  вход / выход      H  ·  фары\nПробел  ·  ручной тормоз",14,MUTED)
+	label(menu,"G  ·  вход / выход      H  ·  фары\nПробел  ·  дрифт      Shift  ·  нитро (спорткар)",14,MUTED)
+	label(menu,"АВИАЦИЯ",13,MINT)
+	button(menu,"Биплан  ·  войти / выйти  B",root.plane.toggle.bind(root))
+	label(menu,"W / S  ·  газ      Пробел / Shift  ·  тангаж\nA / D  ·  крен      Q / E  ·  курс\nX  ·  горизонт      L  ·  посадка\nR  ·  на полосу      V  ·  камера",14,MUTED)
 	button(menu,"Обновить окружение",root.refresh)
 	options.hide()
 	var edit=VBoxContainer.new()
@@ -280,7 +289,7 @@ func layout():
 	panel.text="Меню" if w<480 else "Настройки   Esc"
 	rect(panel,w-95 if w<480 else w-178,15,78 if w<480 else 162,42)
 	rect(options,w-minf(362,w),0,minf(362,w),h)
-	rect(meter,w*.5-99,h-70,198,46)
+	rect(meter,w*.5-150,h-70,300,46)
 	rect(hud.get_node("Facade"),w*.5-110,h*.5-116,220,232)
 	var i=0
 	for k in touch:

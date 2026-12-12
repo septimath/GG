@@ -91,6 +91,9 @@ func run():
 		if i==17 and not require(g.city.obstacle(Vector2(-1607.85,1451.43))!=null,"sports hall collision"):return
 		if i==18 and not require(g.city.obstacle(Vector2(-1274,904))!=null
 			and g.city.obstacle(Vector2(-1257.5,900))!=null,"playground tower and aircraft solids"):return
+		if i==19:
+			var school=g.city.obstacle(Vector2(-907,358))
+			if not require(school!=null and school[3]>8.,"school shell and entrance collision"):return
 
 		if i==13:
 			var blocks=0
@@ -129,6 +132,10 @@ func run():
 					await process_frame
 					if n>=45 and g.city.queue.is_empty(): break
 				if not require(g.traffic.agents.size()>10 and not g.city.queue.size(),"simulation"):return
+			var far_cells=0
+			for entry in g.city.loaded.values():
+				if entry.far: far_cells+=1
+			if not require(far_cells>0,"distant lightweight layer prepared"):return
 		g.show_map()
 	print("EW TEST OK")
 	quit()
