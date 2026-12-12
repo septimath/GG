@@ -1,0 +1,185 @@
+extends RefCounted
+## Canopy belts observed from public panorama viewpoints; not individual surveys.
+## X/Z meters in the map grid. See docs/otradnoye-greens.md.
+const Fixtures=preload("res://world/street_solids.gd")
+const Divided=preload("res://world/khachaturyana_road.gd")
+const South=preload("res://world/otradnoye_south.gd")
+const Models=preload("res://art/models.gd")
+# Bounds + density zones: dark roofs of trees around open play/sports clearings,
+# narrower residential planting screens, and the 12k2 understory.
+const ZONES=[
+	[Vector2i(-1448,823),Vector2i(-1131,1143),[
+		Vector2(-1433,1055),Vector2(-1299,823),Vector2(-1216,852),Vector2(-1250,935),
+		Vector2(-1317,965),Vector2(-1286,1042),Vector2(-1350,1143),Vector2(-1448,1118)]],
+	[Vector2i(-1280,844),Vector2i(-1098,1105),[
+		Vector2(-1244,850),Vector2(-1098,884),Vector2(-1145,981),Vector2(-1197,1105),
+		Vector2(-1280,1080),Vector2(-1221,972),Vector2(-1253,935)]],
+	[Vector2i(-1451,1093),Vector2i(-1195,1238),[
+		Vector2(-1432,1093),Vector2(-1354,1119),Vector2(-1255,1093),
+		Vector2(-1195,1120),Vector2(-1280,1225),Vector2(-1447,1238),Vector2(-1451,1160)]],
+	[Vector2i(-1328,604),Vector2i(-1217,817),[
+		Vector2(-1226,605),Vector2(-1217,616),Vector2(-1301,787),Vector2(-1321,817),
+		Vector2(-1328,800),Vector2(-1284,707)]],
+	[Vector2i(-1495,1362),Vector2i(-1331,1490),[
+		Vector2(-1420,1362),Vector2(-1384,1363),Vector2(-1331,1370),Vector2(-1347,1480),
+		Vector2(-1416,1490),Vector2(-1495,1459),Vector2(-1442,1434),Vector2(-1427,1412)]],
+	[Vector2i(-1098,270),Vector2i(-895,407),[
+		Vector2(-1097,393),Vector2(-1055,354),Vector2(-1020,318),Vector2(-984,295),
+		Vector2(-946,275),Vector2(-907,271),Vector2(-899,286),Vector2(-944,308),
+		Vector2(-978,331),Vector2(-1017,357),Vector2(-1050,382),Vector2(-1084,407)]],
+]
+const SHRUB_BEDS=[
+	[Vector2(-1422,1379),Vector2(-1395,1421),2.7],
+	[Vector2(-1239,645),Vector2(-1310,782),6.5],
+]
+const GRID=9
+const COVERAGE=[71,83,65,100,66,85]
+var cache={}
+var crowns=[]
+var remote_crowns=[]
+var shrub_mesh
+
+func setup(mat,distant):
+	remote_crowns=distant
+	for variety in 2: crowns.append(Models.infill_tree(mat,variety))
+	shrub_mesh=Models.infill_shrub(mat)
+
+func zones_for(id:Vector2i)->Array:
+	var lo=id*256
+	var hi=lo+Vector2i(256,256)
+	var active=[]
+	for k in ZONES.size():
+		var z=ZONES[k]
+		if z[0].x>=hi.x or z[1].x<=lo.x or z[0].y>=hi.y or z[1].y<=lo.y: continue
+		active.append([k,Rect2(Vector2(z[0]),Vector2(z[1]-z[0])),PackedVector2Array(z[2])])
+	return active
+
+# Only the selected panorama-backed belts are processed. Inspect neighboring source
+# records because a path or footprint at a tile seam can belong to either cell.
+func survey(id:Vector2i,source,district,local)->Array:
+	if cache.has(id): return cache[id]
+	var active=zones_for(id)
+	if active.is_empty(): return []
+	var lo=id*256
+	var hi=lo+Vector2i(256,256)
+	var scope=Rect2(Vector2(lo)-Vector2.ONE*16.,Vector2.ONE*288.)
+	var roads=[]
+	var masks=[]
+	var devices=[]
+	var neighbors=[]
+	for x in range(-1,2):
+		for z in range(-1,2):
+			var key=id+Vector2i(x,z)
+			var data=source.cell(key)
+			if data==null: continue
+			for row in data[1]:
+				var a=Vector2(row[0],row[1])
+				var d=Vector2(row[2],row[3])
+				var w:float=row[4]
+				var divided=Divided.direction_for(a,d,w)!=0
+				if divided: w=Divided.WIDTH
+				var limit=w*.5+(1.65 if w>=6. else .0)+1.8
+				var bounds=Rect2(a,Vector2.ZERO).expand(d).grow(limit)
+				if bounds.intersects(scope): roads.append([a,d,limit*limit,bounds])
+			for row in data[0]:
+				var pts=PackedVector2Array()
+				var bounds=Rect2(Vector2(row[4][0],row[4][1]),Vector2.ZERO)
+				for i in int(row[3][0]):
+					var p=Vector2(row[4][2*i],row[4][2*i+1])
+					pts.append(p)
+					bounds=bounds.expand(p)
+				bounds=bounds.grow(2.5)
+				if bounds.intersects(scope): masks.append([bounds,pts])
+			if data.size()>4:
+				for row in data[4]:
+					var p=Vector2(row[0],row[1])
+					if not scope.has_point(p): continue
+					var clearance:float={"subway_entrance":8.,"bus_stop":4.5,"playground":11.5,"soccer":21.,"basketball":13.,"table_tennis":7.,"skateboard":15.}.get(row[2],3.)
+					devices.append([p,clearance*clearance])
+			var plants=local if key==id and local!=null else data[2]
+			if key!=id or local==null: district.greens(key,plants)
+			for row in plants:
+				if absf(row[2])<3.: continue
+				var p=Vector2(row[0],row[1])
+				if scope.has_point(p): neighbors.append(p)
+	var plants=[]
+	for i in range(floori(lo.x/float(GRID)),ceili(hi.x/float(GRID))):
+		for j in range(floori(lo.y/float(GRID)),ceili(hi.y/float(GRID))):
+			var seed_=absi(hash(Vector2i(i+187,j-409)))
+			var p=Vector2(i*GRID+1.15+float(seed_%29)*.155,j*GRID+1.15+float(floori(seed_/31.)%29)*.155)
+			if Vector2i((p/256.).floor())!=id: continue
+			var zone=zone_at(p,active)
+			if zone<0 or seed_%100>=COVERAGE[zone]: continue
+			if not open(p,roads,masks,devices,district): continue
+			var near=false
+			for q in neighbors:
+				if p.distance_squared_to(q)<16.5:
+					near=true
+					break
+			# Compact bushes are uncommon and alternate with open mown ground.
+			var low=seed_%19==0
+			if near and not low: continue
+			var h=1.04+float(seed_%101)*.0076 if low else 7.4+float(seed_%101)*.067
+			if zone==4 and not low: h=minf(h,10.2)
+			if zone==3 and not low: h=maxf(h*1.38,11.)
+			plants.append([p,h,seed_,low,zone])
+	for bed in SHRUB_BEDS:
+		var a:Vector2=bed[0]
+		var d:Vector2=bed[1]
+		var stride:float=bed[2]
+		var n=Vector2(-(d-a).y,(d-a).x).normalized()
+		for i in floori(a.distance_to(d)/stride):
+			var p=a.move_toward(d,i*stride)+n*sin(i*3.2)*1.6
+			if Vector2i((p/256.).floor())!=id or not open(p,roads,masks,devices,district): continue
+			plants.append([p,1.05+float(i%4)*.17,21+i*139,true,-1])
+	cache[id]=plants
+	return plants
+
+func zone_at(p:Vector2,active:Array)->int:
+	for z in active:
+		if z[1].has_point(p) and Geometry2D.is_point_in_polygon(p,z[2]): return z[0]
+	return -1
+
+func open(p:Vector2,roads:Array,masks:Array,devices:Array,district)->bool:
+	if district.clearance(p) or South.clearance(p): return false
+	for row in roads:
+		if row[3].has_point(p) and Geometry2D.get_closest_point_to_segment(p,row[0],row[1]).distance_squared_to(p)<row[2]:
+			return false
+	for row in masks:
+		if not row[0].has_point(p): continue
+		var pts:PackedVector2Array=row[1]
+		if Geometry2D.is_point_in_polygon(p,pts): return false
+		for i in pts.size():
+			if Geometry2D.get_closest_point_to_segment(p,pts[i-1],pts[i]).distance_squared_to(p)<5.76:
+				return false
+	for row in devices:
+		if p.distance_squared_to(row[0])<row[1]: return false
+	return true
+
+func quality_changed(entry,quality:int)->void:
+	if entry.far: return
+	for row in entry.get("infill",[]):
+		row[0].multimesh.mesh=remote_crowns[row[1]] if quality==0 or not entry.near else crowns[row[1]]
+
+func populate(id:Vector2i,entry,source,district,local,quality:int)->void:
+	var groups=[[],[],[]]
+	for row in survey(id,source,district,null if entry.far else local):
+		var p:Vector2=row[0]
+		var h:float=row[1]
+		var seed_:int=row[2]
+		var low:bool=row[3]
+		if entry.far and (low or seed_%3==2): continue
+		var shape=2 if low else int(seed_%5<(4 if p.y<450. else 2))
+		var width=1.28 if low else .84+float(seed_%100)*.0034
+		if row[4]==3: width*=1.12
+		var basis=Basis(Vector3.UP,float(seed_%628)*.01).scaled(Vector3(h*width,h,h*width))
+		groups[shape].append(Transform3D(basis,source.point(p)))
+		if not low and not entry.far:
+			Fixtures.put(entry.solids,p,maxf(.32,h*.026))
+	for k in groups.size():
+		if groups[k].is_empty(): continue
+		var mesh=shrub_mesh if k==2 else (remote_crowns[k] if entry.far or quality==0 else crowns[k])
+		var grove=Models.instances(entry.node,mesh,groups[k])
+		grove.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if k==2: grove.visibility_range_end=110.
+		elif not entry.far: entry.get_or_add("infill",[]).append([grove,k])

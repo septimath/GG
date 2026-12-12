@@ -8,6 +8,7 @@ const Schools=preload("res://world/schools.gd")
 const StreetSolids=preload("res://world/street_solids.gd")
 const DividedRoad=preload("res://world/khachaturyana_road.gd")
 const District=preload("res://world/district.gd")
+const GreenInfill=preload("res://world/otradnoye_greens.gd")
 const Korsakova=preload("res://world/korsakova.gd")
 const Khachaturyana=preload("res://world/khachaturyana.gd")
 const Lowrise=preload("res://world/lowrise.gd")
@@ -15,6 +16,7 @@ const KargopolskayaShop=preload("res://world/kargopolskaya_shop.gd")
 const OtradnoyeSouth=preload("res://world/otradnoye_south.gd")
 const OtradnoyeNorth=preload("res://world/otradnoye_north.gd")
 var lowrise=Lowrise.new()
+var green=GreenInfill.new()
 var district
 var region
 var mat=ShaderMaterial.new()
@@ -51,6 +53,7 @@ func setup(source):
 	for i in 3:
 		trees.append(Models.tree(leaves,i))
 		far_trees.append(Models.tree(leaves,i,true))
+	green.setup(leaves,far_trees)
 	district=District.new(region,mat)
 	lamp=Models.lamp(mat)
 	balcony=Models.balcony(mat)
@@ -94,6 +97,7 @@ func update_lod(id,p):
 	var near=(Vector2(id)*256+Vector2(128,128)).distance_to(p)<[0,255,375][quality]
 	if entry.near==near: return
 	entry.near=near
+	green.quality_changed(entry,quality)
 	for pair in entry.woods:
 		pair[0].cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pair[0].multimesh.mesh=trees[pair[1]] if near else far_trees[pair[1]]
@@ -145,6 +149,9 @@ func pump():
 		var surface=ground.attach(node,mat)
 		surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var buildings=Batch.new()
+		if not distant:
+			entry.paving=[]
+			buildings.paving=entry.paving
 		var polys=data[0]
 		if not distant and id.x in [-6,-5,-4] and id.y in [-3,-2]: polys=Korsakova.remove_overlays(polys)
 		if not distant and id.y==5 and id.x in [-6,-7]: polys=Khachaturyana.replace(buildings,entry,polys,region,edits,mat)
@@ -168,6 +175,7 @@ func pump():
 		if not distant:
 			Schools.scene_trees(id,poses,region,entry.solids)
 			district.greens(id,data[2])
+		green.populate(id,entry,region,district,data[2],quality)
 		for row in data[2]:
 			if row[2]<0 and (district.clearance(Vector2(row[0],row[1])) or OtradnoyeSouth.clearance(Vector2(row[0],row[1])) or Schools.clearance(Vector2(row[0],row[1]))): continue
 			var h=absf(row[2])

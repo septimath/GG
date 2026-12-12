@@ -20,6 +20,7 @@ const STAGE=Vector2(-1176.65,988.05)
 const STORE=Vector2(-1643.2,1319.75)
 var region
 var mat
+var paved=[]
 var props={}
 var cars=[]
 
@@ -61,6 +62,7 @@ func owns(id,p):
 	return Vector2i((p/256).floor())==id
 
 func populate(id,entry,data):
+	paved=entry.get_or_add("paving",[])
 	var parent=entry.node
 	var b=Batch.new()
 	var groups={}
@@ -114,6 +116,7 @@ func populate(id,entry,data):
 
 # Paving follows the DEM. Subdivision prevents the forecourts cutting through slopes.
 func paving(b,center,angle,size,col,height=.04,kind=10):
+	paved.append([center,size*.5,angle])
 	var nx=ceili(size.x/5.)
 	var nz=ceili(size.y/5.)
 	b.kind=Vector2(kind,0)

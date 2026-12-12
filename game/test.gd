@@ -77,6 +77,30 @@ func run():
 			var wall=g.city.obstacle(landmarks[i][0])
 			if not require(wall and is_equal_approx(wall[3],landmarks[i][1]),"landmark "+str(i)):return
 		if i==7 and not require(g.city.district.props.has("metro_0") and g.city.district.props.has("bus_stop"),"transit"):return
+		if i==22:
+			# Let the near-only batches finish without tying the test to frame time.
+			var lawn=g.lawn
+			var eye=g.cam.position
+			for offset in [0.,4.2,0.]:
+				for tick in 90:
+					lawn.follow(g.city,eye+Vector3.RIGHT*offset,true)
+					if lawn.cursor==lawn.offsets.size(): break
+				if not require(lawn.visible and lawn.poses.size()>0 and lawn.poses.size()==lawn.multimesh.visible_instance_count
+					and lawn.poses.size()<=lawn.multimesh.instance_count,"bounded summer lawn"):return
+				for slot in lawn.poses.size():
+					var owner=lawn.owners[slot]
+					if not require(lawn.patches[Vector2i(owner.x,owner.y)][owner.z]==slot,"moving lawn slot"):return
+					var root_pos=lawn.poses[slot].origin
+					var pos=Vector2(root_pos.x,root_pos.z)
+					if not require(is_equal_approx(root_pos.y,g.region.altitude(pos))
+						and not lawn.blocked(pos,lawn.masks,[]) and not g.city.district.clearance(pos),
+						"lawn follows terrain and avoids paths and courts"):return
+			climate.season=3
+			g.configure("season")
+			await process_frame
+			if not require(not lawn.visible,"no winter grass"):return
+			climate.season=1
+			g.configure("season")
 		if i==12:
 			if not require(g.city.obstacle(Vector2(-2081.4,2034.2))!=null,"river barrier"):return
 			for span in g.city.district.Otrada.BRIDGES:
@@ -97,6 +121,19 @@ func run():
 		if i==17 and not require(g.city.obstacle(Vector2(-1607.85,1451.43))!=null,"sports hall collision"):return
 		if i==18 and not require(g.city.obstacle(Vector2(-1274,904))!=null
 			and g.city.obstacle(Vector2(-1257.5,900))!=null,"playground tower and aircraft solids"):return
+		if i==18:
+			var trees=0
+			var shrubs=0
+			for x in range(-7,-2):
+				for z in range(1,6):
+					var id=Vector2i(x,z)
+					for row in g.city.green.survey(id,g.region,g.city.district,null):
+						if row[3]: shrubs+=1
+						else: trees+=1
+						if not require(Vector2i((row[0]/256.).floor())==id,"infill owns one cell"): return
+						if id==Vector2i(-5,3) and not row[3] and not require(g.city.prop_hit(row[0]),"new tree trunk solidity"):return
+			print("EW GREEN ",trees," trees ",shrubs," shrubs")
+			if not require(trees>=280 and trees<=465 and shrubs>=12 and shrubs<=62,"planting budget"):return
 		if i==19:
 			var school=g.city.obstacle(Vector2(-907,358))
 			if not require(school!=null and school[3]>8.,"school shell and entrance collision"):return
@@ -159,6 +196,7 @@ func run():
 					await process_frame
 					if n>=45 and g.city.queue.is_empty(): break
 				if not require(g.traffic.agents.size()>10 and not g.city.queue.size(),"simulation"):return
+				if q==0 and not require(not g.lawn.visible,"no grass on economy"):return
 			var far_cells=0
 			for entry in g.city.loaded.values():
 				if entry.far: far_cells+=1

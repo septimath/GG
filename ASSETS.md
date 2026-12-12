@@ -66,3 +66,5 @@ Godot Engine 4.8, © Godot Engine contributors, MIT, https://godotengine.org/lic
 Граница Отрадного для обработки низких зданий: [OpenStreetMap relation 445282](https://www.openstreetmap.org/relation/445282), © OpenStreetMap contributors, ODbL 1.0. Адресная сверка и допущения — в [журнале малых зданий](docs/otradnoye-lowrise.md).
 
 Пестеля, 5 и 9А и Декабристов, 26А: контуры OSM, заново сделанная геометрия фасадов и дворов. Адресные снимки служат для сверки, не входят в игровые данные. Ссылки, даты и границы точности в [журнале школ](docs/otradnoye-schools.md).
+
+Озеленение Отрадного: [панорамная сверка](docs/otradnoye-greens.md) описывает визуальные ориентиры. Посадки и геометрия оригинальные; панорамы и спутниковые снимки в игру не включены.

@@ -5,6 +5,7 @@ var count = 0
 var kind = Vector2(4,0)
 var tint = Color.WHITE
 var stride = 0.
+var paving # Only set for near buildings with handmade school/chapel aprons.
 
 func _init():
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -19,6 +20,10 @@ func vertex(p,n,uv):
 	count+=1
 
 func quad(a,b,c,d,n,u=Vector2.ZERO,v=Vector2.ONE):
+	if n.y==1. and paving!=null and (kind.x==1. or kind.x==10.):
+		var x=Vector2(b.x-a.x,b.z-a.z)
+		var z=Vector2(d.x-a.x,d.z-a.z)
+		paving.append([Vector2(a.x+c.x,a.z+c.z)*.5,Vector2(x.length(),z.length())*.5,-x.angle()])
 	vertex(a,n,u)
 	vertex(b,n,Vector2(v.x,u.y))
 	vertex(c,n,v)

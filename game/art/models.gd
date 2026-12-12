@@ -164,6 +164,40 @@ static func tree(mat,variant,far=false):
 			b.quad(p-x+y,p+x+y,p+x-y,p-x-y,x.cross(y).normalized())
 	return b.mesh(mat)
 
+# Lightweight infill: 6 canopy planes and just four permanent, low-poly
+# branches. Shares the seasonal material with original trees.
+static func infill_tree(mat,variant):
+	var b=Batch.new()
+	var wood=Color("706052") if variant==0 else Color("b7b2a1")
+	var foliage=Color("677d4a") if variant==0 else Color("6f874c")
+	b.box(Vector3(0.,.29,0.),Vector3(.036,.58,.034),wood)
+	for i in 4:
+		var d=Vector3.RIGHT.rotated(Vector3.UP,TAU*i/4.+.32)
+		var a=Vector3.UP*(.25+.054*i)
+		var e=Vector3.UP*(.64+.034*i)+d*.18
+		limb(b,a,e,.015,.0026,wood)
+	for i in 6:
+		var u=Vector3.RIGHT.rotated(Vector3.UP,i*2.4)
+		var p=Vector3.UP*(.56+i*.052)+u*(.1 if i<4 else .029)
+		var right=u*(.244 if variant==0 else .208)
+		var up=Vector3.UP.rotated(u,(-1 if i%2==0 else 1)*.4)*(.19+.009*i)
+		b.kind=Vector2(7,variant)
+		b.tint=foliage.darkened(.16-.024*i)
+		b.quad(p-right+up,p+right+up,p+right-up,p-right-up,right.cross(up).normalized())
+	return b.mesh(mat)
+
+static func infill_shrub(mat):
+	var b=Batch.new()
+	for i in 4:
+		var d=Vector3.RIGHT.rotated(Vector3.UP,i*2.39)
+		var p=Vector3.UP*.49+d*.17
+		var right=d*.50
+		var up=Vector3.UP.rotated(d,.45)*.49
+		b.kind=Vector2(7,2 if i==3 else 0)
+		b.tint=Color("6b8447").darkened(.083*i)
+		b.quad(p-right+up,p+right+up,p+right-up,p-right-up,right.cross(up).normalized())
+	return b.mesh(mat)
+
 static func lamp(mat):
 	var b=Batch.new()
 	b.box(Vector3(0,4,0),Vector3(.13,8,.13),Color("68737b"))

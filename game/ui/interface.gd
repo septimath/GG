@@ -123,6 +123,7 @@ func setup(game):
 	button(v,"Школа № 1554 · Пестеля, 5",atlas.choose.bind(28))
 	button(v,"Школа № 1554 · Пестеля, 9А",atlas.choose.bind(29))
 	button(v,"Декабристов, 26А · отделение № 950",atlas.choose.bind(30))
+	button(v,"Северный бульвар · зелёная полоса",atlas.choose.bind(31))
 	button(v,"Хачатуряна  ·  спорткомплекс",atlas.choose.bind(17))
 	button(v,"Хачатуряна, 12к1  ·  Титаник",atlas.choose.bind(14))
 	button(v,"Хачатуряна  ·  витрины",atlas.choose.bind(10))

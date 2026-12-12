@@ -97,6 +97,8 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         ('vvs', 'EW ENTER (-98', 'VVS_SCREENSHOT'),
         ('fortmetro', 'EW ENTER (-1017.', 'FORT_METRO_SCREENSHOT'),
         ('gym', 'EW ENTER (-120', 'GYM_SCREENSHOT'),
+        ('sann17', 'EW ENTER (-1195.', 'SANNIKOVA_GREEN_SCREENSHOT'),
+        ('severnygreen', 'EW ENTER (-929.', 'SEVERNY_GREEN_SCREENSHOT'),
         ('biplane', 'EW PLANE on', 'PLANE_SCREENSHOT'),
     ]:
         inspect_route(route,prefix,os.getenv(screenshot_var))
