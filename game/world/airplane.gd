@@ -12,6 +12,7 @@ const LIMIT=640.
 const JET_CRUISE=120.
 const JET_BOOST=285.
 const BASE_FOV=72.
+const Wreck=preload("res://world/aircraft_wreck.gd")
 var launch:Vector2
 var along:Vector2
 var heading:float
@@ -36,7 +37,18 @@ var cockpit=false
 var orbit=0.
 var chase=Basis.IDENTITY
 var impact=false
+var wall_impact:=false
+var impact_point:=Vector2.ZERO
+var crash_fx:Node3D
 var briefing=""
+var road_landing:Dictionary={}
+var road_phase=0 # 1: fly to entry, 2: descend along road, 3: ground rollout
+var road_elapsed=0.
+var road_entry_ready=false
+const ROAD_RADIUS=590.
+const ROAD_ROLLOUT=31.
+const ROAD_ENTRY=165.
+
 
 func _ready():
 	hide()
@@ -53,10 +65,186 @@ func quick_start(g,kind:int=0):
 func inside(region,q:Vector2)->bool:
 	return region.contains(q) or (region.contains(q+Vector2(0,.03)) and region.contains(q-Vector2(0,.03)))
 
-func reserves(_g,_q:Vector2,_kind:int,_bus:bool)->bool:
-	# Dedicated sites never hold traffic on the surrounding road lanes.
-	return false
+func reserves(g,q:Vector2,kind:int,bus:bool)->bool:
+	if road_phase<2 or (grounded and speed<.1) or (road_phase==2 and g.lift>9.): return false
+	var offset:Vector2=q-road_landing.p
+	var d:Vector2=road_landing.dir
+	var extra=4.5 if bus else 2.0
+	return absf(offset.cross(d))<SPANS[selected]+extra and offset.dot(d)>-18.-extra and offset.dot(d)<ROAD_ROLLOUT+extra
 
+func road_loaded(g,q:Vector2)->bool:
+	return g.city.loaded.has(Vector2i((q/256.).floor()))
+
+func road_window(g,p:Vector2,d:Vector2,roads:Array)->bool:
+	var side=d.orthogonal()
+	var height:float=g.region.altitude(p)
+	var nearby=[]
+	for line in roads:
+		if absf(line.dir.dot(d))<.985: continue
+		if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,line.a,line.b))<45.*45.:
+			nearby.append(line)
+	# Check the whole contact/rollout corridor, not just a point at touchdown.
+	for metre in range(-12,37,4):
+		var q=p+d*metre
+		if not road_loaded(g,q) or not inside(g.region,q): return false
+		if absf(g.region.altitude(q)-height)>2.3: return false
+		var paved=false
+		for line in nearby:
+			if q.distance_squared_to(Geometry2D.get_closest_point_to_segment(q,line.a,line.b))<1.8*1.8:
+				paved=true
+				break
+		if not paved: return false
+		for x in [0.,-SPANS[selected],SPANS[selected]]:
+			if g.city.obstacle(q+side*x): return false
+	return true
+
+func road_plan(g)->Dictionary:
+	var roads=[]
+	var origin:Vector2=g.p
+	for key in g.city.loaded:
+		if (Vector2(key)*256.+Vector2(128.,128.)).distance_to(origin)>ROAD_RADIUS+190.: continue
+		for r in g.city.loaded[key].roads:
+			if r[4]<(7.5 if selected==1 else 6.): continue
+			var a=Vector2(r[0],r[1])
+			var b=Vector2(r[2],r[3])
+			if a.distance_squared_to(b)<4.: continue
+			roads.append({"a":a,"b":b,"dir":a.direction_to(b),"width":float(r[4])})
+	var trials=[]
+	for line in roads:
+		var mid=Geometry2D.get_closest_point_to_segment(origin,line.a,line.b)
+		if mid.distance_squared_to(origin)>ROAD_RADIUS*ROAD_RADIUS: continue
+		for offset in [0.,-36.,36.,-72.,72.]:
+			var q=Geometry2D.get_closest_point_to_segment(mid+line.dir*offset,line.a,line.b)
+			if q.distance_squared_to(origin)>ROAD_RADIUS*ROAD_RADIUS: continue
+			# Leave the FORT plaza, lots and approaches to ordinary traffic.
+			if q.distance_squared_to(g.city.district.FORT)<187.*187.: continue
+			trials.append({"p":q,"dir":line.dir,"width":line.width,"d2":q.distance_squared_to(origin)})
+	trials.sort_custom(func(a,b):return a.d2<b.d2)
+	var seen={}
+	for site in trials:
+		var p:Vector2=site.p
+		var cell=Vector3i(floori(p.x/5.),floori(p.y/5.),roundi(fposmod(site.dir.angle(),PI)*5.))
+		if seen.has(cell): continue
+		seen[cell]=true
+		var dir:Vector2=site.dir
+		var forward=-Vector2(attitude.z.x,attitude.z.z)
+		# Prefer the direction with the smaller repositioning turn.
+		if dir.dot(forward)<0.: dir=-dir
+		for d in [dir,-dir]:
+			var entry=p-d*ROAD_ENTRY
+			if not inside(g.region,entry): continue
+			if not road_window(g,p,d,roads): continue
+			var y:float=g.region.altitude(p)+.05+site.width*.009+HUBS[selected]
+			var clear=true
+			for i in range(12,int(ROAD_ENTRY)+34,8):
+				var t=p-d*i
+				if not road_loaded(g,t):
+					clear=false
+					break
+				var sample_y=y+minf(i*.42,ROAD_ENTRY*.42)
+				for lateral in [0.,-SPANS[selected],SPANS[selected]]:
+					var sample=t+d.orthogonal()*lateral
+					var wall=g.city.obstacle(sample,false)
+					var obstacle_y:float=g.region.altitude(sample)+(float(wall[3]) if wall else 0.)
+					if obstacle_y+2.>sample_y:
+						clear=false
+						break
+				if not clear: break
+			if clear:
+				return {"p":p,"dir":d,"entry":entry,"y":y,"width":site.width}
+	return {}
+
+func start_road_approach(g):
+	if grounded:
+		g.tell("Самолёт уже на земле")
+		return
+	if road_phase in [1,2]:
+		g.tell("Заход на дорогу  ·  W — отменить")
+		return
+	road_landing=road_plan(g)
+	if road_landing.is_empty():
+		g.tell("Рядом нет достаточно прямой и свободной дороги для посадки")
+		print("EW ROAD no safe road")
+		return
+	road_phase=1
+	road_elapsed=0.
+	road_entry_ready=false
+	assistance=0
+	throttle=.22
+	g.tell("Заход на ближайшую свободную дорогу  ·  W — отменить")
+	print("EW ROAD approach ",road_landing.p)
+
+func cancel_road(g,message:String):
+	road_phase=0
+	road_landing={}
+	assistance=0
+	rates=Vector3.ZERO
+	g.tell(message)
+	print("EW ROAD cancel")
+
+func entry_clearance(g,from:Vector2,angle:float)->float:
+	var d=Vector2.UP.rotated(-angle)
+	var required=-INF
+	var look=clampf(speed*1.9,14.,75.)
+	for fraction in [.25,.50,.75,1.]:
+		var q=from+d*look*fraction
+		for lateral in [0.,-SPANS[selected],SPANS[selected]]:
+			var p=q+d.orthogonal()*lateral
+			var wall=g.city.obstacle(p,false)
+			var y:float=g.region.altitude(p)+(float(wall[3]) if wall else 0.)
+			required=maxf(required,y+9.)
+	return required
+
+func route_to_road(g,dt:float,jet:bool):
+	road_elapsed+=dt
+	if road_elapsed>150.:
+		cancel_road(g,"Не удалось зайти на дорогу. Управление возвращено")
+		return
+	var d:Vector2=road_landing.dir
+	var target:Vector2=road_landing.p
+	var entry:Vector2=road_landing.entry
+	var from:Vector2=g.p
+	var road_heading=atan2(-d.x,-d.y)
+	var waypoint=entry-d*28.
+	var aim:Vector2=waypoint-from
+	var remain=(target-from).dot(d)
+	var cross=(from-target).dot(d.orthogonal())
+	var aim_heading=atan2(-aim.x,-aim.y)
+	var target_y:float
+	var target_speed:float
+	if road_phase==1:
+		var distance=aim.length()
+		var entry_y:float=road_landing.y+ROAD_ENTRY*.42
+		target_y=maxf(entry_y+minf(from.distance_to(entry)*.12,50.),g.region.altitude(from)+65.)
+		target_speed=clampf(distance*.40,5.,38. if jet else 28.)
+		if distance<12.: road_entry_ready=true
+		if road_entry_ready:
+			var corrected=d*34.-d.orthogonal()*clampf(cross,-30.,30.)*.8
+			aim_heading=atan2(-corrected.x,-corrected.y)
+			target_speed=14. if jet else 12.
+		if remain<ROAD_ENTRY+15. and remain>ROAD_ENTRY-28. and absf(cross)<12. and absf(angle_difference(g.yaw,road_heading))<.5 and absf(position.y-entry_y)<19.:
+			road_phase=2
+			g.tell("Финальный заход  ·  W — отменить")
+	else:
+		var corrected=d*21.-d.orthogonal()*clampf(cross,-20.,20.)*.72
+		aim_heading=atan2(-corrected.x,-corrected.y)
+		target_y=road_landing.y+clampf(remain*.42-1.6,-2.0,75.)
+		target_speed=clampf(maxf(remain,0.)*.16,10. if jet else 9.,23. if jet else 18.)
+		if remain < -12. or absf(cross)>26.:
+			cancel_road(g,"Заход прерван, дорога вне траектории")
+			return
+	if road_phase==1: target_y=maxf(target_y,entry_clearance(g,from,g.yaw))
+	var yaw_delta=angle_difference(g.yaw,aim_heading)
+	g.yaw+=clampf(yaw_delta,-1.65*dt,1.65*dt)
+	speed=move_toward(speed,target_speed,dt*(48. if speed>target_speed else 14.))
+	var vertical:float=clampf((target_y-position.y)*1.12,-speed*.54,speed*.55)
+	if road_phase==2:
+		vertical=clampf(vertical-minf(speed*.39,maxf(2.2,remain)*.17),-speed*.54,speed*.50)
+	var pitch=asin(clampf(vertical/maxf(speed,1.),-.85,.85))
+	var bank=clampf(yaw_delta*.32,-.45,.45)*(1. if road_phase==1 else clampf(remain/48.,0.,1.))
+	var desired=Basis(Vector3.UP,g.yaw)*Basis(Vector3.RIGHT,pitch)*Basis(Vector3.BACK,bank)
+	attitude=attitude.slerp(desired,1.-exp(-dt*6.))
+	throttle=.17
 func find_launch(g,home:Vector2)->bool:
 	var site=Pads.nearest(g.region,home,Pads.ROOF if selected==2 else Pads.STRIP)
 	if site.is_empty(): return false
@@ -146,6 +334,8 @@ func relocate(g):
 		g.city.update_area(g.p)
 
 func reset(g,approach=false):
+	road_landing={}
+	road_phase=0
 	var helicopter=selected==2
 	g.p=launch+along*APPROACH if approach and not helicopter else launch
 	g.lift=15. if approach and helicopter else (6. if approach else 0.)
@@ -160,6 +350,7 @@ func reset(g,approach=false):
 	grounded=not approach
 	assistance=2 if approach else 0
 	impact=false
+	wall_impact=false
 	rates=Vector3.ZERO
 	g.yaw=heading
 	g.pitch=0.
@@ -201,9 +392,12 @@ func key(g,k):
 	match k:
 		KEY_V: cockpit=not cockpit
 		KEY_R: reset(g)
-		KEY_L: reset(g,true)
+		KEY_L:
+			if selected==2: reset(g,true)
+			else: start_road_approach(g)
 		KEY_X:
 			if not grounded:
+				if road_phase in [1,2]: cancel_road(g,"Заход отменён. Ручное управление")
 				assistance=0
 				attitude=Basis(Vector3.UP,g.yaw)
 				rates=Vector3.ZERO
@@ -228,6 +422,9 @@ func tick(g,dt):
 	for i in n:
 		step(g,dt/n,power,pitch_input,roll_input,turn,boost_requested)
 		if impact:
+			if wall_impact:
+				crash_into_obstacle(g)
+				return
 			reset(g)
 			briefing="Возврат к месту старта   ·   W — взлёт"
 			break
@@ -235,6 +432,30 @@ func tick(g,dt):
 	models[selected].animate(dt,absf(speed),throttle,visual_turn,pitch_input)
 	if selected==1: models[selected].set_afterburner(boost)
 	g.cam.fov=lerpf(g.cam.fov,BASE_FOV+10.*boost,1.-exp(-dt*3.8))
+
+func crash_into_obstacle(g):
+	var inbound:Vector3=-attitude.z
+	var away:=Vector2(-inbound.x,-inbound.z)
+	var previous_position:Vector2=g.p
+	var safe_point:=Wreck.nearby_ground(g,impact_point,away,previous_position)
+	if crash_fx==null:
+		crash_fx=Wreck.new()
+		g.add_child(crash_fx)
+	var center:Vector3=position-inbound*.45
+	crash_fx.start(g.region,g.city,center,inbound,selected)
+	var witness:Vector2=Vector2(center.x,center.z)-safe_point
+	g.release()
+	stop(g,false)
+	g.p=safe_point
+	g.yaw=atan2(-witness.x,-witness.y) if witness.length_squared()>.1 else g.yaw
+	g.pitch=-.105
+	g.third=previous[3]
+	g.lift=clampf(center.y-g.region.altitude(safe_point),1.45,6.5)
+	g.vertical=-1.7
+	impact=false
+	wall_impact=false
+	g.tell("Вы покинули самолёт  ·  B — выбрать новую площадку")
+	print("EW PILOT EXIT ",g.p)
 
 func stream_lead() -> Vector2:
 	if not active or selected!=1 or grounded or speed<85.: return Vector2.ZERO
@@ -245,9 +466,15 @@ func step(g,dt,power,pitch_input,roll_input,turn,boost_requested=false):
 		helicopter_step(g,dt,power,pitch_input,roll_input,turn)
 		return
 	var jet=selected==1
-	var boosting:bool=jet and boost_requested and not grounded and g.lift>12. and assistance!=2
+	var boosting:bool=jet and boost_requested and not grounded and g.lift>12. and assistance!=2 and road_phase==0
 	boost=move_toward(boost,1. if boosting else 0.,dt*(2.7 if boosting else 4.))
 	var climb_pitch=.83 if jet else .66
+	if road_phase in [1,2] and power>0.:
+		cancel_road(g,"Заход отменён. Ручное управление")
+		throttle=.58
+	if road_phase==3 and power>0.:
+		road_phase=0
+		road_landing={}
 	if assistance==2 and power>0:
 		assistance=1
 		throttle=1.
@@ -270,7 +497,9 @@ func step(g,dt,power,pitch_input,roll_input,turn,boost_requested=false):
 	var sink=0.
 	if not grounded:
 		if assistance==1 and (pitch_input or roll_input or turn or power<0): assistance=0
-		if assistance==2:
+		if road_phase in [1,2]:
+			route_to_road(g,dt,jet)
+		elif assistance==2:
 			var remain=(launch+along*11.-g.p).dot(along)
 			# Short assisted approach, then flare and brake. W cancels.
 			var slope=clampf(g.lift/maxf(remain+2.,1.),.19,.68)
@@ -294,13 +523,17 @@ func step(g,dt,power,pitch_input,roll_input,turn,boost_requested=false):
 				attitude=Basis(Vector3.UP,attitude.x.y*clampf(attitude.y.y,0.,1.)*.47*dt)*attitude
 				attitude=attitude.orthonormalized()
 			sink=clampf((14.-speed)*.65,0.,6.)
-		if absf(attitude.z.y)<.98: g.yaw=atan2(attitude.z.x,attitude.z.z)
+		if road_phase not in [1,2] and absf(attitude.z.y)<.98: g.yaw=atan2(attitude.z.x,attitude.z.z)
 	var vel=-attitude.z*speed
 	var target=g.p+Vector2(vel.x,vel.z)*dt
 	if not inside(g.region,target):
 		impact=true
 		return
 	floor_y=get_floor(g,target)
+	if road_phase>=2:
+		var offset:Vector2=target-road_landing.p
+		if absf(offset.cross(road_landing.dir))<road_landing.width*.5 and absf(offset.dot(road_landing.dir))<ROAD_ROLLOUT+5.:
+			floor_y=g.region.altitude(target)+.05+road_landing.width*.009+HUBS[selected]
 	var next_y=floor_y if grounded else position.y+(vel.y-sink)*dt
 	if next_y-floor_y>LIMIT:
 		next_y=floor_y+LIMIT
@@ -309,7 +542,11 @@ func step(g,dt,power,pitch_input,roll_input,turn,boost_requested=false):
 			rates=Vector3.ZERO
 			g.tell("Верхняя граница полёта")
 	if not grounded and next_y<=floor_y:
-		if not on_strip(target):
+		var road_touchdown=false
+		if road_phase==2:
+			var offset:Vector2=target-road_landing.p
+			road_touchdown=absf(offset.cross(road_landing.dir))<2.2 and absf(offset.dot(road_landing.dir))<12.
+		if not road_touchdown and not on_strip(target):
 			impact=true
 			return
 		if attitude.y.y<.81 or absf(vel.y-sink)>7.1 or speed>(32. if jet else 26.):
@@ -321,6 +558,9 @@ func step(g,dt,power,pitch_input,roll_input,turn,boost_requested=false):
 		next_y=floor_y
 		rates=Vector3.ZERO
 		g.tell("Мягкая посадка   ·   W — взлететь   ·   R — к старту   ·   B — выйти")
+		if road_touchdown:
+			road_phase=3
+			print("EW ROAD landed ",target)
 		print("EW PLANE landed")
 	# Respect mapped obstacles, including local height above ground. Never
 	# paint or modify surrounding buildings on impact.
@@ -330,6 +570,11 @@ func step(g,dt,power,pitch_input,roll_input,turn,boost_requested=false):
 			var wall=g.city.obstacle(q)
 			if wall and g.region.altitude(q)+maxf(1.,wall[3])>next_y+attitude.x.y*i-.46:
 				impact=true
+				# Buildings have a footprint. Bounds, rough landing and props
+				# keep their existing fallback; helicopters stay unchanged.
+				if not wall[0].is_empty():
+					wall_impact=true
+					impact_point=q
 				return
 	g.p=target
 	g.lift=next_y-floor_y

@@ -107,15 +107,13 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
                 page.wait_for_timeout(200)
             raise AssertionError(('flight telemetry not reached',logs[-15:],errors))
 
-        # A short approach starts already airborne. W cancels the landing
-        # assist; headless tests cover the full ground roll and takeoff.
+        # L no longer moves a grounded plane to a scripted approach:
+        # depart normally and test both pitch keys before real road assistance.
         logs.clear()
-        page.keyboard.press('l')
-        expect('EW PLANE approach')
-        expect('EW WORLD')
         page.keyboard.down('w')
         try:
-            sample(lambda pitch,height: height>=26)
+            expect('EW PLANE airborne')
+            sample(lambda pitch,height: height>=43)
         finally:
             page.keyboard.up('w')
         for key,sign in [('ArrowDown',1),('ArrowUp',-1)]:
@@ -128,10 +126,23 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
                 sample(lambda pitch,height: pitch*sign>=8 and height>=8)
             finally:
                 page.keyboard.up(key)
+        page.keyboard.press('x')
+        logs.clear()
+        page.keyboard.press('l')
+        expect('EW ROAD approach')
+        # Approach can span several city chunks; no world reinitialization.
+        for _ in range(1150):
+            if errors or any(x.startswith('EW ROAD landed') for x in logs): break
+            if any(x.startswith(('EW ROAD cancel','EW PLANE crash')) for x in logs):
+                break
+            page.wait_for_timeout(200)
+        assert any(x.startswith('EW ROAD landed') for x in logs),(logs[-22:],errors)
+        assert not any(x.startswith(('EW WORLD','EW PLANE approach')) for x in logs)
         logs.clear()
         page.keyboard.press('b')
         expect('EW PLANE off')
         expect('EW WORLD')
+        print('EW WEB ROAD LANDING OK',flush=True)
 
     def test_jet_boost():
         page.keyboard.press('1')
@@ -167,8 +178,6 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
             page.keyboard.up('q')
         logs.clear()
         sample(lambda height,speed,boost: height>=60 and 600<speed<1000 and boost==0)
-        page.keyboard.press('l')
-        expect('EW PLANE landed')
         page.keyboard.press('b')
         expect('EW PLANE off')
         print('EW WEB JET BOOST OK',flush=True)

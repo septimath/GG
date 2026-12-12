@@ -164,12 +164,33 @@ func run():
 				a.step(g,.02,1.,1.,0.,0.)
 				if a.attitude.y.y<-.93: inverted=true
 			if not check(inverted and a.attitude.y.y>.75 and not a.impact,"loop"): return
+		# Use a repeatable position independently of the aerobatics case.
+		a.reset(g)
+		if not check(await start(g),"road landing takeoff load"): return
+		for i in 460:
+			a.step(g,.02,1.,0.,0.,0.)
+			if not check(not a.impact,"road landing initial climb"): return
+		var from:Vector2=g.p
+		var asl:float=a.position.y
+		var wait_ms:int=g.ready_ms
+		var saved=g.city.loaded
+		g.city.loaded={}
 		press(KEY_L)
-		if not check(await start(g),"fixed wing approach load"): return
-		for i in 600:
+		g.city.loaded=saved
+		if not check(a.road_phase==0 and g.p==from and not a.impact,"no unsafe road fallback"): return
+		press(KEY_L)
+		if not check(a.road_phase==1 and g.p==from and a.position.y==asl and g.ready_ms==wait_ms,"L does not teleport or reload"): return
+		a.step(g,.02,1.,0.,0.,0.)
+		if not check(a.road_phase==0 and g.p.distance_to(from)<4. and not a.grounded,"W cancels in place"): return
+		press(KEY_L)
+		if not check(a.road_phase==1,"restart road approach"): return
+		var road:Vector2=a.road_landing.p
+		for i in 3000:
+			var before:Vector2=g.p
 			a.step(g,.02,0.,0.,0.,0.)
-			if not check(not a.impact,"fixed wing approach "+str([kind,g.p,g.lift])): return
-		if not check(a.grounded and a.speed<.01 and g.lift<.01,"fixed wing touchdown"): return
+			if not check(not a.impact and before.distance_to(g.p)<6.,"continuous road approach "+str([kind,g.p,g.lift])): return
+			if a.grounded and a.speed<.01: break
+		if not check(a.grounded and a.speed<.01 and g.lift<.01 and a.road_phase==3 and g.p.distance_to(road)<31. and g.p.distance_to(a.launch)>40.,"road touchdown away from original pad"): return
 	a.select(g,2)
 	if not check(await start(g) and a.selected==2 and g.p.distance_to(roof.p)<.01 and a.launch_name==roof.name,"nearest rooftop from original walking origin"): return
 	if not check(absf(a.position.y-(roof.asl+a.HUBS[2]))<.02 and g.lift<.01,"roof is absolute surface, not terrain + roof"): return
