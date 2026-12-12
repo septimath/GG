@@ -1,6 +1,7 @@
 extends RefCounted
 ## Северный бульвар, 7к1. OSM provides the eight corners; the 2025 street view
 ## gives the front bay rhythm, tiled frieze, little clerestory and gate design.
+const General=preload("res://world/school_1411.gd")
 const Models=preload("res://art/models.gd")
 const District=preload("res://world/district.gd")
 const CORNER=Vector2(-905.4,345.2)
@@ -37,6 +38,10 @@ static func greens(poses,source,solids):
 		poses[row[3]][0].append(xf)
 		preload("res://world/street_solids.gd").put(solids,p,.34)
 
+static func clearance(p:Vector2)->bool:
+	# One generated tree stands in the staircase of 11. Keep mapped trees.
+	return p.distance_squared_to(Vector2(-697,157))<.5
+
 static func matches(pts:PackedVector2Array,poly)->bool:
 	if pts.size()!=8 or poly[3].size()!=1 or poly[1]!=0. or poly[0]!=11.: return false
 	if pts[0].distance_squared_to(CORNER)>54.*54.: return false
@@ -51,11 +56,15 @@ static func matches(pts:PackedVector2Array,poly)->bool:
 	return true
 
 static func build(batch,entry,pts,poly,key,source,edits)->bool:
-	if not matches(pts,poly): return false
+	var campus=General.identify(pts,poly)
+	if campus<0 and not matches(pts,poly): return false
 	var m=new()
 	m.b=batch
 	m.region=source
 	m.parent=entry.node
+	if campus>=0:
+		General.build(m,entry,pts,key,edits,campus)
+		return true
 	m.tint=Color(edits[key]) if edits.has(key) else PEARL
 	m.yaw=-ALONG.angle()
 	m.origin=source.point(CORNER)

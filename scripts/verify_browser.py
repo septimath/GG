@@ -89,6 +89,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         ('kargopolskaya', 'EW ENTER (-174', 'KARGOPOLSKAYA_SCREENSHOT'),
         ('chapel', 'EW ENTER (-94', 'CHAPEL_SCREENSHOT'),
         ('grechaninov', 'EW ENTER (-927.', 'SCHOOL_SCREENSHOT'),
+        ('school962', 'EW ENTER (-1959.', 'SCHOOL962_SCREENSHOT'),
         ('workout', 'EW ENTER (-1263.', 'WORKOUT_SCREENSHOT'),
         ('vvs', 'EW ENTER (-98', 'VVS_SCREENSHOT'),
         ('fortmetro', 'EW ENTER (-1017.', 'FORT_METRO_SCREENSHOT'),

@@ -23,6 +23,8 @@
 | [Школа Гречанинова](https://septimath.github.io/GG/#grechaninov) | Северный бульвар, 7к1, плиточный фасад и синий вход |
 | [Тренажёры в сквере](https://septimath.github.io/GG/#gym) | Навесы над тренажёрами и теннисными столами |
 | [Санникова, 17](https://septimath.github.io/GG/#sann17) | Жилой фасад и лоджии рядом с FORT |
+| [Школа № 1411, Северный, 1А](https://septimath.github.io/GG/#school1411) и [Северный, 11](https://septimath.github.io/GG/#school1411b) | Два разных фасада по адресным фотографиям |
+| [Школа № 962](https://septimath.github.io/GG/#school962) | Алтуфьевское шоссе, 12к1, крыльцо и спортзал |
 | [ТЦ ВВС](https://septimath.github.io/GG/#vvs) | Витражи соседнего с FORT центра, Хачатуряна, вл. 15Б |
 | [Парк · сцена](https://septimath.github.io/GG/#park) | Деревянные экраны, подиум, софиты и площадка перед сценой |
 | [Аллея](https://septimath.github.io/GG/#avenue) | Стела «Журавли нашей памяти» и главная дорожка сквера |

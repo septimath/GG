@@ -3,6 +3,7 @@ const Batch=preload("res://world/batch.gd")
 const Models=preload("res://art/models.gd")
 const PALETTE=["d4c8b5","b88067","e0d5bd","c1c3bd","b8b2a8","c6cccd","c8b79b","d6b99c"]
 const FortNeighbors=preload("res://world/fort_neighbors.gd")
+const Alt12=preload("res://world/general_school_alt12.gd")
 const Schools=preload("res://world/schools.gd")
 const StreetSolids=preload("res://world/street_solids.gd")
 const DividedRoad=preload("res://world/khachaturyana_road.gd")
@@ -167,7 +168,7 @@ func pump():
 		if id==Vector2i(-4,1) and not distant: Schools.greens(poses,region,entry.solids)
 		if not distant: district.greens(id,data[2])
 		for row in data[2]:
-			if row[2]<0 and (district.clearance(Vector2(row[0],row[1])) or OtradnoyeSouth.clearance(Vector2(row[0],row[1]))): continue
+			if row[2]<0 and (district.clearance(Vector2(row[0],row[1])) or OtradnoyeSouth.clearance(Vector2(row[0],row[1])) or Schools.clearance(Vector2(row[0],row[1]))): continue
 			var h=absf(row[2])
 			if h>=3. and not distant:
 				StreetSolids.put(entry.solids,Vector2(row[0],row[1]),maxf(.34,h*.023))
@@ -235,6 +236,7 @@ func building(b,entry,poly,distant=false):
 	for i in range(0,xy.size(),2): pts.append(Vector2(xy[i],xy[i+1]))
 	if District.Metro.shell(pts,h): return
 	var key="%.1f,%.1f"%[xy[0],xy[1]]
+	if not distant and Alt12.build(b,entry,pts,poly,key,region,edits): return
 	if not distant and FortNeighbors.build(b,entry,pts,poly,key,region,edits,district): return
 	if not distant and KargopolskayaShop.build(b,entry,pts,poly,region,key,edits): return
 	if not distant and OtradnoyeNorth.build(b,entry,pts,poly,region,key,edits): return
