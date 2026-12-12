@@ -27,6 +27,7 @@ var touch={}
 var settings={}
 var quality
 var hour_picker
+var aircraft_picker
 var spawn
 var zoom_box
 var banner
@@ -200,8 +201,11 @@ func setup(game):
 	choice(menu,"audio","Двигатель",["Без звука","Со звуком"],0)
 	label(menu,"G  ·  вход / выход      H  ·  фары\nПробел  ·  дрифт      Shift  ·  нитро (спорткар)",14,MUTED)
 	label(menu,"АВИАЦИЯ",13,MINT)
-	button(menu,"Биплан  ·  подать на улицу / выйти  B",root.plane.toggle.bind(root))
+	aircraft_picker=choice(menu,"aircraft","Техника",["Кукурузник","Су-27 · игровой","Вертолёт"],0)
+	button(menu,"На площадку / выйти   ·   B",root.plane.toggle.bind(root))
+	label(menu,"Самолёты: короткая полоса\nВертолёт: площадка на крыше",14,MUTED)
 	label(menu,"W / S  ·  газ       A / D  ·  крен       Q / E  ·  курс\nСтрелка вниз или Пробел  ·  нос вверх\nСтрелка вверх или Shift  ·  нос вниз\nX  ·  горизонт      L  ·  заход на посадку\nR  ·  к старту      V  ·  камера",14,MUTED)
+	label(menu,"Вертолёт: W/S  ·  подъём / снижение\nВверх/Вниз  ·  вперёд / назад\nВлево/Вправо или A/D  ·  поворот",14,MUTED)
 	button(menu,"Обновить окружение",root.refresh)
 	options.hide()
 	var edit=VBoxContainer.new()

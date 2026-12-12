@@ -80,3 +80,5 @@ Godot Engine 4.8, © Godot Engine contributors, MIT, https://godotengine.org/lic
 - Внешние фото использованы только для сверки [ВДНХ и телебашни](docs/vdnh-landmarks.md), [ЖК Green Park](docs/greenpark.md), [входа в сквер](docs/otradnoye-park.md) и [террас у Байконура](docs/northern-terrace.md). Все новые игровые меши и материалы оригинальные.
 
 - Яндекс Панорамы использованы как референсы для [фасадов Green Park](docs/greenpark.md), [фонтана](docs/greenpark-fountain.md), [храма Успения](docs/dormition-green-park.md) и [Хачатуряна, 7](docs/khachaturyana-7.md). Панорамы и изображения вывесок не входят в игру; знаки, геометрия и материалы в сцене построены заново.
+
+- Авиационная техника: оригинальные сетки, процедурные материалы и анимации EarthWalk. [Ракурс общего силуэта самолёта](https://3.bp.blogspot.com/-vano6tnqNfA/WBQAJ5_uvUI/AAAAAAABH4E/5NJ-QLv7yjE1ABlAL6hK63heqzdED03JACLcB/s1600/Su-27%2Bin%2BLipetsk%2BAir%2BBase%2B1.jpg) и [галерея внешнего вида гражданского вертолёта](https://www.helikopterrundflug.ch/en/docs/show/39/helicopter-ecureuil-as-350-h-125) служили только визуальными ориентирами; файлы не включены.

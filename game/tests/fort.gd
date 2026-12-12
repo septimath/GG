@@ -30,6 +30,20 @@ func run():
 		m.interact(g)
 		if spot==6: g.show_map()
 
+	# Boundary cases that used to fall outside the rotated forecourt mask.
+	var parking_center:Vector2=m.street(Vector2(0.,42.5))
+	var parking_mask=[]
+	var bin_id=Vector2i((g.city.district.FORT/256.).floor())
+	for box in g.city.loaded[bin_id].get("paving",[]):
+		if box[1]==Vector2(85.,42.5):
+			parking_mask.append(box)
+	if not check(parking_mask.size()==1 and g.lawn.blocked(parking_center,parking_mask,[]),"whole asphalt parcel masks grass"): return
+	for sample in [Vector2(-69.,64.),Vector2(72.,72.),Vector2(-80.,80.),Vector2(75.,46.)]:
+		var point:Vector2=m.street(sample)
+		g.lawn.collect(g.city,point)
+		if not check(g.lawn.blocked(point,g.lawn.masks,[]),"no lawn between parking bays"): return
+	if not check(not g.lawn.blocked(m.street(Vector2(87.,42.5)),parking_mask,[]),"lawn mask stops at the asphalt boundary"): return
+
 	var guide=g.ui.guide
 	if not check(g.city.prop_hit(m.street(Vector2(11*3.06,18.72))),"marked spaces in front of FORT"): return
 	for i in 2:

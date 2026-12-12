@@ -103,6 +103,15 @@ func cockpit():
 		var ry=Vector3(.345*side,-.229,.943)
 		for edge in [[fx,rx],[fx,fy],[rx,ry],[fy,ry]]: tube(edge[0],edge[1],.012,TEAL,-1.,5)
 		tube(Vector3(.441*side,.008,.78),Vector3(.441*side,.008,.90),.021,SILVER)
+		# Recessed hinge plates and a small boarding tread beneath the cabin.
+		for z in [.40,.79]:
+			b.box(Vector3(.448*side,.292,z),Vector3(.055,.065,.12),DARK)
+			b.box(Vector3(.474*side,.292,z-.035),Vector3(.014,.035,.023),SILVER)
+		for z in [.57,.87]:
+			tube(Vector3(.338*side,-.421,z),Vector3(.559*side,-.593,z),.012,TEAL,-1.,5)
+		b.box(Vector3(.537*side,-.591,.72),Vector3(.18,.032,.35),SILVER)
+		for z in [.59,.67,.75,.83]:
+			b.box(Vector3(.537*side,-.572,z),Vector3(.155,.012,.022),DARK)
 		for j in 3:
 			var p=Vector3((.323-j*.024)*side,.001,1.37+j*.102)
 			tube(p,p+Vector3(-.018*side,.225,.083),.025,WHITE if j==1 else RED)

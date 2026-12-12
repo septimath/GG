@@ -184,6 +184,9 @@ func parking_edge():
 
 func approach(groups):
 	parking_edge()
+	# The surface below is one asphalt plot. Register its precise outline
+	# before the narrow parking markings, so grass never leaks between bays.
+	district.paved.append([ground(0.,42.5),Vector2(85.,42.5),YAW])
 	# A neutral asphalt field sits BELOW existing OSM drive aisles. Paving
 	# and paint use the game's DEM subdivision, not a single floating plane.
 	b.kind=Vector2(1,4)

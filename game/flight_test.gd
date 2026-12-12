@@ -1,5 +1,8 @@
 extends SceneTree
-# Deterministic flight-mode check. Run with --headless --path game --script res://flight_test.gd.
+# Deterministic streamed-world regression:
+# godot --headless --path game --script res://flight_test.gd
+const Pads=preload("res://world/flight_pads.gd")
+
 func _initialize():
 	run.call_deferred()
 
@@ -27,85 +30,127 @@ func press(k):
 	key(k,true)
 	key(k,false)
 
-func street(g,home):
+func takeoff(g):
 	var a=g.plane
-	if not a.active or not a.visible or g.p.distance_to(home)>120. or g.city.obstacle(g.p): return false
-	for entry in g.city.loaded.values():
-		for line in entry.roads:
-			if line[4]<6.: continue
-			var p=Vector2(line[0],line[1])
-			var q=Vector2(line[2],line[3])
-			if g.p.distance_to(Geometry2D.get_closest_point_to_segment(g.p,p,q))>.1: continue
-			var dot=p.direction_to(q).dot(a.along)
-			var way=g.traffic.direction_for(p,q,line[4])
-			if absf(dot)>.999 and way*dot>=0.: return true
-	return false
+	var took=-1.
+	key(KEY_W,true)
+	for i in 260:
+		a.tick(g,.02)
+		if a.impact or g.ready_ms<0: break
+		if not a.grounded:
+			took=(i+1)*.02
+			break
+	key(KEY_W,false)
+	return took
+
+func each_site(g,a):
+	for kind in [0,1,2]:
+		var sites=Pads.all(g.region,Pads.ROOF if kind==2 else Pads.STRIP)
+		if not check(sites.size()==10,"ten sites per type"): return false
+		var local=0
+		for site in sites:
+			if site.local: local+=1
+			g.p=site.p
+			a.select(g,kind)
+			a.toggle(g)
+			var model_id="%d / %s"%[kind,site.name]
+			if not check(await start(g) and a.active and g.p.distance_to(site.p)<.01 and a.launch_name==site.name,"site spawn: "+model_id): return false
+			var lifted=-1.
+			for i in 350:
+				a.step(g,.02,1.,0.,0.,0.)
+				if not a.grounded and lifted<0.: lifted=(i+1)*.02
+				if not check(not a.impact,"clear departure: "+model_id): return false
+			if not check(not a.grounded and g.lift>25.,"sustained climb: "+model_id): return false
+			if kind!=2 and not check(lifted>=3. and lifted<=5.,"takeoff interval: "+model_id): return false
+			a.reset(g,true)
+			if not check(await start(g),"approach ready: "+model_id): return false
+			for i in 600:
+				a.step(g,.02,0.,0.,0.,0.)
+				if not check(not a.impact,"clear approach: "+model_id): return false
+			if not check(a.grounded and a.speed<.01 and absf(g.lift)<.01,"stable touchdown: "+model_id): return false
+			if kind==2 and not check(absf(a.position.y-(site.asl+a.HUBS[2]))<.02,"coincident deck/skids: "+model_id): return false
+			a.stop(g)
+		if not check(local==5,"five per site type in Otradnoye"): return false
+	return true
 
 func run():
 	var g=load("res://main.tscn").instantiate()
 	root.add_child(g)
 	await process_frame
 	var a=g.plane
-	# Normal B at Kargopolskaya, then a deliberately unavailable road layer.
 	g.enter(g.region.project(37.591702,55.863354))
 	if not check(await start(g),"walking load"): return
 	var home=g.p
-	var camera=Vector2(g.yaw,g.pitch)
+	var saved_view=Vector2(g.yaw,g.pitch)
 	g.change_view()
+	var strip=Pads.nearest(g.region,home,0)
+	var roof=Pads.nearest(g.region,home,1)
+	if not check(not strip.is_empty() and not roof.is_empty(),"typed pad lookup"): return
 	press(KEY_B)
-	if not check(street(g,home) and g.p.distance_to(home)<40.,"B on local street"): return
-	if not check(a.reserves(g,g.p+a.along*12.,0,false) and not a.reserves(g,g.p+a.along*80.,0,false),"short traffic hold"): return
-	var here=g.p
+	if not check(await start(g) and a.active and a.visible and g.p.distance_to(strip.p)<.01 and a.launch_name==strip.name,"B uses nearest fixed-wing strip"): return
+	if not check(not a.reserves(g,g.p,0,false) and absf(a.position.y-(strip.asl+a.HUBS[0]))<.02,"no traffic hold, correct surface"): return
 	press(KEY_R)
-	if not check(await start(g) and g.p.distance_to(here)<.1,"local retry"): return
-	press(KEY_B)
-	if not check(await start(g) and not a.active and g.p==home and g.third and camera==Vector2(g.yaw,g.pitch),"walking view restored"): return
-	var saved=g.city.loaded
-	g.city.loaded={}
-	press(KEY_B)
-	g.city.loaded=saved
-	if not check(not a.active and g.p==home and g.ui.note.text.contains("120 м"),"no remote fallback"): return
-	g.show_map()
-	a.quick_start(g)
-	if not check(await start(g),"direct link"): return
-	await process_frame
-	home=g.ui.atlas.pin
-	if not check(street(g,home) and g.p.distance_to(home)<40. and g.p.distance_to(here)>300.,"direct start on Khachaturyana"): return
-	if not check(a.inside(g.region,Vector2(-897.2866,651.2219)) and not a.inside(g.region,Vector2(7000.,0.)),"flight boundary"): return
-	here=g.p
-	key(KEY_W,true)
-	for i in 510:
-		a.tick(g,.02)
-		if not check(g.ready_ms>=0,"takeoff obstruction "+str(g.p)): return
-	key(KEY_W,false)
-	if not check(not a.grounded and g.lift>60. and not a.reserves(g,here,0,false),"takeoff"): return
-	for k in [KEY_DOWN,KEY_UP,KEY_SPACE,KEY_SHIFT]:
-		press(KEY_X)
-		key(k,true)
-		for i in 15: a.tick(g,.02)
-		key(k,false)
-		var sign_=1. if k in [KEY_DOWN,KEY_SPACE] else -1.
-		if not check(-a.attitude.z.y*sign_>.1,"pitch input "+str(k)): return
-	var inverted=false
-	press(KEY_X)
-	for i in 180:
-		a.step(g,.02,1.,0.,1.,0.)
-		if a.attitude.y.y<-.93: inverted=true
-	if not check(inverted and a.attitude.y.y>.75 and not a.impact,"full roll"): return
-	press(KEY_X)
-	inverted=false
-	for i in 290:
-		a.step(g,.02,1.,1.,0.,0.)
-		if a.attitude.y.y<-.93: inverted=true
-	if not check(inverted and a.attitude.y.y>.75 and not a.impact,"loop"): return
+	if not check(await start(g) and g.p.distance_to(strip.p)<.01,"retry at same strip"): return
+	for kind in [0,1]:
+		a.select(g,kind)
+		if not check(await start(g) and a.selected==kind and g.p.distance_to(strip.p)<.01,"aircraft selection at strip "+str(kind)): return
+		var seconds=takeoff(g)
+		print("EW TAKEOFF ",kind," ",seconds," seconds")
+		if not check(seconds>=3. and seconds<=5.,"arcade takeoff within 3 to 5 seconds: "+str([kind,seconds])): return
+		for i in 510:
+			a.step(g,.02,1.,0.,0.,0.)
+			if not check(not a.impact,"takeoff climb clear: "+str([kind,g.p,g.lift])): return
+		if not check(not a.grounded and g.lift>55.,"stable climb"): return
+		for k in [KEY_DOWN,KEY_UP,KEY_SPACE,KEY_SHIFT]:
+			press(KEY_X)
+			key(k,true)
+			for i in 15: a.tick(g,.02)
+			key(k,false)
+			var sign_=1. if k in [KEY_DOWN,KEY_SPACE] else -1.
+			if not check(-a.attitude.z.y*sign_>.1,"pitch input "+str([kind,k])): return
+		if kind==0:
+			var inverted=false
+			press(KEY_X)
+			for i in 180:
+				a.step(g,.02,1.,0.,1.,0.)
+				if a.attitude.y.y<-.93: inverted=true
+			if not check(inverted and a.attitude.y.y>.75 and not a.impact,"full roll"): return
+			press(KEY_X)
+			inverted=false
+			for i in 290:
+				a.step(g,.02,1.,1.,0.,0.)
+				if a.attitude.y.y<-.93: inverted=true
+			if not check(inverted and a.attitude.y.y>.75 and not a.impact,"loop"): return
+		press(KEY_L)
+		if not check(await start(g),"fixed wing approach load"): return
+		for i in 600:
+			a.step(g,.02,0.,0.,0.,0.)
+			if not check(not a.impact,"fixed wing approach "+str([kind,g.p,g.lift])): return
+		if not check(a.grounded and a.speed<.01 and g.lift<.01,"fixed wing touchdown"): return
+	a.select(g,2)
+	if not check(await start(g) and a.selected==2 and g.p.distance_to(roof.p)<.01 and a.launch_name==roof.name,"nearest rooftop from original walking origin"): return
+	if not check(absf(a.position.y-(roof.asl+a.HUBS[2]))<.02 and g.lift<.01,"roof is absolute surface, not terrain + roof"): return
+	for i in 150:
+		a.step(g,.02,1.,0.,0.,0.)
+		if not check(not a.impact,"vertical ascent clearance"): return
+	if not check(not a.grounded and g.p.distance_to(roof.p)<.01 and g.lift>15.,"vertical liftoff"): return
+	for i in 160:
+		a.step(g,.02,0.,-1.,.3,0.)
+	if not check(not a.impact and g.p.distance_to(roof.p)>20.,"helicopter steers and flies forward"): return
 	press(KEY_L)
-	if not check(await start(g) and g.p.distance_to(here)<56.,"local approach load"): return
-	for i in 600:
+	if not check(await start(g) and g.p.distance_to(roof.p)<.01 and g.lift>8.,"rooftop approach"): return
+	for i in 400:
 		a.step(g,.02,0.,0.,0.,0.)
-		if not check(not a.impact,"final approach "+str(g.p)): return
-	if not check(a.grounded and a.speed<.01 and g.lift<.01 and g.p.distance_to(here)<32.,"touchdown"): return
+		if not check(not a.impact,"rooftop descent"): return
+	if not check(a.grounded and g.lift<.01 and absf(a.position.y-(roof.asl+a.HUBS[2]))<.02,"rooftop touchdown"): return
 	press(KEY_B)
-	if not check(await start(g),"return load"): return
-	if not check(not a.active and g.p.distance_to(home)<.1 and not g.driving and not g.flying,"mode restoration"): return
-	print("EW PLANE TEST OK")
+	if not check(await start(g) and not a.active and g.p==home and g.third and saved_view==Vector2(g.yaw,g.pitch),"walking location and view restored"): return
+	g.show_map()
+	a.quick_start(g,1)
+	if not check(await start(g) and a.active and a.selected==1,"jet deep link"): return
+	if not check(a.inside(g.region,Vector2(-897.2866,651.2219)) and not a.inside(g.region,Vector2(7000.,0.)),"flight boundary"): return
+	a.stop(g,true)
+	if not check(await start(g),"deep-link exit load"): return
+	if not await each_site(g,a): return
+	print("EW PLANE TEST OK (30 takeoffs and landings at all 20 sites)")
 	quit()

@@ -397,6 +397,15 @@ void fragment(){
 				col*=.46+.54*louver;
 				rough=.76;
 			}
+		}else if(kind>21.5 && kind<22.5){
+			if(asphalt){
+				vec2 grit=uv*.67;
+				cover*=.30;
+				col*=.61+texture(asphalt_diff,grit).rgb*.82;
+				rough=texture(asphalt_rough,grit).r;
+				NORMAL_MAP=texture(asphalt_nor_gl,grit).rgb;
+			}
+			rough=mix(rough,.32,wetness);
 		}else if(kind>11.5 && kind<12.5){
 			vec2 t=UV/vec2(.95,.56);
 			vec2 aa=clamp(fwidth(t)*.55,vec2(.006),vec2(.3));

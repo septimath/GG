@@ -20,6 +20,7 @@ const OtradnoyeNorth=preload("res://world/otradnoye_north.gd")
 const Dormition=preload("res://world/dormition.gd")
 const Vdnh=preload("res://world/vdnh_landmarks.gd")
 const GreenPark=preload("res://world/greenpark.gd")
+const FlightPads=preload("res://world/flight_pads.gd")
 const Seams=preload("res://world/building_seams.gd")
 var seams=Seams.new()
 var lowrise=Lowrise.new()
@@ -170,12 +171,15 @@ func pump():
 		if not distant:
 			for pole in lamps: StreetSolids.fixture(entry.solids,"light",pole)
 		DividedRoad.median(ground,region,id)
+		var air_strips:=FlightPads.strips_in(id)
+		FlightPads.draw_strips(ground,region,id,air_strips)
 		var surface=ground.attach(node,mat)
 		surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var buildings=Batch.new()
 		if not distant:
 			entry.detail=Batch.new()
 			entry.paving=[]
+			FlightPads.clip_grass(air_strips,entry.paving)
 			buildings.paving=entry.paving
 		var polys=data[0]
 		if not distant and id.x in [-6,-5,-4] and id.y in [-3,-2]: polys=Korsakova.remove_overlays(polys)
@@ -200,6 +204,7 @@ func pump():
 				# while gameplay and paint retain the original two records.
 				entry.walls.append([[Seams.ring(poly)],Seams.key(poly),tint,poly[0]])
 				if not seam.joined.is_empty(): building(buildings,entry,seam.joined,distant,seam,paint_key)
+		FlightPads.draw_roofs(buildings,region,id)
 		var skyline=buildings.attach(node,mat)
 		if distant and skyline: skyline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if not distant:
@@ -228,7 +233,7 @@ func pump():
 			district.greens(id,data[2])
 		green.populate(id,entry,region,district,data[2],quality)
 		for row in data[2]:
-			if row[2]<0 and (district.clearance(Vector2(row[0],row[1])) or OtradnoyeSouth.clearance(Vector2(row[0],row[1])) or Schools.clearance(Vector2(row[0],row[1]))): continue
+			if row[2]<0 and (district.clearance(Vector2(row[0],row[1])) or OtradnoyeSouth.clearance(Vector2(row[0],row[1])) or Schools.clearance(Vector2(row[0],row[1])) or FlightPads.clear_trees(air_strips,Vector2(row[0],row[1]))): continue
 			var h=absf(row[2])
 			if h>=3. and not distant:
 				StreetSolids.put(entry.solids,Vector2(row[0],row[1]),maxf(.34,h*.023))
@@ -409,7 +414,7 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 		b.tri(tri[0],tri[1],tri[2])
 	if h>10 and not special and pts.size()>=4:
 		var p=pts[0].lerp(pts[1],.5).lerp(pts[2],.25)
-		if Geometry2D.is_point_in_polygon(p,rings[0]):
+		if Geometry2D.is_point_in_polygon(p,rings[0]) and not FlightPads.blocks_vent(p):
 			b.box(Vector3(p.x,top+.78,p.y),Vector3(3,1.6,2.4),Color("9c9d97"))
 			b.box(Vector3(p.x,top+1.62,p.y),Vector3(3.3,.13,2.7),Color("555962"))
 

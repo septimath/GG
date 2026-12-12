@@ -85,12 +85,10 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
                 browser.close()
 
     def fly_from_walk():
-        # Ordinary B from the user's screenshot location, not the special hash.
+        # Ordinary B from the user's street start transfers to an authored pad.
         page.keyboard.press('b')
         expect('EW PLANE on')
-        launched=next(line for line in logs if line.startswith('EW PLANE on'))
-        distance=re.search(r'distance=([0-9.]+)$',launched.strip())
-        assert distance and float(distance[1])<40,(launched,logs)
+        expect('EW PAD 0 ')
         # Use the economy preset only for the long airborne WebGL smoke test
         # on a software renderer. Input and flight dynamics are unchanged.
         page.keyboard.press('1')
@@ -159,6 +157,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         ('dek26', 'EW ENTER (-686.', 'DEKABRISTOV26_SCREENSHOT'),
         ('workout', 'EW ENTER (-1263.', 'WORKOUT_SCREENSHOT'),
         ('vvs', 'EW ENTER (-98', 'VVS_SCREENSHOT'),
+        ('fort-parking', 'EW ENTER (-1036.', 'FORT_PARKING_SCREENSHOT'),
         ('fortmetro', 'EW ENTER (-1017.', 'FORT_METRO_SCREENSHOT'),
         ('mall', 'EW FORT ENTER 0 floor 1', 'FORT_INSIDE_SCREENSHOT'),
         ('foodcourt', 'EW FORT ENTER 0 floor 2', 'FOODCOURT_SCREENSHOT'),
@@ -168,7 +167,9 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         ('sunset', 'EW ENTER (-929.', 'SUNSET_SCREENSHOT'),
         ('sann17-yard', 'EW ENTER (-127', 'SANNIKOVA_YARD_SCREENSHOT'),
         ('severnygreen', 'EW ENTER (-929.', 'SEVERNY_GREEN_SCREENSHOT'),
-        ('biplane', 'EW PLANE on', 'PLANE_SCREENSHOT'),
+        ('biplane', 'EW PAD 0 ', 'PLANE_SCREENSHOT'),
+        ('jet', 'EW PAD 1 ', 'JET_SCREENSHOT'),
+        ('helicopter', 'EW PAD 2 ', 'HELICOPTER_SCREENSHOT'),
     ]:
         inspect_route(route,prefix,os.getenv(screenshot_var),fly_from_walk if route=="kargopolskaya11" else None)
     server.shutdown()

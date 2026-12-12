@@ -1,4 +1,5 @@
 extends RefCounted
+const FlightPads=preload("res://world/flight_pads.gd")
 ## Canopy belts observed from public panorama viewpoints; not individual surveys.
 ## X/Z meters in the map grid. See docs/otradnoye-greens.md.
 const Fixtures=preload("res://world/street_solids.gd")
@@ -81,6 +82,7 @@ func survey(id:Vector2i,source,district,local)->Array:
 	if cache.has(id): return cache[id]
 	var active=zones_for(id)
 	if active.is_empty(): return []
+	var air_strips:=FlightPads.strips_in(id)
 	var lo=id*256
 	var hi=lo+Vector2i(256,256)
 	var scope=Rect2(Vector2(lo)-Vector2.ONE*16.,Vector2.ONE*288.)
@@ -131,7 +133,7 @@ func survey(id:Vector2i,source,district,local)->Array:
 			if Vector2i((p/256.).floor())!=id: continue
 			var zone=zone_at(p,active)
 			if zone<0 or seed_%100>=COVERAGE[zone]: continue
-			if not open(p,roads,masks,devices,district): continue
+			if not open(p,roads,masks,devices,district,air_strips): continue
 			var near=false
 			for q in neighbors:
 				if p.distance_squared_to(q)<16.5:
@@ -152,7 +154,7 @@ func survey(id:Vector2i,source,district,local)->Array:
 		var n=Vector2(-(d-a).y,(d-a).x).normalized()
 		for i in floori(a.distance_to(d)/stride):
 			var p=a.move_toward(d,i*stride)+n*sin(i*3.2)*1.6
-			if Vector2i((p/256.).floor())!=id or not open(p,roads,masks,devices,district): continue
+			if Vector2i((p/256.).floor())!=id or not open(p,roads,masks,devices,district,air_strips): continue
 			plants.append([p,1.05+float(i%4)*.17,21+i*139,true,-1])
 	cache[id]=plants
 	return plants
@@ -162,8 +164,8 @@ func zone_at(p:Vector2,active:Array)->int:
 		if z[1].has_point(p) and Geometry2D.is_point_in_polygon(p,z[2]): return z[0]
 	return -1
 
-func open(p:Vector2,roads:Array,masks:Array,devices:Array,district)->bool:
-	if district.clearance(p) or South.clearance(p): return false
+func open(p:Vector2,roads:Array,masks:Array,devices:Array,district,air_strips:Array=[])->bool:
+	if district.clearance(p) or South.clearance(p) or FlightPads.clear_trees(air_strips,p): return false
 	for row in roads:
 		if row[3].has_point(p) and Geometry2D.get_closest_point_to_segment(p,row[0],row[1]).distance_squared_to(p)<row[2]:
 			return false

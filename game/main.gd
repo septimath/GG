@@ -89,7 +89,11 @@ func _ready():
 		if fragment=="#bench": benchmark.call_deferred()
 		elif fragment=="#korsakova-bench": benchmark.call_deferred(13)
 		elif fragment=="#khachaturyana12-bench": benchmark.call_deferred(14)
-		elif fragment=="#biplane": plane.quick_start(self)
+		elif fragment in ["#biplane","#jet","#helicopter"]:
+			var craft:int=["#biplane","#jet","#helicopter"].find(fragment)
+			ui.settings.aircraft=craft
+			ui.aircraft_picker.select(craft)
+			plane.quick_start(self,craft)
 		elif fragment in ["#mall","#foodcourt"]:
 			mall.requested=fragment
 			ui.atlas.choose(6)
@@ -123,6 +127,13 @@ func _ready():
 			enter(city.district.Khach7.CAMERA)
 			yaw=.48
 			pitch=.048
+		elif fragment=="#fort-parking":
+			var parking:Vector2=city.district.FORT+Vector2(-25.,73.).rotated(-city.District.FortDetail.YAW)
+			if ui.pick(parking):
+				enter(parking)
+				yaw=city.District.FortDetail.YAW+.27
+				pitch=-.04
+				camera()
 		elif fragment=="#north-terrace":
 			enter(Vector2(-908.5,513.))
 			yaw=-2.02
@@ -182,7 +193,7 @@ func enter(pos):
 	ui.options.hide()
 	refresh()
 	camera()
-	tell("WASD ходьба  ·  F полёт  ·  V вид  ·  G авто  ·  B биплан  ·  M карта")
+	tell("WASD ходьба  ·  F полёт  ·  V вид  ·  G авто  ·  B авиация  ·  M карта")
 	print("EW ENTER ",p)
 
 func refresh():
@@ -219,6 +230,12 @@ func menu(on):
 
 func configure(key):
 	var s=ui.settings
+	if key=="aircraft":
+		plane.select(self,s.aircraft)
+		s.aircraft=plane.selected
+		ui.aircraft_picker.select(plane.selected)
+		print("EW SETTINGS aircraft ",s.aircraft)
+		return
 	city.quality=s.quality
 	city.radius=[320,490,700,1000,2000][s.distance]
 	city.names=s.labels==1
@@ -282,7 +299,7 @@ func fly():
 	print("EW FLY ",flying)
 
 func safe_spawn():
-	if not city.obstacle(p): return
+	if plane.active or not city.obstacle(p): return
 	for i in range(1,86):
 		for k in 12:
 			var q=p+Vector2(i*1.6,0).rotated(k*TAU/12)
@@ -574,7 +591,7 @@ func _process(delta):
 	if ready_ms>=0 and now-last_stats>400:
 		last_stats=now
 		var name_="Авто" if driving else ("Полёт" if flying else "Прогулка")
-		if plane.active: name_="Биплан"
+		if plane.active: name_=plane.NAMES[plane.selected]
 		elif mall.active: name_="FORT   /   "+("Эскалатор" if mall.ride else "Этаж 0"+str(mall.level+1))
 		elif not flying and not driving and mall.nearby(p,9.)>=0: name_="FORT   ·   E войти"
 		var geo=region.geo(p)
