@@ -40,6 +40,7 @@ void fragment() {
 		}
 		color*=.96-panel;
 	} else if(mode<1.5) {
+		if(local_p.y>.77 && mod(floor(FRAGCOORD.x)+floor(FRAGCOORD.y),2.)<.5) discard;
 		vec3 r=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).xyz;
 		float sky=smoothstep(-.18,.82,r.y);
 		float fresnel=pow(1.-max(dot(NORMAL,VIEW),.0),3.);

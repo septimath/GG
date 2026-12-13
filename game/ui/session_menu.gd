@@ -1,10 +1,10 @@
 extends Control
 
-const INK=Color("24313a")
-const PAPER=Color("f4efdf")
-const GOLD=Color("cfb875")
-const STEEL=Color("b2c3c7")
-const RULE=Color("323c40")
+const INK=Color("142f3e")
+const PAPER=Color("f2f4ed")
+const GOLD=Color("f7be60")
+const STEEL=Color("8cd6c0")
+const RULE=Color("95a9a6")
 const BROWN=Color("9b403b")
 
 var ui
@@ -30,17 +30,21 @@ func setup(owner_ui) -> void:
 	column.add_theme_constant_override("separation",10)
 	column.add_child(make_label("МОСКВА   /   СЕВЕРО-ВОСТОК",14))
 	title=make_label("EarthWalk",59)
+	var heading:=FontVariation.new()
+	heading.base_font=preload("res://ui/golos/GolosText.ttf")
+	heading.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("weight"):800.}
+	title.add_theme_font_override("font",heading)
 	column.add_child(title)
-	column.add_child(make_label("Одна карта. Свой маршрут.",19))
+	column.add_child(make_label("Отрадное и окрестности",19))
 	column.add_child(rule())
 	column.add_child(pair)
 	pair.add_theme_constant_override("separation",12)
-	tile(pair,"01  /  СОЛО","Singleplayer","Город в своём темпе",ui.open_singleplayer,GOLD)
-	tile(pair,"02  /  ВМЕСТЕ","Multiplayer","Комната для друзей",show_lobby,STEEL)
+	tile(pair,"01    /    ПРОГУЛКА","Играть одному","Пешком, за рулём или в полёте",ui.open_singleplayer,GOLD)
+	tile(pair,"02    /    ОНЛАЙН","С друзьями","Создать комнату или войти",show_lobby,STEEL)
 	column.add_child(lobby)
 	lobby.add_theme_constant_override("separation",10)
 	action(lobby,"Назад к выбору режима",show_landing,PAPER)
-	lobby.add_child(make_label("Multiplayer  /  Лобби",27))
+	lobby.add_child(make_label("Игровая комната",27))
 	lobby.add_child(make_label("Введите никнейм",15))
 	entry(lobby,nick,"Имя игрока",24)
 	lobby.add_child(make_label("Код лобби",15))
@@ -185,32 +189,38 @@ func fit(w:float,h:float) -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),PAPER)
-	var margin:=Vector2(8,8)
-	draw_rect(Rect2(margin,size-margin*2.),INK,false,2.)
-	if not landing or size.y<535.: return
-	var width=minf(size.x-36.,620.)
-	var top=maxf(14.,(size.y-610.)*.50)
-	var map_height:=clampf(size.y-top-(313. if size.x>=570. else 453.),62.,200.)
-	var map_rect:=Rect2(Vector2((size.x-width)*.5,size.y-map_height-24.),Vector2(width,map_height))
-	draw_rect(map_rect,Color("e9e5d8"))
-	var grid:=Color("c7c5b8")
-	for i in 16:
-		var x:=map_rect.position.x+float(i)*map_rect.size.x/16.
-		draw_line(Vector2(x,map_rect.position.y),Vector2(x,map_rect.end.y),grid,1.)
-	for i in 8:
-		var y:=map_rect.position.y+float(i)*map_rect.size.y/8.
-		draw_line(Vector2(map_rect.position.x,y),Vector2(map_rect.end.x,y),grid,1.)
-	lane(map_rect,[Vector2(.04,.72),Vector2(.41,.70),Vector2(.54,.30),Vector2(.93,.30)],INK,2.5)
-	lane(map_rect,[Vector2(.59,.08),Vector2(.56,.58),Vector2(.83,.84),Vector2(.96,.84)],Color("75898b"),2.5)
-	lane(map_rect,[Vector2(.12,.36),Vector2(.26,.35),Vector2(.41,.70),Vector2(.48,.89)],Color("9c8852"),2.5)
-	for loc in [Vector2(.26,.35),Vector2(.41,.70),Vector2(.56,.47),Vector2(.83,.84),Vector2(.93,.30)]:
-		var m:Vector2=map_rect.position+map_rect.size*loc
-		draw_rect(Rect2(m-Vector2(4,4),Vector2(8,8)),GOLD)
-		draw_rect(Rect2(m-Vector2(4,4),Vector2(8,8)),INK,false,1.)
-	draw_rect(map_rect,INK,false,2.)
-	draw_string(ThemeDB.fallback_font,map_rect.position+Vector2(10.,18.),"СВАО   /   СХЕМА МАРШРУТОВ",HORIZONTAL_ALIGNMENT_LEFT,-1.,11,INK)
-
-func lane(block:Rect2,stops:Array,color:Color,thickness:float) -> void:
-	var points:=PackedVector2Array()
-	for stop:Vector2 in stops: points.append(block.position+block.size*stop)
-	draw_polyline(points,color,thickness,true)
+	if not landing: return
+	var base:=size.y
+	var depth:=minf(base*.405,base-(maxf(14.,(base-610.)*.5)+(319. if size.x>=570 else 469.)))
+	if depth<38.: return
+	for i in 54:
+		var t:=float(i)/53.
+		draw_rect(Rect2(0,base-depth+t*depth,size.x,depth/53.+1.),PAPER.lerp(Color("91c7d5"),t))
+	draw_circle(Vector2(size.x*.727,base-depth*.581),depth*.202,Color("ffbc61"),true,-1,true)
+	var scale:=clampf(depth/236.,.45,1.53)
+	var floor_y:=base-depth*.137
+	for i in range(ceili(size.x/(49.*scale))+1):
+		var h:float=scale*(46.+36.*absf(sin(i*17.35)))
+		draw_rect(Rect2(i*49.*scale,floor_y-h,51.*scale,h+19),Color("96afb1"))
+	var x0:=size.x*.6
+	for i in 4:
+		var h:float=[89.,113.,145.,123.][i]*scale
+		var x:=x0+(i-2)*49.*scale
+		draw_rect(Rect2(x,floor_y-h,36.*scale,h),Color("e6e6d7"))
+		draw_rect(Rect2(x+26.*scale,floor_y-h,10.*scale,h),Color("74939e"))
+		for j in floori(h/(7.*scale))-1:
+			for k in 3: draw_rect(Rect2(x+(3.+k*7.)*scale,floor_y-h+(6.+j*7.)*scale,4.*scale,4.*scale),Color("527985"))
+		if i<3:
+			draw_rect(Rect2(x+28.*scale,floor_y-75.*scale,21.*scale,75.*scale),Color("335664"))
+			for j in 9: draw_rect(Rect2(x+28.*scale,floor_y-(j*8.+3.)*scale,21.*scale,2.*scale),Color("7cabba"))
+	var tower:=Vector2(size.x*.221,floor_y)
+	draw_line(tower,tower-Vector2.UP*-168.*scale,INK,2.,true)
+	draw_colored_polygon(PackedVector2Array([tower-Vector2(16,0)*scale,tower-Vector2(0,119)*scale,tower+Vector2(16,0)*scale]),INK)
+	for j in 3: draw_rect(Rect2(tower-Vector2(10,112+j*6)*scale,Vector2(20,4)*scale),INK)
+	for row in 2:
+		var tone:=Color("477b72") if row==0 else Color("194750")
+		for i in range(ceili(size.x/19.)+1):
+			draw_circle(Vector2(i*19.,base-depth*(.137-.091*row)),scale*(22.+17.*absf(sin(i*.764+row))),tone,true,-1,true)
+	draw_rect(Rect2(0,base-14.*scale,size.x,14.*scale),Color("194750"))
+	if depth>140.:
+		draw_string(preload("res://ui/golos/GolosText.ttf"),Vector2(21,base-15),"55.858° С   37.595° В      /      МОСКВА",HORIZONTAL_ALIGNMENT_LEFT,-1,12,PAPER)

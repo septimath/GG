@@ -313,6 +313,11 @@ func configure(key):
 	city.letters.ink.set_shader_parameter("night",sky.night)
 	city.district.gp_jets.set_shader_parameter("night",sky.night)
 	city.mat.set_shader_parameter("wetness",.68 if s.weather==3 else 0.)
+	if not avatar.material_override: Models.Person.drive(avatar,0.,0.)
+	avatar.material_override.set_shader_parameter("winter",1. if s.season>=3 else 0.)
+	for person in traffic.people: person.surface_get_material(0).set_shader_parameter("winter",1. if s.season>=3 else 0.)
+	for a in traffic.agents:
+		if a.kind and a.node.material_override: a.node.material_override.set_shader_parameter("winter",1. if s.season>=3 else 0.)
 	var snow_cover=[0.,0.,0.,.70,1.][s.season]
 	city.leaves.set_shader_parameter("snow",snow_cover)
 	city.leaves.set_shader_parameter("season",float(s.season))
@@ -709,7 +714,8 @@ func _process(delta):
 	lawn.follow(city,cam.position,not mall.active and ready_ms>=0 and ui.settings.season==1 and not plane.active and lift<10.)
 	ui.guide.update_path()
 	ui.meter.visible=driving and not ui.options.visible
-	ui.note.position.y=ui.hud.size.y-(132 if driving else 72)
+	ui.note.position.y=ui.hud.size.y-(115 if ui.hud.size.x<545 else 92)
+	if driving and cabin: ui.note.hide()
 	if driving: ui.meter.text=drivetrain.meter(speed,ui.settings.model)
 	if plane.active: plane.hud(self)
 	if now-last_message>6500: ui.note.hide()

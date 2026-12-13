@@ -7,6 +7,7 @@ uniform float climb;
 uniform float sitting;
 uniform float serving;
 uniform float piloting;
+uniform float winter;
 uniform float falling;
 uniform float fold;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
@@ -83,6 +84,13 @@ void vertex(){
 			arm=mix(arm,.97,piloting);
 			elbow=mix(elbow,.77+.21*gesture,serving);
 			elbow=mix(elbow,.58,piloting);
+			// Smooth wrist roll and curl at the fingertips, before elbow rotation.
+			float fingers=1.-smoothstep(.705,.827,VERTEX.y);
+			float grasp=clamp(.1+.18*run+.16*gesture+.54*piloting,0.,.94);
+			mat2 wrist=rot(side*(.072*breath-.234*grasp)*(1.-smoothstep(.804,.92,VERTEX.y)));
+			VERTEX.xy=wrist*(VERTEX.xy-vec2(side*.266,.87))+vec2(side*.266,.87);
+			NORMAL.xy=wrist*NORMAL.xy;
+			VERTEX.x-=side*.048*fingers*fingers*grasp;
 			mat2 e=rot(elbow*(1.-smoothstep(1.104,1.234,VERTEX.y)));
 			mat2 a=rot(arm);
 			VERTEX.yz=e*(VERTEX.yz-vec2(1.168,.016))+vec2(1.168,.016);
@@ -139,6 +147,7 @@ void fragment(){
 		vec3 thread=dye/max(dot(dye,vec3(.25,.63,.12)),.28);
 		albedo=mix(albedo,luma*thread,trim*strength);
 		albedo*=mix(1.,1.13,trim);
+		albedo=mix(albedo,albedo*vec3(.70,.82,.98)+vec3(.039,.047,.057),winter*.83);
 		if(style==4.||style==2.) albedo=mix(vec3(luma*.63,luma*.68,luma*.75),albedo,trim);
 		if(style==0.) albedo*=mix(vec3(.71,.77,.86),vec3(1.),trim);
 		albedo*=1.+.013*sin(rest.y*780.)*sin((rest.x+rest.z)*582.);

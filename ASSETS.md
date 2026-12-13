@@ -88,3 +88,9 @@ Godot Engine 4.8, © Godot Engine contributors, MIT, https://godotengine.org/lic
 - Яндекс Панорамы использованы как референсы для [фасадов Green Park](docs/greenpark.md), [фонтана](docs/greenpark-fountain.md), [храма Успения](docs/dormition-green-park.md) и [Хачатуряна, 7](docs/khachaturyana-7.md). Панорамы и изображения вывесок не входят в игру; знаки, геометрия и материалы в сцене построены заново.
 
 - Авиационная техника: оригинальные сетки, процедурные материалы и анимации EarthWalk. [Ракурс общего силуэта самолёта](https://3.bp.blogspot.com/-vano6tnqNfA/WBQAJ5_uvUI/AAAAAAABH4E/5NJ-QLv7yjE1ABlAL6hK63heqzdED03JACLcB/s1600/Su-27%2Bin%2BLipetsk%2BAir%2BBase%2B1.jpg) и [галерея внешнего вида гражданского вертолёта](https://www.helikopterrundflug.ch/en/docs/show/39/helicopter-ecureuil-as-350-h-125) служили только визуальными ориентирами; файлы не включены.
+
+### Дополнение к выпуску с прогулками по Отрадному
+
+- [Golos Text](https://github.com/google/fonts/tree/main/ofl/golostext) — неизменённый вариативный шрифт из Google Fonts. [SIL Open Font License 1.1](game/ui/golos/OFL.txt) поставляется со шрифтом, на сайте приложена к credits.txt. Из него локально собирается текстура отдельных знаков для надписей на зданиях.
+- Положение домов, подъездов, ограждений и точек переходов основано на данных © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), лицензия ODbL. Дополнительные атрибуты для сайта извлекаются из того же файла Moscow.osm.pbf, что используется для карты. Отдельный поток district.bin содержит производные данные карты. Подробнее в [журнале сверки](docs/otradnoye-panorama-notes.md).
+- Уличные надписи набраны шрифтом. В составе игры отсутствуют фотографии, фрагменты панорам или исходные изображения товарных знаков. Ландшафт, силуэт на стартовом экране, дворовые объекты и приборы созданы в коде.

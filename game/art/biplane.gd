@@ -56,6 +56,7 @@ func shell():
 			elif j in [5,18]: color=WHITE
 			elif j in [6,7,16,17]: color=TEAL
 			elif j>=9 and j<15: color=Color("c67817")
+			if i in [4,5] and (j<=3 or j>=20): continue
 			var u=rings[i-1][j]
 			var v=rings[i-1][(j+1)%24]
 			var w=rings[i][(j+1)%24]
@@ -84,8 +85,8 @@ func cockpit():
 		var k=Vector3(.01*side,.78,-.874)
 		var m=Vector3(.482*side,.257,-.52)
 		var n=Vector3(.357*side,.74,-.45)
-		face(f,a,c,k,Vector3(.24*side,.8,-1.),GLASS,6)
-		face(a,m,n,c,Vector3(side,.36,-.19),GLASS,6)
+		face(f,a,c,k,Vector3(.24*side,.8,-1.),GLASS,28)
+		face(a,m,n,c,Vector3(side,.36,-.19),GLASS,28)
 		face(k,c,n,Vector3(0,.763,-.462),UP,GOLD)
 		for e in [[f,a],[a,c],[c,k],[k,f],[a,m],[m,n],[n,c]]:
 			tube(e[0],e[1],.018,TEAL,-1.,5)

@@ -469,6 +469,60 @@ void fragment(){
 			col=mix(col,mix(vec3(.055,.083,.100),vec3(.220,.307,.369),smoothstep(-.26,.38,sheen)),pane*bar);
 			rough=mix(.76,.26,pane);
 			EMISSION=vec3(.40,.26,.15)*night*pane*.20;
+		}else if(kind>27.5 && kind<28.5){
+			if(mod(floor(FRAGCOORD.x)+floor(FRAGCOORD.y),2.)<.5) discard;
+			col=mix(col,vec3(.5,.73,.88),.3);
+			rough=.13;
+		}else if(kind>25.5 && kind<27.5){
+			vec2 cell=floor(UV);
+			vec2 local=fract(UV)-.5;
+			vec2 aa=clamp(fwidth(UV)*.66,vec2(.003),vec2(.26));
+			float seed=hash(cell+vec2(floor(pos.x*.029),floor(pos.z*.027)));
+			bool ribbon=kind>26.5;
+			bool stairs=UV2.y>4.5;
+			bool solid=abs(UV2.y-4.)<.4 || cell.y<0.;
+			float seam=inset(local,vec2(.493,.488),aa);
+			col*=.76+.24*seam;
+			if(!ribbon && UV2.y<2.5){
+				if(UV2.y<.5 && local.y<-.31) col*=vec3(.83,.87,.89);
+				if(abs(UV2.y-1.)<.5 && mod(cell.x,6.)<1.) col*=vec3(.69,.79,.84);
+				if(UV2.y>1.5 && mod(cell.x,5.)<2.) col*=vec3(.91,.85,.79);
+			}
+			if(abs(UV2.y-3.)<.5){
+				vec2 brick=UV*vec2(12.,36.);
+				brick.x+=.5*mod(floor(brick.y),2.);
+				col*=.82+.18*inset(fract(brick)-.5,vec2(.48,.435),clamp(aa*10.,vec2(.036),vec2(.45)));
+			}
+			if(concrete) col*=.84+.33*texture(concrete_diff,(pos.xy+pos.zy*vec2(.73,0.))*.165).g;
+			if(!solid){
+				vec2 p=local;
+				vec2 wh=vec2(.288,.239);
+				if(stairs){
+					p.x=abs(p.x)-.319;
+					p.y+=.135;
+					wh=vec2(.077,.109);
+				}else if(ribbon){
+					wh=vec2(.492,.312);
+					p.y-=.113;
+					float rib=1.-smoothstep(.01,.069,aa.x);
+					col*=1.-.083*rib*(.5+.5*cos(UV.x*112.));
+					col*=mix(.56,1.,smoothstep(-.5,-.418,local.y));
+				}
+				float surround=inset(p,wh,aa);
+				float pane=inset(p,wh-(stairs?vec2(.01,.016):vec2(.021,.02)),aa);
+				if(!stairs) pane*=smoothstep(.005-aa.x,.017+aa.x,abs(p.x-.084));
+				if(!stairs && !ribbon) pane*=smoothstep(.005-aa.y,.014+aa.y,abs(p.y-.117));
+				float view_y=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).y;
+				vec3 glass=mix(vec3(.042,.079,.116),vec3(.29,.4,.48),smoothstep(-.21,.59,view_y+seed*.116));
+				glass*=.59+.44*seed;
+				if(seed>.78) glass=mix(glass,vec3(.64,.615,.54),.51*step(.131,abs(p.x)));
+				if(seed<.17) glass=mix(glass,vec3(.43,.522,.551),.56*step(p.y,.07));
+				col*=1.-.42*inset(p+vec2(0.,.019),wh+vec2(.023,.034),aa);
+				col=mix(col,ribbon && seed<.22?vec3(.16,.12,.096):vec3(.775,.775,.729),surround);
+				col=mix(col,glass,pane);
+				rough=mix(.783,.18,pane);
+				EMISSION=vec3(1.,.65,.355)*night*step(.721,seed)*pane*.76;
+			}
 		}else if(kind>11.5 && kind<12.5){
 			vec2 t=UV/vec2(.95,.56);
 			vec2 aa=clamp(fwidth(t)*.55,vec2(.006),vec2(.3));

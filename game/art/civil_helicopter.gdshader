@@ -14,6 +14,9 @@ void fragment() {
 	float metal = 0.12;
 	// Glossy tint with a broad sky reflection, no copied photography.
 	if (finish > 1.5 && finish < 2.5) {
+		// Ordered screen coverage retains a depth-writing opaque airframe.
+		float cell=mod(floor(FRAGCOORD.x)+floor(FRAGCOORD.y),2.);
+		if(local_position.z<-.43 && local_position.y<.86 && cell<.5) discard;
 		float face = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		float edge = pow(1.0 - face, 2.6);
 		vec3 reflected = reflect(-VIEW, NORMAL);

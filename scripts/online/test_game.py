@@ -45,10 +45,10 @@ def open_client(browser,url,name):
     page.goto(url)
     wait(page,logs,r"^EW MODE MENU$")
     page.wait_for_timeout(500)
-    page.mouse.click(632,242)
+    page.mouse.click(632,223)
     wait(page,logs,r"^EW MODE LOBBY$")
     page.wait_for_timeout(600)
-    page.mouse.click(330,338)
+    page.mouse.click(330,315)
     page.keyboard.type(name)
     page.wait_for_timeout(350)
     return page,logs
@@ -57,10 +57,10 @@ def enter(page,logs):
     # The ready button appears immediately under the room code after the
     # handshake; Godot is fullscreen canvas, not HTML controls.
     page.wait_for_timeout(500)
-    page.mouse.click(420,559)
+    page.mouse.click(420,531)
     wait(page,logs,r"^EW MODE ONLINE ")
     page.wait_for_timeout(400)
-    page.mouse.click(165,220)
+    page.mouse.click(165,194)
     page.keyboard.press("1")
     wait(page,logs,r"^EW WORLD ")
 
@@ -74,12 +74,12 @@ def main():
             "--disable-renderer-backgrounding","--disable-background-timer-throttling","--disable-backgrounding-occluded-windows",
             "--disable-features=WebRtcHideLocalIpsWithMdns","--force-webrtc-ip-handling-policy=default","--allow-loopback-in-peer-connection"])
         a,al=open_client(browser,url,"Nikolai")
-        a.mouse.click(330,472)
+        a.mouse.click(330,448)
         room=wait(a,al,r"^EW ONLINE ROOM ([0-9]{4})$")[1]
         b,bl=open_client(browser,url,"Anna")
-        b.mouse.click(310,420)
+        b.mouse.click(310,397)
         b.keyboard.type(room)
-        b.mouse.click(630,472)
+        b.mouse.click(630,448)
         wait(b,bl,r"^EW ONLINE ROOM "+room+r"$")
         wait(a,al,r"^EW ONLINE PEER joined$")
         wait(b,bl,r"^EW ONLINE PEER joined$")

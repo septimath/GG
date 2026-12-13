@@ -303,6 +303,16 @@ func shop(p: Vector2, q: Vector2, idx: int):
 			var pos=center+normal*(.49+j*.93)+along*side*1.6
 			b.box(point(pos,g+.59),Vector3(.06,.99,.06),FRAME,angle)
 		b.box(point(center+normal*.98+along*side*1.6,g+1.07),Vector3(.07,.07,1.32),FRAME,angle)
+	if idx==1:
+		var f=preload("res://world/street_frame.gd").new(fine,point(center,g),angle)
+		for section in 9:
+			f.box(-1.993-section*.63,.301-section*.036,2.524,.678,.135,1.362,STEP)
+		for outer in [1.93,3.131]:
+			for j in 5: f.box(-1.99-j*1.26,.846-j*.072,outer,.047,.95,.047,FRAME)
+			for level in [.952,1.313]:
+				f.tube(Vector3(-1.99,level,outer),Vector3(-7.046,level-.288,outer),.029,FRAME)
+		f.box(-1.95,2.441,.099,.619,.538,.07,INK)
+		District.sign_text(parent,f.at(-1.95,2.441,.151),angle,"12",.303,Color.WHITE,56)
 	var canopy=minf(-.26,sill+tall+.66)
 	b.box(point(center+normal*1.05,canopy),Vector3(14.8,.48,2.23),SEA,angle)
 	b.box(point(center+normal*2.17,canopy),Vector3(14.93,.62,.15),INK,angle)

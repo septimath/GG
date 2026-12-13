@@ -56,19 +56,27 @@ func _draw():
 			for p in ring: line.append(screen(p))
 			draw_polyline(line,Color("ffffff99"),5,true)
 			draw_polyline(line,ACCENT,2,true)
-	var font=ThemeDB.fallback_font
+	var font=preload("res://ui/golos/GolosText.ttf")
+	var occupied=[]
 	for i in (SPOTS.size() if zoom>.42 else 5):
 		var pt=screen(region.project(SPOTS[i][0],SPOTS[i][1]))
 		if pt.distance_to(screen(pin))<60: continue
 		draw_circle(pt,5,Color.WHITE)
 		draw_circle(pt,3,ACCENT)
+		var bounds=Rect2(pt+Vector2(6,-16),Vector2(font.get_string_size(NAMES[i],0,-1,15).x+12.,28))
+		var overlap:=false
+		for area in occupied:
+			if bounds.intersects(area): overlap=true
+		if overlap or bounds.end.x>size.x or bounds.position.y<0: continue
+		occupied.append(bounds)
 		draw_string_outline(font,pt+Vector2(10,5),NAMES[i],0,-1,15,4,Color.WHITE)
 		draw_string(font,pt+Vector2(10,5),NAMES[i],0,-1,15,ACCENT)
 	var p=screen(pin)
 	draw_circle(p,38,Color("11756033"),true,-1,true)
 	draw_circle(p,38,ACCENT,false,1,true)
 	draw_circle(p,13,Color.WHITE,true,-1,true)
-	draw_circle(p,9,ACCENT,true,-1,true)
+	draw_circle(p,9,Color("dc5a31"),true,-1,true)
+	draw_circle(p,3,Color.WHITE,true,-1,true)
 	var distance=100 if zoom>.44 else (500 if zoom>.08 else 2000)
 	var start=Vector2(23,size.y-47)
 	draw_line(start,start+Vector2(distance*zoom,0),ACCENT,3)

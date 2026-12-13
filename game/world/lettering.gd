@@ -49,7 +49,8 @@ func finish(parent):
 	var node=batch.attach(parent,ink)
 	if node:
 		node.name="StreetLettering"
-		node.visibility_range_end=158.
+		# Godot measures to the center of the tile-wide batch, not to each word.
+		node.visibility_range_end=372.
 		node.visibility_range_end_margin=14.
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	batch=null

@@ -146,7 +146,68 @@ func enclosures(entry,rows,runways):
 		mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func build(id,b,groups,entry,layer):
+	if host.owns(id,Vector2(-42.,1149.7)): clock_stop(b,groups,entry)
+	if host.owns(id,Vector2(-1288.,794.)): parking(b,groups,entry,Vector2(-1300.,810.),Vector2(-1283.,779.),-3.8,1.06,true)
+	if host.owns(id,Vector2(-932.,314.)): parking(b,groups,entry,Vector2(-946.,321.),Vector2(-921.,308.5),-3.85,.472)
+	if host.owns(id,Vector2(24.,1374.)): add_post(groups,entry,"no_stop",Vector2(24.,1374.),0.)
+	if host.owns(id,Vector2(-366.,1573.)): add_post(groups,entry,"limit",Vector2(-366.,1573.),-.91)
 	var runways = Pads.strips_in(id)
 	for r in layer.get("junctions",[]): junction(b,groups,entry,r,runways)
 	for r in layer.get("bays",[]): bay(b,r)
 	enclosures(entry,layer.get("fences",[]),runways)
+
+func clock_stop(b,groups,entry):
+	var c:=Vector2(-42.,1149.7)
+	var yaw:=-.5186
+	var f=Frame.new(b,region.point(c,.115),yaw,letters)
+	host.paving(b,c,yaw,Vector2(12.7,3.77),Color("a2998c"),.104)
+	var stand=Frame.new(b,f.at(3.34,0,0),yaw+1.17,letters)
+	stand.box(0,2.449,0,.155,4.898,.155,Color("425460"))
+	stand.box(0,4.725,0,1.281,1.278,.201,Color("18293c"))
+	stand.panel(0,4.725,.112,1.151,1.151,Color("eee9d6"),5)
+	for i in 12:
+		var a:=TAU*i/12.
+		stand.bar(.421*sin(a),4.725+.421*cos(a),.51*sin(a),4.725+.51*cos(a),.13,.045,Color("223044"))
+	stand.bar(0,4.725,-.239,4.897,.148,.069,Color("213046"))
+	stand.bar(0,4.725,.37,4.936,.149,.051,Color("213046"))
+	stand.disc(0,4.725,.16,.065,Color("c03525"))
+	host.add(groups,"bin",f.at(-2.87,0.,.196),yaw)
+	var hut=Frame.new(b,f.at(8.586,-.025,-2.78),yaw+.207,letters)
+	hut.box(0,1.42,0,5.12,3.32,3.34,Color("282d30"))
+	hut.box(0,3.196,0,5.451,.359,3.856,Color("ce672b"))
+	hut.panel(0,1.526,1.686,4.674,1.657,Color("4c6876"),9,0.,Vector2(4,1))
+	hut.box(0,.73,1.842,4.916,.142,.428,Color("ed7826"))
+	hut.word(0,2.685,1.741,"ШАУРМА by Olcay",.409,4.772,Color("ffb059"))
+	for i in range(-4,5):
+		var pt=hut.at(i*.562,0,1.581)
+		Solids.put(entry.solids,Vector2(pt.x,pt.z),.41)
+
+func play(b,groups,entry,p):
+	host.paving(b,p,.19,Vector2(17.,14.),Color("c17987"),.091,4)
+	var f=Frame.new(b,region.point(p,.103),.19)
+	var wood:=Color("bc844f")
+	var green:=Color("61ab52")
+	var steel:=Color("c2cdd1")
+	for x in [-1.87,1.87]:
+		for z in [-1.87,1.87]:
+			f.tube(Vector3(x,0,z),Vector3(0,5.594,0),.132,wood)
+		for k in 14:
+			var t:=k/16.
+			f.box(x*(1.-t),k*.35,0,.121,.265,(1.-t)*3.691,wood.lightened((k%3)*.055))
+	f.box(0,2.673,0,2.108,.164,2.16,wood)
+	var curve:=[Vector3(0,3.25,.691),Vector3(0,3.13,1.906),Vector3(.134,2.799,2.71),Vector3(.89,1.65,3.566),Vector3(1.919,.91,3.98),Vector3(3.035,.658,4.11)]
+	for j in range(1,curve.size()): f.tube(curve[j-1],curve[j],.491,steel)
+	f.tube(curve[-1],curve[-1]+Vector3.RIGHT*.03,.445,Color("31424c"))
+	for j in 12:
+		var a:=Vector3(-6.+j*.398,2.126+sin(j*.53)*.603,1.2)
+		var c:=Vector3(-6.+(j+1)*.398,2.126+sin((j+1)*.53)*.603,1.2)
+		f.tube(a,c,.081,green)
+		f.box(a.x,a.y*.5,a.z,.034,a.y,.034,Color("2366b1"))
+		if j%4==0: f.box(a.x,a.y*.5,a.z,.116,a.y,.112,green)
+	for i in 5: f.box(-3.854,.262+i*.259,1.202,4.434,.03,.028,Color("357ec5"))
+	for j in 11:
+		f.box(-6.7, .336, -5.+j*.957,.193,.674,.194,[green,wood,YELLOW,Color("4e89cf")][j%4])
+	for j in 16:
+		for k in 3: f.box(-7.47+j,.064,6.341-k*.43,.969,.069,.412,[WHITE,wood,Color("b86d60")][(j+k*2)%3])
+	host.add(groups,"bench",f.at(5.91,0,-3.417),.07)
+	Solids.put(entry.solids,p,1.725)

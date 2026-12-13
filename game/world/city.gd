@@ -28,6 +28,7 @@ var lowrise=Lowrise.new()
 var green=GreenInfill.new()
 var district
 var streets
+var facades
 var region
 var mat=ShaderMaterial.new()
 var letters=preload("res://world/lettering.gd").new()
@@ -74,6 +75,7 @@ func setup(source):
 		far_trees.append(Models.tree(leaves,i,true))
 	green.setup(leaves,far_trees)
 	district=District.new(region,mat)
+	facades=preload("res://world/street_fronts.gd").new(self)
 	streets=preload("res://world/streetworks.gd").new(district,letters)
 	lamp=Models.lamp(mat)
 	balcony=Models.balcony(mat)
@@ -209,6 +211,8 @@ func pump():
 		letters.begin()
 		var buildings=Batch.new()
 		if not distant:
+			entry.fronts=layer.get("fronts",{})
+			entry.kits={}
 			entry.detail=Batch.new()
 			entry.paving=[]
 			FlightPads.clip_grass(air_strips,entry.paving)
@@ -248,6 +252,8 @@ func pump():
 				kit.visibility_range_end_margin=28.
 				kit.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			district.populate(id,entry,data,layer,streets)
+			entry.erase("kits")
+			entry.erase("fronts")
 		letters.finish(node)
 		index_walls(entry)
 		if entry.balconies.size():
@@ -293,6 +299,7 @@ func pump():
 		if names and not distant:
 			for row in data[3].slice(0,8):
 				var pos=Vector2(row[0],row[1])
+				if pos.distance_to(Vector2(-1318,792))<26. or pos.distance_to(Vector2(-986,904))<34.: continue
 				if Schools.replaces_label(id,pos,row[2]) or Karg11.replaces_label(pos,row[2]): continue
 				var label=Label3D.new()
 				label.text=row[2]
@@ -378,6 +385,14 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 	if landmark in ["panel","tower"]: tint=Color("d4d2c8")
 	if special: tint=Color("dadbdd")
 	if estate>=0: tint=Color("d8dad4")
+	var metadata={}
+	if not distant and h>0. and poly[1]<=.01 and seam.is_empty() and landmark=="" and estate<0 and poly[3].size()==1:
+		metadata=facades.lookup(entry,key,xy)
+		if metadata:
+			if int(metadata.osm)==27505455 and h==8. and entry.has("kits"):
+				facades.sannikova(b,entry,pts,key,h,edits)
+				return
+			tint=facades.shade(metadata,tint)
 	if not paint_key.is_empty(): key=paint_key
 	if edits.has(key): tint=Color(edits[key])
 	var rings=[]
@@ -410,6 +425,7 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 			if not distant and estate>=0:
 				Korsakova.facade(b,a,d,n,up,base,estate,tint,ring,region)
 				continue
+			if metadata and facades.frontage(entry,b,metadata,i,a,d,n,ring,base,h,tint,refined): continue
 			if refined:
 				Lowrise.facade(b,a,d,up,n,p,q,ring,base,h,tint,i==frontage)
 				continue

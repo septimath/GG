@@ -35,6 +35,7 @@ var rates=Vector3.ZERO
 var floor_y=0.
 var assistance=0 # 1: takeoff climb, 2: final approach, 3: rollout
 var cockpit=false
+var cabin=preload("res://art/cabin.gd").new()
 var orbit=0.
 var chase=Basis.IDENTITY
 var impact=false
@@ -282,6 +283,7 @@ func prepare_model(g):
 		models[selected]=Model.new() if selected==0 else AirPack.new()
 		if selected==0: models[selected].build(mesh_root,g.city.mat)
 		else: models[selected].build(mesh_root,g.city.mat,selected)
+		cabin.install(mesh_root,g,selected,models[selected])
 	for i in visuals:
 		visuals[i].visible=i==selected
 
@@ -315,6 +317,7 @@ func toggle(g):
 	print("EW PAD ",selected," ",launch_name)
 
 func stop(g,restore=false):
+	cabin.hide_panel()
 	if not active: return
 	active=false
 	g.audio.stop()
@@ -376,7 +379,7 @@ func reset(g,approach=false):
 	if approach:
 		briefing="Посадка  ·  W — прервать"
 	elif helicopter:
-		briefing=launch_name+"  ·  W/S высота  ·  ↑↓ ход  ·  A/D поворот\nQ/E вбок  ·  Пробел тормоз  ·  L к площадке  ·  B выход"
+		briefing=launch_name+"  ·  W/S высота  ·  Стрелки вверх и вниз — ход  ·  A/D поворот\nQ/E вбок  ·  Пробел тормоз  ·  L к площадке  ·  B выход"
 	else:
 		briefing=launch_name+"  ·  W — взлёт  ·  Вниз: нос вверх  ·  Вверх: нос вниз  ·  A/D крен  ·  B выход"
 	if selected==1 and not approach: briefing+="  ·  Shift — форсаж"
@@ -694,6 +697,7 @@ func helicopter_step(g,dt,power,pitch_input,roll_input,turn):
 	chase=chase.slerp(Basis(Vector3.UP,g.yaw+orbit),1.-exp(-dt*8.))
 
 func camera(g):
+	cabin.update(self,g)
 	g.sky.flakes.position=position+Vector3.UP*10.
 	if cockpit:
 		g.cam.basis=attitude
@@ -723,4 +727,5 @@ func hud(g):
 		g.ui.meter.text+=" ·  "+status+"  "
 	elif road_phase>0 and speed>0.:
 		g.ui.meter.text+=" ·  "+["","Заход ×3","Снижение ×3","Пробег ×3"][road_phase]+"  "
-	g.ui.note.position.y=g.ui.hud.size.y-134
+	g.ui.note.position.y=g.ui.hud.size.y-112
+	if cockpit: g.ui.note.hide()

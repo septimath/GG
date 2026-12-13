@@ -4,7 +4,7 @@ uniform sampler2D atlas : filter_linear_mipmap, repeat_disable;
 uniform float night;
 void fragment(){
 	float ink=texture(atlas,UV).r;
-	if(ink<.38) discard;
+	if(ink<.265) discard;
 	if(!FRONT_FACING) NORMAL=-NORMAL;
 	ALBEDO=COLOR.rgb;
 	ROUGHNESS=.84;

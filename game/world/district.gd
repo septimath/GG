@@ -71,7 +71,7 @@ func populate(id,entry,data,layer:Dictionary={},streets=null):
 	paved=entry.get_or_add("paving",[])
 	var parent=entry.node
 	var b=Batch.new()
-	var groups={}
+	var groups=entry.get("kits",{})
 	if data.size()>4:
 		for r in data[4]:
 			var point=Vector2(r[0],r[1])
@@ -83,6 +83,9 @@ func populate(id,entry,data,layer:Dictionary={},streets=null):
 				if portal>=0:
 					Metro.place(self,b,groups,entry,portal)
 					continue
+			if streets and key=="playground" and point.distance_to(Vector2(-562.3,833.7))<3.:
+				streets.play(b,groups,entry,point)
+				continue
 			if Otradnoye.replaces_fixture(key,point): continue
 			add(groups,key,p,yaw)
 			if key=="subway_entrance":
@@ -93,6 +96,10 @@ func populate(id,entry,data,layer:Dictionary={},streets=null):
 			elif key=="bus_stop":
 				if not props.has("shelter_glass"): props.shelter_glass=preload("res://art/shelter.gd").glazing()
 				add(groups,"shelter_glass",p,yaw)
+				if point.distance_to(Vector2(-1510.,1352.))<48.:
+					for side in [-1.,1.]:
+						add(groups,"bin",at(p,yaw,side*2.998,0.,.104),yaw)
+						add(groups,"planter",at(p,yaw,side*5.425,0.,-.221),yaw)
 				if streets and r[4]!="": streets.letters.line(at(p,yaw,0,2.743,.992),yaw,r[4],.135,4.21,LIGHT)
 			else:
 				var size=Vector2(10,9)

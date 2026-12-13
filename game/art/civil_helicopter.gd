@@ -69,6 +69,9 @@ func skin(rows:Array,part:int,sides:int) -> void:
 			var a:=TAU*j/sides
 			var c:=TAU*(j+1)/sides
 			var f:=cos((a+c)*.5)
+			# Leave the frame around the windscreen and side windows.
+			if part==0 and z0>=-2.64 and z1<=-1.67 and f>.45 and f<.96: continue
+			if part==0 and z0>=-1.25 and z1<=-.68 and f>.16 and f<.71: continue
 			var color:=Pearl
 			if part==0:
 				color=DarkTeal if f<-.56 else (Teal if f<-.32 else Pearl)
@@ -100,6 +103,7 @@ func pane(rows:Array,z0:float,z1:float,t0:float,t1:float,leading:float,side:floa
 				if side<0.:
 					a=Vector2(a.y,a.x)
 					d=Vector2(d.y,d.x)
+				if not layer and i>0 and i<6 and j>0 and j<5 and rows==BODY: continue
 				curve_quad(rows,za,zc,a,d,.021+.013*layer,Seal if layer==0 else Glass,4. if layer==0 else 2.)
 
 func solid_quad(a:Vector3,c:Vector3,d:Vector3,e:Vector3,n:Vector3,color:Color,kind:=1.) -> void:

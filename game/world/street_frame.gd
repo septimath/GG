@@ -29,7 +29,7 @@ func panel(x, y, z, w, h, color: Color, kind := 4, style := 0., uv := Vector2.ON
 	var v := Vector3.UP * float(h) * .5
 	b.kind = Vector2(kind, style)
 	b.tint = color
-	b.quad(p-a-v, p+a-v, p+a+v, p-a+v, normal, Vector2.ZERO, uv)
+	b.quad(p+a-v, p-a-v, p-a+v, p+a+v, normal, Vector2.ZERO, uv)
 
 func disc(x, y, z, r, color: Color, segments := 20):
 	var p := at(x, y, z)

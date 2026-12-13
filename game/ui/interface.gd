@@ -1,9 +1,9 @@
 extends CanvasLayer
 const Atlas=preload("res://ui/atlas.gd")
-const BG=Color("25323b")
-const CARD=Color("394c57")
+const BG=Color("142933")
+const CARD=Color("28444f")
 const EDGE=Color("121a20")
-const MINT=Color("e5c98b")
+const MINT=Color("8ce0c3")
 const MUTED=Color("c4d0d2")
 const PAPER=Color("f4efe2")
 signal online_host_requested(nick: String)
@@ -52,12 +52,12 @@ func rect(node,x,y,w,h):
 func style(bg,_r=0,pad=12):
 	var s=StyleBoxFlat.new()
 	s.bg_color=bg
-	s.set_corner_radius_all(2)
-	s.set_border_width_all(2)
-	s.border_color=EDGE
+	s.set_corner_radius_all(maxi(_r,7))
+	s.set_border_width_all(1)
+	s.border_color=Color("78b4b539")
 	s.shadow_color=Color(0.045,0.07,0.08,0.42)
-	s.shadow_size=3
-	s.shadow_offset=Vector2(2,2)
+	s.shadow_size=5
+	s.shadow_offset=Vector2(0,2)
 	s.set_content_margin_all(pad)
 	return s
 
@@ -96,6 +96,9 @@ func column(scroll):
 
 func setup(game):
 	root=game
+	var typeface:=Theme.new()
+	typeface.default_font=preload("res://ui/golos/GolosText.ttf")
+	for screen in [session_menu,map_screen,hud]: screen.theme=typeface
 	add_child(map_screen)
 	map_screen.add_child(atlas)
 	atlas.region=root.region
@@ -105,8 +108,8 @@ func setup(game):
 	map_screen.add_child(side)
 	var v=column(side)
 	label(v,"МОСКВА     /     СВАО",14,MINT)
-	label(v,"EarthWalk / Карта",34)
-	label(v,"Выберите точку на карте",16,MUTED)
+	label(v,"Куда отправимся?",30)
+	label(v,"Выберите место или введите координаты",14,MUTED)
 	var row=HBoxContainer.new()
 	v.add_child(row)
 	for field in [lat,lon]:
@@ -152,6 +155,9 @@ func setup(game):
 	button(v,"Хачатуряна  ·  спорткомплекс",atlas.choose.bind(17))
 	button(v,"Хачатуряна, 12к1  ·  Титаник",atlas.choose.bind(14))
 	button(v,"Хачатуряна  ·  витрины",atlas.choose.bind(10))
+	label(v,"НОВЫЕ МАРШРУТЫ  /  ОТРАДНОЕ",13,MINT)
+	for k in root.Walks.SPOTS:
+		button(v,root.Walks.SPOTS[k][0],walk.bind(k))
 	label(v,"ТОЧКИ СТАРТА  /  СВАО",13,MINT)
 	for i in 6:
 		var b=button(v,"   0%d     %s"%[i+1,["Отрадное","Останкино  ·  ВДНХ","Бабушкинский","Бибирево","Северный","Отрадное  ·  ул. Хачатуряна"][i]],atlas.choose.bind(i))
@@ -189,8 +195,8 @@ func setup(game):
 	roster.hide()
 	hud.add_child(options)
 	var menu=column(options)
-	label(menu,"EARTHWALK / УПРАВЛЕНИЕ",12,MINT)
-	label(menu,"Настройки",28,PAPER)
+	label(menu,"EARTHWALK     /     ПАУЗА     ·     F2",12,MINT)
+	label(menu,"Параметры прогулки",25,PAPER)
 	button(menu,"Продолжить    F2",func():root.menu(false),true)
 	button(menu,"Карта   ·   M",root.show_map)
 	label(menu,"ИЗОБРАЖЕНИЕ   /   1   2   3   4",13,MINT)
@@ -231,7 +237,7 @@ func setup(game):
 	button(menu,"Выбрать авиацию или выйти   ·   B",root.transport.bind("air"))
 	label(menu,"Самолёты: короткая полоса\nВертолёт: площадка на крыше",14,MUTED)
 	label(menu,"W / S  ·  газ       A / D  ·  крен       Q / E  ·  курс\nСтрелка вниз или Пробел  ·  нос вверх\nСтрелка вверх  ·  нос вниз\nShift  ·  форсаж Су-27 / нос вниз на биплане\nX  ·  горизонт      L  ·  заход на посадку\nR  ·  к старту      V  ·  камера",14,MUTED)
-	label(menu,"Вертолёт  ·  до 150 км/ч\nW/S  ·  подъём / снижение\n↑/↓  ·  вперёд / назад\n←/→ или A/D  ·  поворот\nQ/E  ·  боковой ход\nПробел или X  ·  зависнуть",14,MUTED)
+	label(menu,"Вертолёт  ·  до 150 км/ч\nW/S  ·  подъём / снижение\nСтрелки вверх и вниз  ·  ход\nA/D или влево и вправо  ·  поворот\nQ/E  ·  боковой ход\nПробел или X  ·  зависнуть",14,MUTED)
 	button(menu,"Обновить окружение",root.refresh)
 	options.hide()
 	var edit=VBoxContainer.new()
@@ -340,6 +346,12 @@ func pick(point):
 	info.text="Масштаб карты · колесо мыши"
 	return true
 
+func walk(key):
+	var pt:Vector2=root.Walks.point(root.region,key)
+	if pick(pt):
+		root.enter(pt)
+		root.Walks.face(root,key)
+
 func start_mall(route):
 	atlas.choose(6)
 	root.mall.requested=route
@@ -400,14 +412,16 @@ func layout():
 	rect(banner,380,22,300,42)
 	rect(status,16,15,200,40)
 	rect(stats,16,66,294,100)
-	rect(note,16,h-72,minf(w-32,548),42)
+	rect(note,16,h-94,minf(w-32,645),42)
 	rect(dot,w*.5-7,h*.5-15,18,32)
 	panel.text="F2 · Меню" if w<480 else "Настройки   F2"
 	rect(panel,w-112 if w<480 else w-178,15,96 if w<480 else 162,42)
 	rect(roster,w-186,66,170,42)
 	roster.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	rect(options,w-minf(362,w),0,minf(362,w),h)
-	rect(meter,w*.5-150,h-70,300,46)
+	meter.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	meter.add_theme_font_size_override("font_size",13 if w<520 else 16)
+	rect(meter,(w-minf(w-32.,348.))*.5,68,minf(w-32.,348.),42)
 	rect(hud.get_node("Facade"),w*.5-110,h*.5-116,220,232)
 	var i=0
 	for k in touch:
