@@ -1,0 +1,18 @@
+{
+  "id": "/GG/",
+  "name": "OTRADES",
+  "short_name": "OTRADES",
+  "description": "Отрадное и окрестности. Пешком, за рулём и в полёте.",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eff1ea",
+  "theme_color": "#eff1ea",
+  "categories": ["games"],
+  "icons": [
+    {"src": "./otrades-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "./otrades-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "./otrades-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

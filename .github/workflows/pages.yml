@@ -58,6 +58,10 @@ jobs:
           bash scripts/lan/package.sh
       - name: Launch Chromium at /GG/ before publication
         run: python scripts/verify_browser.py
+      - name: Check phone multitouch controls
+        run: python scripts/verify_touch_browser.py
+      - name: Check Chrome app installation
+        run: python scripts/pwa/verify_install.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

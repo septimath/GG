@@ -1,5 +1,5 @@
 """Use Godot's generated startup code, preserving its feature and progress checks."""
-import sys, re, json, gzip, base64, hashlib, os
+import sys, re, json, gzip, base64, hashlib, os, shutil
 from pathlib import Path
 from urllib.parse import urlsplit
 site=Path('site')
@@ -7,6 +7,10 @@ source=site/(sys.argv[1]+'.html')
 revision=sys.argv[1].removeprefix('ew-')
 assert re.fullmatch(r'[0-9a-f]{7,40}|local',revision)
 s=source.read_text().replace('lang="en"','lang="ru"')
+# Preserve game gestures on the canvas without blocking zoom or touch elsewhere.
+s=s.replace('width=device-width, user-scalable=no, initial-scale=1.0',
+            'width=device-width, initial-scale=1.0')
+s=s.replace('\ttouch-action: none;\n','',1)
 s,title_count=re.subn(r'<title>[^<]*</title>', '<title>OTRADES</title>', s, count=1)
 assert title_count==1
 
@@ -35,12 +39,29 @@ with (site/'credits.txt').open('ab') as credits:
 s=s.replace('</head>',f'<script src="./peerjs-1.5.5.min.js"></script><script src="./{bridge_file}"></script><script src="./{hosted_file}"></script></head>')
 
 (site/'earthwalk.svg').write_bytes(Path('scripts/icon.svg').read_bytes())
+for name in ('manifest.webmanifest', 'otrades-192.png', 'otrades-512.png',
+             'otrades-maskable.png', 'service-worker.js'):
+    shutil.copyfile(Path('scripts/pwa')/name, site/name)
+s=s.replace('</head>', """<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#eff1ea">
+<link rel="apple-touch-icon" href="./otrades-192.png"></head>""")
+# Install metadata never touches the renderer or draws over its mobile controls.
+s=s.replace('</body>', """<script>
+if (window.isSecureContext && 'serviceWorker' in navigator) {
+ window.addEventListener('load', () => {
+  navigator.serviceWorker.register('./service-worker.js', {scope: './', updateViaCache: 'none'})
+   .catch(() => {}); // Installation is optional; browser play still works.
+ });
+}
+</script></body>""")
+
 s=s.replace('</head>', f'<meta name="earthwalk-revision" content="{revision}"><link rel="icon" type="image/svg+xml" href="./earthwalk.svg"></head>')
 assert 'const GODOT_THREADS_ENABLED = false;' in s
 config=json.loads(re.search(r'const GODOT_CONFIG = (.*);',s)[1])
 for name,expected in config['fileSizes'].items():
     assert (site/name).stat().st_size==expected and expected>4000000
 s=s.replace('</style>','''
+#canvas {touch-action:none}
 #status {visibility:visible;color:#191c20;isolation:isolate;overflow:hidden;
  background:radial-gradient(ellipse at 6% 18%,#beeffc,transparent 52%),
  radial-gradient(ellipse at 92% 74%,#c7fac4,transparent 56%),

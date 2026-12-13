@@ -216,7 +216,7 @@ func _ready():
 
 func release():
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-	if active: tell("Щёлкните, чтобы продолжить  ·  F2  настройки")
+	if active and not ui.touch_control.enabled: tell("Щёлкните, чтобы продолжить  ·  F2  настройки")
 
 func enter(pos,route:=""):
 	discard_walk()
@@ -258,7 +258,8 @@ func enter(pos,route:=""):
 	ui.transport_picker.dismiss()
 	refresh()
 	camera()
-	tell("WASD ходьба  ·  E транспорт  ·  G авто  ·  B авиация  ·  F полёт  ·  V вид  ·  M карта  ·  F2 меню")
+	if not ui.touch_control.enabled:
+		tell("WASD ходьба  ·  E транспорт  ·  G авто  ·  B авиация  ·  F полёт  ·  V вид  ·  M карта  ·  F2 меню")
 	print("EW ENTER ",p)
 
 func refresh():
@@ -298,7 +299,7 @@ func resume_from_map():
 	audio.stream_paused=false
 	frame_time=0
 	active=true
-	if recapture_mouse: Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+	if recapture_mouse and not ui.touch_control.enabled: Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 	print("EW RESUME ",p)
 
 # Only an explicit new destination or a return to the mode picker ends a walk.
@@ -325,7 +326,7 @@ func menu(on):
 	ui.panel.visible=not on
 	ui.hud.get_node("Facade").hide()
 	if on: release()
-	else: tell("Щёлкните по улице для управления мышью")
+	elif not ui.touch_control.enabled: tell("Щёлкните по улице для управления мышью")
 
 func configure(key):
 	var s=ui.settings
@@ -548,7 +549,8 @@ func vehicle():
 		yaw=car_yaw
 		lamp.visible=sky.night>.45
 		sound()
-		tell("WASD  вождение   ·   Пробел  дрифт   ·   H  фары   ·   R  сброс   ·   E  выйти"+("   ·   Shift  нитро" if ui.settings.model==2 else ""))
+		if not ui.touch_control.enabled:
+			tell("WASD  вождение   ·   Пробел  дрифт   ·   H  фары   ·   R  сброс   ·   E  выйти"+("   ·   Shift  нитро" if ui.settings.model==2 else ""))
 	if ui.options.visible: menu(false)
 	print("EW DRIVE ",driving)
 
@@ -560,7 +562,7 @@ func remove_car():
 	sound()
 
 func held(k):
-	return Input.is_physical_key_pressed(k) or (ui.touch.has(k) and ui.touch[k].button_pressed)
+	return Input.is_physical_key_pressed(k) or ui.touch_control.held(k)
 
 func axis(plus,minus):
 	return float(held(plus))-float(held(minus))
@@ -571,79 +573,84 @@ func _input(e):
 		get_viewport().set_input_as_handled()
 		return
 	if not active: return
+	if ui.touch_control.consume(e):
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
-		var k=e.physical_keycode
-		if ui.transport_picker.visible:
-			ui.transport_picker.key(k)
-			get_viewport().set_input_as_handled()
-			return
-		if ui.guide.visible:
-			if k==KEY_ESCAPE:
-				ui.guide.toggle()
-				get_viewport().set_input_as_handled()
-			return
-		if k==KEY_J and mall.active and not ui.options.visible:
+		command(e.physical_keycode)
+
+func command(k:int):
+	if ui.transport_picker.visible:
+		ui.transport_picker.key(k)
+		get_viewport().set_input_as_handled()
+		return
+	if ui.guide.visible:
+		if k==KEY_ESCAPE:
 			ui.guide.toggle()
 			get_viewport().set_input_as_handled()
-			return
-		if k==KEY_F2:
-			menu(not ui.options.visible)
-			get_viewport().set_input_as_handled()
-			return
-		if k in [KEY_1,KEY_2,KEY_3,KEY_4]:
-			var preset=k-KEY_1
-			ui.quality.select(preset)
-			ui.settings.quality=preset
-			configure("quality")
-			tell("Графика   ·   "+ui.quality.get_item_text(preset))
-			return
-		if k==KEY_M:
-			show_map()
-			get_viewport().set_input_as_handled()
-			return
-		if k==KEY_F3:
-			ui.stats.visible=not ui.stats.visible
-			get_viewport().set_input_as_handled()
-			return
-		if ui.options.visible or ui.hud.get_node("Facade").visible: return
-		if k==KEY_E:
-			interact()
-			get_viewport().set_input_as_handled()
-			return
-		if mall.active and k in [KEY_B,KEY_F,KEY_G,KEY_C,KEY_SPACE]:
-			tell("Внутри FORT доступна пешая прогулка   ·   V камера")
-			return
-		if k==KEY_B: transport("air");return
-		if plane.active: plane.key(self,k);return
-		match k:
-			KEY_V: change_view()
-			KEY_F: fly()
-			KEY_G: transport("car")
-			KEY_R: if driving: reset_car()
-			KEY_H: if driving: lamp.visible=not lamp.visible
-			KEY_C:
-				for i in range(1,110):
-					var wall=city.obstacle(p+Vector2.UP.rotated(-yaw)*i,false)
-					if wall:
-						ui.edit_facade(wall)
-						return
-				tell("Направьте взгляд на фасад поближе")
-			KEY_SPACE:
-				if driving: return
-				var now=Time.get_ticks_msec()
-				if now-last_jump<320:
-					last_jump=-1000
-					fly()
-				else:
-					last_jump=now
-					if not flying and lift<=.01: vertical=5.3
+		return
+	if k==KEY_J and mall.active and not ui.options.visible:
+		ui.guide.toggle()
+		get_viewport().set_input_as_handled()
+		return
+	if k==KEY_F2:
+		menu(not ui.options.visible)
+		get_viewport().set_input_as_handled()
+		return
+	if k in [KEY_1,KEY_2,KEY_3,KEY_4]:
+		var preset=k-KEY_1
+		ui.quality.select(preset)
+		ui.settings.quality=preset
+		configure("quality")
+		tell("Графика   ·   "+ui.quality.get_item_text(preset))
+		return
+	if k==KEY_M:
+		show_map()
+		get_viewport().set_input_as_handled()
+		return
+	if k==KEY_F3:
+		ui.stats.visible=not ui.stats.visible
+		get_viewport().set_input_as_handled()
+		return
+	if ui.options.visible or ui.hud.get_node("Facade").visible: return
+	if k==KEY_E:
+		interact()
+		get_viewport().set_input_as_handled()
+		return
+	if mall.active and k in [KEY_B,KEY_F,KEY_G,KEY_C,KEY_SPACE]:
+		tell("Внутри FORT доступна пешая прогулка   ·   V камера")
+		return
+	if k==KEY_B: transport("air");return
+	if plane.active: plane.key(self,k);return
+	match k:
+		KEY_V: change_view()
+		KEY_F: fly()
+		KEY_G: transport("car")
+		KEY_R: if driving: reset_car()
+		KEY_H: if driving: lamp.visible=not lamp.visible
+		KEY_C:
+			for i in range(1,110):
+				var wall=city.obstacle(p+Vector2.UP.rotated(-yaw)*i,false)
+				if wall:
+					ui.edit_facade(wall)
+					return
+			tell("Направьте взгляд на фасад поближе")
+		KEY_SPACE:
+			if driving: return
+			var now=Time.get_ticks_msec()
+			if now-last_jump<320:
+				last_jump=-1000
+				fly()
+			else:
+				last_jump=now
+				if not flying and lift<=.01: vertical=5.3
 
 func _unhandled_input(e):
 	if plane.active: return
 	if not active or ui.guide.visible or ui.options.visible or ui.transport_picker.visible or ui.hud.get_node("Facade").visible: return
 	if e is InputEventMouseButton and e.pressed and e.button_index==1 and not DisplayServer.is_touchscreen_available():
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-	if (e is InputEventMouseMotion and (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or e.button_mask&1)) or e is InputEventScreenDrag:
+	if (e is InputEventMouseMotion and (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or (not ui.touch_control.enabled and e.button_mask&1))) or (e is InputEventScreenDrag and not ui.touch_control.enabled):
 		yaw-=e.relative.x*.0027
 		pitch=clampf(pitch-e.relative.y*.0027,-1.42,1.42)
 
@@ -651,11 +658,13 @@ func walk(dt):
 	if plane.pilot_fall.active:
 		plane.pilot_fall.step(self,dt)
 		return
-	var f=axis(KEY_W,KEY_S)
-	var s=axis(KEY_D,KEY_A)
+	var mobile:Vector2=ui.touch_control.axes[0]
+	var f=clampf(axis(KEY_W,KEY_S)-mobile.y,-1.,1.)
+	var s=clampf(axis(KEY_D,KEY_A)+mobile.x,-1.,1.)
 	var fast=held(KEY_SHIFT)
 	var boost=held(KEY_CTRL)
-	var motion=Vector2(s,-f).normalized().rotated(-yaw)
+	var direction:=Vector2(s,-f)
+	var motion=(direction.normalized() if mobile==Vector2.ZERO else direction.limit_length()).rotated(-yaw)
 	if mall.active:
 		mall.walk(self,motion,dt,fast)
 		return
@@ -706,7 +715,8 @@ func pose(before:Vector2,dt):
 			avatar.material_override.set_shader_parameter("falling",0.)
 
 func drive(dt):
-	drivetrain.step(self,dt,axis(KEY_W,KEY_S),axis(KEY_A,KEY_D),held(KEY_SPACE),held(KEY_SHIFT))
+	var mobile:Vector2=ui.touch_control.axes[0]
+	drivetrain.step(self,dt,clampf(axis(KEY_W,KEY_S)-mobile.y,-1.,1.),clampf(axis(KEY_A,KEY_D)-mobile.x,-1.,1.),held(KEY_SPACE),held(KEY_SHIFT))
 
 func camera():
 	var point=region.point(p,lift)
@@ -755,6 +765,7 @@ func camera():
 
 func _process(delta):
 	ui.animate_glass(delta)
+	ui.touch_control.sync()
 	if not active: return
 	var dt=minf(delta,.085)
 	var now=Time.get_ticks_msec()
@@ -779,8 +790,9 @@ func _process(delta):
 		var before=p
 		if plane.active: plane.tick(self,dt)
 		else:
-			yaw+=axis(KEY_LEFT,KEY_RIGHT)*dt*1.6
-			pitch=clampf(pitch+axis(KEY_UP,KEY_DOWN)*dt,-1.42,1.42)
+			var look:Vector2=ui.touch_control.axes[1]
+			yaw+=(axis(KEY_LEFT,KEY_RIGHT)-look.x)*dt*1.6
+			pitch=clampf(pitch+(axis(KEY_UP,KEY_DOWN)-look.y)*dt,-1.42,1.42)
 			if driving: drive(dt)
 			else: walk(dt)
 		pose(before,dt)
@@ -793,7 +805,7 @@ func _process(delta):
 	ui.meter.visible=(driving or plane.active and plane.selected==2) and not ui.options.visible
 	ui.flight_meter.visible=plane.active and plane.selected!=2 and not ui.options.visible
 	if ui.flight_meter.visible: ui.flight_meter.sample(plane,lift,yaw)
-	if ui.note.visible and not plane.active:
+	if ui.note.visible and not plane.active and not ui.touch_control.enabled:
 		ui.note.position.y=ui.hud.size.y-maxf(ui.note.size.y+16.,115. if ui.hud.size.x<545 else 92.)
 	if driving and cabin: ui.note.hide()
 	if driving and ui.meter.visible: ui.meter.text=drivetrain.meter(speed,ui.settings.model)

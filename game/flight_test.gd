@@ -231,6 +231,15 @@ func run():
 	if not check(g.ui.transport_picker.kind=="air","E selects aircraft"): return
 	press(KEY_E)
 	if not check(await start(g) and a.active and a.visible and g.p.distance_to(strip.p)<.01 and a.launch_name==strip.name,"confirmed B uses nearest fixed-wing strip"): return
+	a.camera(g)
+	var before_touch_camera:Transform3D=g.cam.transform
+	var before_touch_attitude:Basis=a.attitude
+	var before_touch_position:Vector2=g.p
+	a.look_touch(Vector2(88,21))
+	a.camera(g)
+	if not check(g.cam.transform!=before_touch_camera and a.attitude==before_touch_attitude and g.p==before_touch_position,"aircraft swipe only changes camera"): return
+	a.touch_look=Vector2.ZERO
+	a.camera(g)
 	var windscreen:=a.visuals[0].get_node("Windscreen") as MeshInstance3D
 	if not check(windscreen.mesh.surface_get_material(0)==g.city.biplane_glass and windscreen.mesh.surface_get_array_len(0)==16,"four windscreen quads alone use the cutout shader"): return
 	if not check(not g.city.mat.shader.code.contains("discard;") and g.city.biplane_glass.shader.code.contains("discard;"),"opaque city does not share the aircraft cutout"): return

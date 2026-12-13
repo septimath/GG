@@ -36,7 +36,7 @@ var panel
 var paint
 var color=ColorPickerButton.new()
 var selected
-var touch={}
+var touch_control=preload("res://ui/touch_controls.gd").new()
 var settings={}
 var quality
 var hour_picker
@@ -280,10 +280,11 @@ func setup(game):
 	roster.hide()
 	hud.add_child(options)
 	var menu=column(options)
-	label(menu,"OTRADES     /     ПАУЗА     ·     F2",12,MINT)
+	var phone:=DisplayServer.is_touchscreen_available()
+	label(menu,"OTRADES     /     ПАУЗА" if phone else "OTRADES     /     ПАУЗА     ·     F2",12,MINT)
 	label(menu,"Параметры прогулки",25,PAPER)
-	button(menu,"Продолжить    F2",func():root.menu(false),true)
-	button(menu,"Карта   ·   M",root.show_map)
+	button(menu,"Продолжить" if phone else "Продолжить    F2",func():root.menu(false),true)
+	button(menu,"Карта" if phone else "Карта   ·   M",root.show_map)
 	label(menu,"ИЗОБРАЖЕНИЕ   /   1   2   3   4",13,MINT)
 	quality=choice(menu,"quality","Графика",["Эконом","Баланс","Высокая","Ультра"],1)
 	choice(menu,"distance","Дальность",["320 м","490 м","700 м","1 км","2 км"],3)
@@ -338,10 +339,8 @@ func setup(game):
 	button(edit,"Сбросить цвет",save_color.bind(true))
 	button(edit,"Отмена",edit.hide)
 	edit.hide()
-	if DisplayServer.is_touchscreen_available():
-		for k in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_SPACE,KEY_SHIFT]:
-			var b=button(hud,["W","A","S","D","+","-"][touch.size()],func():pass)
-			touch[k]=b
+	hud.add_child(touch_control)
+	touch_control.setup(root,phone)
 	hud.add_child(transport_picker)
 	transport_picker.setup(self)
 	guide.setup(self)
@@ -498,10 +497,20 @@ func fit_note():
 	var width:=font.get_multiline_string_size(note.text,HORIZONTAL_ALIGNMENT_LEFT,-1,note.get_theme_font_size("font_size")).x
 	var span:=minf(hud.size.x-32.,minf(645.,ceilf(width)+34.))
 	note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER if root.plane.active else HORIZONTAL_ALIGNMENT_LEFT
-	rect(note,roundf((hud.size.x-span)*.5) if root.plane.active else 16.,hud.size.y-94.,span,40.)
+	var x:=roundf((hud.size.x-span)*.5) if root.plane.active or touch_control.enabled else 16.
+	var y:float=138.*touch_control.unit if touch_control.enabled else hud.size.y-94.
+	rect(note,x,y,span,40.)
 
 func layout():
 	var size=get_viewport().get_visible_rect().size
+	var density:=1.
+	# Godot's Web canvas can be several framebuffer pixels per CSS pixel.
+	# Scale only the interface, leaving the 3D viewport at native resolution.
+	if touch_control.enabled and OS.has_feature("web"):
+		var css_width:float=float(JavaScriptBridge.eval("document.querySelector('#canvas').clientWidth || window.innerWidth"))
+		if css_width>0.: density=clampf(size.x/css_width,1.,4.)
+	scale=Vector2.ONE*density
+	size/=density
 	var w=size.x
 	var h=size.y
 	rect(map_screen,0,0,w,h)
@@ -537,9 +546,10 @@ func layout():
 	meter.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	meter.add_theme_font_size_override("font_size",13 if w<520 else 16)
 	rect(meter,(w-minf(w-32.,348.))*.5,68,minf(w-32.,348.),42)
-	flight_meter.fit(w,h,not touch.is_empty())
+	flight_meter.fit(w,h,touch_control.enabled)
+	touch_control.fit(w,h)
+	if touch_control.enabled:
+		resume_button.text="Вернуться в игру"
+		panel.text="Настройки"
+		meter.position.y=maxf(113.*touch_control.unit,h-(70. if w>530.*touch_control.unit else 248.)*touch_control.unit)
 	rect(hud.get_node("Facade"),w*.5-110,h*.5-116,220,232)
-	var i=0
-	for k in touch:
-		rect(touch[k],24+[58,0,58,116,0,58][i],h-194+[0,55,55,55,-54,-54][i],52,50)
-		i+=1

@@ -37,6 +37,7 @@ var rates=Vector3.ZERO
 var floor_y=0.
 var assistance=0 # 1: takeoff climb, 2: final approach, 3: rollout
 var cockpit=false
+var touch_look:=Vector2.ZERO
 var cabin=preload("res://art/cabin.gd").new()
 var orbit=0.
 var chase=Basis.IDENTITY
@@ -359,6 +360,7 @@ func exit_here(g):
 	assistance=0
 	road_phase=0
 	cockpit=false
+	touch_look=Vector2.ZERO
 	cabin.pilots[selected].hide()
 	cabin.beacons[selected].hide()
 	show()
@@ -425,6 +427,7 @@ func reset(g,approach=false):
 	chase=Basis(Vector3.UP,g.yaw)
 	orbit=0. if approach else .42
 	cockpit=false
+	touch_look=Vector2.ZERO
 	floor_y=get_floor(g,g.p)
 	position=Vector3(g.p.x,floor_y+g.lift,g.p.y)
 	basis=attitude
@@ -451,7 +454,9 @@ func get_floor(g,q:Vector2)->float:
 
 func key(g,k):
 	match k:
-		KEY_V: cockpit=not cockpit
+		KEY_V:
+			cockpit=not cockpit
+			touch_look=Vector2.ZERO
 		KEY_R: reset(g)
 		KEY_L:
 			if selected==2: reset(g,true)
@@ -479,15 +484,19 @@ func tick(g,dt):
 	var boost_requested:bool=selected==1 and g.held(KEY_SHIFT) and power>=0.
 	var roll_input=g.axis(KEY_A,KEY_D)
 	var turn:=float(g.held(KEY_Z) or g.held(KEY_Q))-float(g.held(KEY_C))
+	var move:Vector2=g.ui.touch_control.axes[0]
+	var control:Vector2=g.ui.touch_control.axes[1]
+	power=clampf(power-move.y,-1.,1.)
+	pitch_input=clampf(pitch_input+control.y,-1.,1.)
+	roll_input=clampf(roll_input-control.x,-1.,1.)
+	turn=clampf(turn-move.x,-1.,1.)
 	if selected==2:
 		roll_input=clampf(roll_input+g.axis(KEY_LEFT,KEY_RIGHT),-1.,1.)
-		# A touchscreen has W/S and +/- in place of the arrow cluster.
-		if not g.ui.touch.is_empty() and (g.ui.touch[KEY_W].button_pressed or g.ui.touch[KEY_S].button_pressed or g.ui.touch[KEY_SPACE].button_pressed or g.ui.touch[KEY_SHIFT].button_pressed):
-			pitch_input=clampf(pitch_input-power,-1.,1.)
-			power=g.axis(KEY_SPACE,KEY_SHIFT)
-		elif g.held(KEY_SPACE):
+		if g.held(KEY_SPACE):
 			hover_brake=true
 			assistance=0
+	# Boost is a held command, but must respect combined reverse thrust.
+	boost_requested=boost_requested and power>=0.
 	# Small steps bound ground penetration even with a slow software renderer.
 	var n=maxi(1,ceili(dt/minf(.025,3.0/maxf(120.,speed+4.))))
 	for i in n:
@@ -739,18 +748,27 @@ func helicopter_step(g,dt,power,pitch_input,roll_input,turn):
 	orbit=move_toward(orbit,0.,dt*.8)
 	chase=chase.slerp(Basis(Vector3.UP,g.yaw+orbit),1.-exp(-dt*8.))
 
+# Independent of attitude, yaw and simulation input. A swipe only moves the view.
+func look_touch(relative:Vector2):
+	var sensitivity:=.006
+	touch_look.x=clampf(touch_look.x-relative.x*sensitivity,-2.8,2.8)
+	touch_look.y=clampf(touch_look.y+relative.y*sensitivity,-.48,.85)
+
 func camera(g):
 	cabin.update(self,g)
 	g.sky.flakes.position=position+Vector3.UP*10.
 	if cockpit:
-		g.cam.basis=attitude
+		g.cam.basis=attitude*Basis(Vector3.UP,touch_look.x)*Basis(Vector3.RIGHT,-touch_look.y) if touch_look!=Vector2.ZERO else attitude
 		g.cam.position=position+attitude*(Vector3(0,.64,-1.47) if selected==0 else (Vector3(0,1.4,-5.8) if selected==1 else Vector3(0,1.2,-2.25)))
 	else:
-		var back=chase.z*((6.1 if selected==0 else 11.5)+minf(absf(speed),45.)*.066)
-		g.cam.position=position+back+Vector3.UP*(2.43+minf(speed,45.)*.033)
+		var frame:Basis=Basis(Vector3.UP,touch_look.x)*chase if touch_look!=Vector2.ZERO else chase
+		var back=frame.z*((6.1 if selected==0 else 11.5)+minf(absf(speed),45.)*.066)
+		var offset:Vector3=back+Vector3.UP*(2.43+minf(speed,45.)*.033)
+		if touch_look.y!=0.: offset=offset.rotated(frame.x,-touch_look.y)
+		g.cam.position=position+offset
 		var below=g.region.altitude(Vector2(g.cam.position.x,g.cam.position.z))
 		g.cam.position.y=maxf(g.cam.position.y,below+.65)
-		g.cam.look_at(position-chase.z*1.06,chase.y)
+		g.cam.look_at(position-frame.z*1.06,frame.y)
 
 func hud(g):
 	if g.ui.settings.audio and not g.ui.options.visible:
@@ -766,7 +784,7 @@ func hud(g):
 		elif speed<-.2: status="Назад"
 		g.ui.meter.text="  %d км/ч   ·   %d м   ·   %s  "%[roundi(travel_speed()*3.6),roundi(g.lift),status]
 	if cockpit: g.ui.note.hide()
-	if g.ui.note.visible:
+	if g.ui.note.visible and not g.ui.touch_control.enabled:
 		var y:float=g.ui.hud.size.y-112.
 		if selected!=2 and g.ui.note.position.x+g.ui.note.size.x>g.ui.flight_meter.position.x:
 			y=g.ui.flight_meter.position.y-g.ui.note.size.y-9.

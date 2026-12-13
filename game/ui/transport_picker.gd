@@ -57,7 +57,9 @@ func show_picker(requested:String,selected:int) -> void:
 		heading.text="Транспорт"
 		subtitle.text="Выберите вид транспорта. Нажмите E рядом с припаркованной техникой, чтобы вернуться в неё."
 		choose_button.text="Выбрать"
-	shortcuts.text="Стрелки / 1–%d выбор   ·   E или Enter подтвердить   ·   Esc закрыть"%count
+	shortcuts.text="Коснитесь модели и подтвердите выбор." if ui.touch_control.enabled else "Стрелки / 1–%d выбор   ·   E или Enter подтвердить   ·   Esc закрыть"%count
+	if kind=="choose" and ui.touch_control.enabled:
+		subtitle.text="Выберите вид транспорта. Чтобы вернуться в припаркованный транспорт, подойдите к нему и нажмите «Сесть»."
 	redraw_rows()
 	show()
 	card.scroll_vertical=0
@@ -70,13 +72,18 @@ func redraw_rows() -> void:
 	if kind=="choose":
 		names=["Автомобиль","Авиация"]
 		notes=["G","B"]
+	if ui.touch_control.enabled:
+		if kind=="choose": notes=["",""]
+		elif kind=="air": notes=[notes[0],"Форсаж",notes[2]]
+		else: notes=[notes[0],notes[1],"Нитро",notes[3]]
 	for i in rows.size():
 		var row:Button=rows[i]
 		row.visible=i<names.size()
 		if not row.visible: continue
-		row.text="%02d   %s   /   %s"%[i+1,names[i],notes[i]]
+		row.text="%02d   %s"%[i+1,names[i]]
+		if notes[i]!="": row.text+="   /   "+notes[i]
 		row.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-		if i==selection: row.text="✓  "+row.text
+		if i==selection: row.text=("•  " if ui.touch_control.enabled else "✓  ")+row.text
 
 func pick(i:int) -> void:
 	if i<0 or i>=count: return
@@ -117,5 +124,10 @@ func _relayout() -> void:
 	# A fixed outer viewport avoids a wrap/scrollbar feedback loop when
 	# the subtitle or shortcut line wraps on a small screen.
 	var h:=minf(234.+50.*count+(42. if size_now.x<410. else 0.),size_now.y-22.)
+	if ui.touch_control.enabled:
+		var compact:=size_now.y<480.
+		stack.add_theme_constant_override("separation",5 if compact else 7)
+		heading.add_theme_font_size_override("font_size",23 if compact else 27)
+		for row in rows: row.custom_minimum_size.y=41. if compact else 46.
 	card.position=(size_now-Vector2(w,h))*.5
 	card.size=Vector2(w,h)

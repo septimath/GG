@@ -21,11 +21,11 @@ func run():
 			g.ui.atlas.choose(spot)
 			g.ui.submit()
 			while g.ready_ms<0: await process_frame
-		g.ui.touch[KEY_W]={"button_pressed":true}
+		g.ui.touch_control.axes[0]=Vector2.UP
 		for tick in 400:
 			if m.active: break
 			g.walk(.05)
-		g.ui.touch.erase(KEY_W)
+		g.ui.touch_control.axes[0]=Vector2.ZERO
 		if not check(m.active,"straight street approach %d"%spot): return
 		m.interact(g)
 		if spot==6: g.show_map()

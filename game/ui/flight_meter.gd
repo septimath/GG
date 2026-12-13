@@ -42,11 +42,15 @@ func fit(w:float,h:float,touch:bool):
 	scale=Vector2.ONE*factor
 	var box:=PANEL_SIZE*factor
 	position=Vector2((w-box.x)*.5,h-box.y-15.).round()
-	if touch and position.x<202.:
-		if w>box.x+210.: position.x=w-box.x-10.
-		else:
-			scale=Vector2.ONE*minf(.70,(w-16.)/PANEL_SIZE.x)
-			position=Vector2((w-PANEL_SIZE.x*scale.x)*.5,h-PANEL_SIZE.y*scale.y-5.).round()
+	if touch:
+		var unit:=clampf(minf(w/375.,h/350.),.71,1.65)
+		var room:=w-282.*unit
+		var span:=minf(.86*unit,(w-14.)/PANEL_SIZE.x)
+		if room>=182.:
+			span=minf(span,room/PANEL_SIZE.x)
+		scale=Vector2.ONE*span
+		var y:=h-PANEL_SIZE.y*span-(8.*unit if room>=182. else 221.*unit)
+		position=Vector2((w-PANEL_SIZE.x*span)*.5,maxf(113.*unit,y)).round()
 
 func apply_light(night:float):
 	for part in glass_parts: part.material.set_shader_parameter("night",night)
