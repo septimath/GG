@@ -1,63 +1,9 @@
 extends RefCounted
 const Batch = preload("res://world/batch.gd")
 
-# Shared meshes use normalized local coordinates. A vehicle faces -Z.
-static func car(mat,paint,suv=false):
-	var b=Batch.new()
-	var h=.19 if suv else 0.
-	var rubber=Color("232934")
-	var glass=Color("374e60")
-	# A series of chamfered sections along the roof, pillars, sills and bumpers.
-	var length=1. if not suv else 1.11
-	var rings=[]
-	for row in [[.27,.78,-2.09,2.08],[.39,.89,-2.245,2.22],[.66,.955,-2.24,2.23],[.85,.95,-2.16,2.225],[.98,.87,-1.29,1.94],[1.40+h,.725,-.55,1.02*length],[1.47+h,.69,-.47,1.0*length]]:
-		var y=row[0]
-		var x=row[1]
-		var f=row[2]
-		var z=row[3]
-		rings.append([Vector3(-x+.16,y,f),Vector3(x-.16,y,f),Vector3(x,y,f+.19),Vector3(x,y,z-.18),Vector3(x-.16,y,z),Vector3(-x+.16,y,z),Vector3(-x,y,z-.18),Vector3(-x,y,f+.19)])
-	for j in range(1,rings.size()):
-		for i in 8:
-			var u=rings[j-1][i-1]
-			var v=rings[j-1][i]
-			var w=rings[j][i]
-			var q=rings[j][i-1]
-			b.tint=rubber if j==1 else (glass if j==5 and i%2 else paint)
-			b.kind=Vector2(6 if j==5 and i%2 else 4,0)
-			b.quad(u,v,w,q,(w-u).cross(v-u).normalized())
-	for i in 8: b.tri(Vector3(0,1.50+h,.22),rings[-1][i-1],rings[-1][i])
-	b.box(Vector3(0,.55,-2.24),Vector3(1.09,.235,.035),rubber)
-	b.box(Vector3(0,.57,2.24),Vector3(.53,.124,.035),Color("eeeede"))
-	b.box(Vector3(0,.41,2.223),Vector3(1.45,.045,.036),rubber)
-	b.box(Vector3(0,.81,2.235),Vector3(1.42,.025,.032),Color("a6acb2"))
-	for side in [-1,1]:
-		b.box(Vector3(.59*side,.747,-2.195),Vector3(.38,.11,.087),Color("fff1c7"),0,true)
-		b.box(Vector3(.57*side,.738,2.22),Vector3(.45,.115,.055),Color("b51323"),0,true)
-		b.box(Vector3(.57*side,.736,2.254),Vector3(.35,.024,.012),Color("fc8e6f"),0,true)
-		b.box(Vector3(.54*side,.33,2.16),Vector3(.21,.086,.1),rubber)
-		b.box(Vector3(.98*side,1.04,-.87),Vector3(.24,.11,.21),paint)
-		for pos in [.04,1.03]:
-			b.box(Vector3(.929*side,.869,pos),Vector3(.056,.035,.22),rubber)
-		var u=Vector3(.876*side,.97,.13)
-		var v=Vector3(.73*side,1.4+h,.13)
-		b.tint=rubber
-		var d=Vector3.BACK*.059
-		b.quad(u-d,u+d,v+d,v-d,Vector3.RIGHT*side)
-		for z in [-1.42,1.42]:
-			var axle=Vector3(side*.87,.345,z)
-			for i in 12:
-				var a=Vector3.UP.rotated(Vector3.RIGHT,i*TAU/12)
-				var c=Vector3.UP.rotated(Vector3.RIGHT,(i+1)*TAU/12)
-				var out=Vector3.RIGHT*.146
-				b.tint=rubber
-				b.kind=Vector2(4,0)
-				b.quad(axle-out+a*.35,axle-out+c*.35,axle+out+c*.35,axle+out+a*.35,a)
-				var p=axle+side*out
-				b.tri(p,p+a*.35,p+c*.35)
-				b.tint=Color("a9b1b5")
-				p+=side*out*.035
-				b.tri(p,p+a*.21,p+c*.21)
-	return b.mesh(mat)
+# Parked and moving vehicles use the same meshes and distance thresholds.
+static func car(_mat,paint,suv=false):
+	return preload("res://art/vehicle_pack.gd").traffic(paint,1 if suv else 0)
 
 static func limb(b,p,q,ra,rb,col):
 	b.tint=col
@@ -226,11 +172,11 @@ static func balcony(mat):
 	return b.mesh(mat)
 
 # A 10.8 m low-floor city bus. Same forward axis as the car meshes.
-static func bus(mat):
+static func bus(_mat):
 	var b=Batch.new()
-	var blue=Color("167bc3")
+	var blue=Color("0e82cb")
 	var ink=Color("152332")
-	var glass=Color("365568")
+	var glass=Color("234253")
 	var trim=Color("cad6d8")
 	var amber=Color("ffb745")
 	b.box(Vector3(0,.8,0),Vector3(2.39,1.04,10.58),blue)
@@ -240,12 +186,26 @@ static func bus(mat):
 	b.box(Vector3(0,3.11,1.34),Vector3(1.64,.17,2.82),Color("81939d"))
 	for s in [-1,1]:
 		var x=s*1.2
+		b.box(Vector3(x,2.675,0),Vector3(.034,.073,10.4),blue)
+		b.box(Vector3(x,.344,0),Vector3(.04,.095,10.46),ink)
 		for i in 8:
 			var z=-4.55+i*1.3
-			b.box(Vector3(x,1.94,z),Vector3(.037,1.27,1.22),glass)
+			b.kind=Vector2(1,0)
+			b.tint=glass
+			var at=Vector3(x+s*.019,1.94,z)
+			var h=Vector3.UP*.635
+			var l=Vector3.BACK*.603*s
+			b.quad(at-l-h,at+l-h,at+l+h,at-l+h,Vector3.RIGHT*s)
 			b.box(Vector3(x,2.31,z),Vector3(.052,.044,1.25),ink)
 			b.box(Vector3(x,.93,z),Vector3(.047,.044,1.29),trim)
 			if i%2==0: b.box(Vector3(x,.44,z),Vector3(.049,.055,.15),amber,0,true)
+			for j in 4:
+				var p=Vector3(x+s*.016,1.07,z+(.16*j-.47))
+				var dir=Vector3(.0,.018,.041)
+				var span=Vector3.BACK*.082
+				b.tint=Color("6bbce8")
+				b.kind=Vector2(4,0)
+				b.quad(p-dir-span,p-dir+span,p+dir+span,p+dir-span,Vector3.RIGHT*s)
 		for z in [-2.97,3.]:
 			var axle=Vector3(s*1.11,.5,z)
 			for i in 16:
@@ -259,6 +219,12 @@ static func bus(mat):
 				b.tint=trim
 				p+=out*.05
 				b.tri(p,p+a*.29,p+c*.29)
+				if i%2==0:
+					var k=p+a*.175+out*.06
+					var h=Vector3.UP*.034
+					var w=Vector3.BACK*.034
+					b.tint=ink
+					b.quad(k-h,k-w,k+h,k+w,Vector3.RIGHT*s)
 		b.box(Vector3(.88*s,.71,-5.31),Vector3(.39,.14,.11),Color("fff2cf"),0,true)
 		b.box(Vector3(.98*s,.78,5.31),Vector3(.17,.51,.058),Color("dc2936"),0,true)
 		b.box(Vector3(s*1.23,2.48,-5.17),Vector3(.53,.066,.08),ink)
@@ -268,10 +234,34 @@ static func bus(mat):
 			b.box(Vector3(1.226,1.49,z+side*.33),Vector3(.058,2.32,.646),ink)
 			b.box(Vector3(1.26,1.56,z+side*.33),Vector3(.03,1.91,.536),glass)
 			b.box(Vector3(1.267,.43,z+side*.33),Vector3(.031,.072,.61),amber)
-	b.box(Vector3(0,1.67,-5.29),Vector3(2.27,1.36,.065),glass)
+	b.tint=glass
+	b.kind=Vector2(1,0)
+	b.quad(Vector3(-1.14,.99,-5.316),Vector3(-1.14,2.35,-5.316),Vector3(1.14,2.35,-5.316),Vector3(1.14,.99,-5.316),Vector3.FORWARD)
+	b.box(Vector3(0,.918,-5.317),Vector3(2.27,.034,.046),trim)
+	b.box(Vector3(0,.526,-5.317),Vector3(2.27,.047,.046),ink)
+	for s in [-1.,1.]:
+		var pivot=Vector3(s*.494,1.02,-5.343)
+		b.box(Vector3(s*.833,.553,-5.33),Vector3(.415,.029,.071),trim)
+		limb(b,pivot,pivot+Vector3(.373,.29,0),.013,.014,ink)
+		limb(b,pivot+Vector3(-.353,.149,0),pivot+Vector3(.518,.329,0),.019,.019,ink)
+	b.box(Vector3(0,.655,-5.318),Vector3(.528,.117,.016),Color("e4c041"))
 	b.box(Vector3(0,2.53,-5.28),Vector3(2.28,.34,.074),ink)
-	for i in 15:
-		b.box(Vector3((i-7)*.103,2.52,-5.33),Vector3(.064,.085+.037*(i%3),.025),amber,0,true)
+	# Dot-matrix destination board. One surface, including the lit pixels.
+	var letters=[[17,27,21,21,17,17,17],[31,16,16,30,16,16,31],[31,4,4,4,4,4,4],
+		[30,17,17,30,16,16,16],[14,17,17,17,17,17,14]]
+	b.kind=Vector2(3,0)
+	b.tint=amber
+	var h=Vector3.UP*.015
+	var r=Vector3.RIGHT*.018
+	for i in letters.size():
+		for j in 7:
+			for k in 5:
+				if (letters[i][j]&(1<<(4-k)))==0: continue
+				var point=Vector3((14-i*6-k)*.047,2.53+(3-j)*.039,-5.329)
+				b.quad(point-h-r,point-h+r,point+h+r,point+h-r,Vector3.FORWARD)
 	for i in 6:
 		b.box(Vector3(0,1.69+.094*i,5.26),Vector3(1.92,.042,.053),trim)
-	return b.mesh(mat)
+	var material=ShaderMaterial.new()
+	material.shader=preload("res://art/vehicle_finish.gdshader")
+	material.set_shader_parameter(&"size_xz",Vector2(1.27,5.33))
+	return b.mesh(material)

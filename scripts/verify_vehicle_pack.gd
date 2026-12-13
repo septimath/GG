@@ -21,7 +21,9 @@ func check_car(car,lamp,model):
 	if kit.mat.get_shader_parameter("damage")!=Vector4(1,0,.25,0): return false
 	var traffic=Pack.traffic(Color("905777"),model)
 	if traffic.get_surface_count()!=1 or traffic.get_faces().size()>1500*3: return false
-	print("EW CAR ",model," body faces ",car.mesh.get_faces().size()/3," + each wheel ",kit.parts[1].mesh.get_faces().size()/3," traffic ",traffic.get_faces().size()/3)
+	if traffic.get_meta(&"distant_faces")>200 or kit.parts[1].mesh.get_faces().size()/3>2700: return false
+	if car.mesh.get_faces().size()/3>12000 or car.mesh.get_faces().size()/3<8200: return false
+	print("EW CAR ",model," far ",traffic.get_meta(&"distant_faces")," body faces ",car.mesh.get_faces().size()/3," + each wheel ",kit.parts[1].mesh.get_faces().size()/3," traffic ",traffic.get_faces().size()/3)
 	return true
 
 func _initialize():

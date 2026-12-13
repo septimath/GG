@@ -3,11 +3,27 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 // Per-instance material only on the driven car. Wheels and traffic share their
 // immutable meshes; all panels/settings are encoded in a single surface.
+uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
+uniform vec4 nav;
+uniform vec2 map_half;
+uniform vec4 gear;
+uniform vec3 hub;
+uniform vec2 dash;
 uniform vec2 size_xz = vec2(1.0,2.4);
 uniform vec4 damage = vec4(0.0); // front, rear, left, right
 uniform vec4 lamps = vec4(0.0);  // headlamps, brake, reverse, boost
 varying float scuff;
+varying vec3 pos;
 void vertex() {
+    pos=VERTEX;
+    if(UV2.x>9.5&&UV2.x<11.5){
+        bool steering=UV2.x>10.5;
+        vec2 pivot=steering?hub.xy:hub.xy+vec2(.079*sign(pos.x-hub.x),.034);
+        float a=steering?dash.x:-dash.y;
+        mat2 r=mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)));
+        VERTEX.xy=pivot+r*(pos.xy-pivot);
+        NORMAL.xy=r*NORMAL.xy;
+    }
     vec2 p = VERTEX.xz / size_xz;
     float low = (1.0-smoothstep(0.82,1.43,VERTEX.y));
     float nose = (damage.x*step(p.y,0.)-damage.y*step(0.,p.y))*smoothstep(.59,1.0,abs(p.y));
@@ -23,21 +39,28 @@ void fragment() {
     if(!FRONT_FACING) NORMAL=-NORMAL;
     float edge=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),3.);
     vec3 ray=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
-    float dome=smoothstep(-.17,.49,ray.y);
-    vec3 sky=mix(vec3(.12,.145,.17),vec3(.62,.79,.93),dome);
+    float wave=sin(ray.x*16.+.67*sin(ray.z*26.))*.026;
+    float dome=smoothstep(.02,.13,ray.y+wave);
+    float zenith=smoothstep(.13,.85,ray.y);
+    vec3 ground=mix(vec3(.14,.16,.165),vec3(.048,.078,.071),smoothstep(-.24,.0,ray.y));
+    vec3 sky=mix(ground,mix(vec3(.74,.83,.89),vec3(.29,.54,.81),zenith),dome);
+    float bright=pow(max(0.,dot(ray,vec3(.431,.526,-.733))),72.0);
+    sky+=vec3(.91,.80,.64)*bright;
     float metal=.04;
     float rough=.64;
     vec3 light=vec3(0.);
     if (tag<.5) {
-        col=mix(col,sky,.045+.17*edge);
-        metal=.24;
-        rough=.25;
+        float clean=smoothstep(.20,.54,pos.y);
+        col=mix(col*mix(.64,1.02,clean),sky,.075+.21*edge+.057*dome);
+        col*=.94+.061*dome+.094*bright;
+        metal=.32;
+        rough=.185+.22*(1.-clean);
     } else if (tag<1.5) {
-        col=mix(col,sky,.12+.17*dome+.15*edge);
+        col=mix(col,sky,.164+.22*dome+.22*edge);
         metal=.25;
         rough=.13;
     } else if (tag<2.5) {
-        col=mix(col,sky,.33);
+        col=mix(col,sky,.38);
         metal=.53;
         rough=.24;
     } else if (tag<3.5) {
@@ -50,6 +73,33 @@ void fragment() {
         light=col*.25;
     } else if (tag>6.5 && tag<7.5) {
         light=col*lamps.z;
+    } else if(tag>12.5) {
+        vec2 d=(pos.yz-vec2(gear.z,mix(gear.x,gear.y,step(0.,pos.z))))/gear.w;
+        float ring=length(d);
+        float spoke=smoothstep(.17,.44,abs(cos(atan(d.y,d.x)*4.)));
+        col=mix(col,vec3(.09,.12,.15),spoke*smoothstep(.18,.27,ring)*(1.-smoothstep(.82,.94,ring)));
+        metal=.36;
+        rough=.38;
+    } else if(tag>11.5) {
+        if(map_half.x>0.) {
+            vec2 screen=vec2(pos.x/.142,(hub.y+.049-pos.y)/.142);
+            vec2 at=nav.xy+mat2(vec2(nav.z,-nav.w),vec2(nav.w,nav.z))*screen*572.;
+            vec3 map=texture(atlas,.5+.5*at/map_half).rgb;
+            float arrow=1.-smoothstep(.015,.034,max(abs(screen.x)*1.6-screen.y*.61-.062,abs(screen.y)-.085));
+            col=mix(map*vec3(.64,.73,.79),vec3(.045,.39,.99),arrow);
+            light=col*.65;
+        }
+        rough=.32;
+    } else if(tag>10.5) {
+        rough=.52;
+    } else if(tag>9.5) {
+        light=col*.68;
+    } else if(tag>8.5) {
+        float around=atan(pos.y,pos.z);
+        float groove=smoothstep(.68,.82,cos(pos.x*143.));
+        float notch=smoothstep(.42,.74,sin(around*55.+abs(pos.x)*60.));
+        col*=1.-.55*max(groove,notch);
+        rough=.84;
     } else if(tag>7.5) {
         light=vec3(.09,.49,1.0)*lamps.w*(1.55+.28*sin(TIME*51.));
     }

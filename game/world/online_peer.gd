@@ -91,6 +91,11 @@ func rebuild(mode:String,model:int) -> void:
 			car_model=MeshInstance3D.new()
 			appearance.add_child(car_model)
 			Vehicle.mount(car_model,skin,model)
+			var occupant=MeshInstance3D.new()
+			occupant.mesh=Models.human(game.city.mat,skin,true,variant)
+			occupant.visibility_range_end=30.
+			Vehicle.seat(occupant,model)
+			car_model.add_child(occupant)
 		"air":
 			aircraft=Biplane.new() if model==0 else Aircraft.new()
 			if model==0: aircraft.build(appearance,game.city.mat)

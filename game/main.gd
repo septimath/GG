@@ -19,6 +19,7 @@ var flight_blend=0.
 var banking=0.
 var heading=0.
 var car=MeshInstance3D.new()
+var driver=MeshInstance3D.new()
 const VehiclePack=preload("res://art/vehicle_pack.gd")
 var drivetrain=preload("res://world/driving.gd").new()
 var lamp=SpotLight3D.new()
@@ -56,6 +57,9 @@ func _ready():
 	traffic.setup(self)
 	mall.setup(self)
 	avatar.mesh=Models.human(city.mat,Color("b85330"))
+	car.add_child(driver)
+	driver.mesh=avatar.mesh
+	driver.hide()
 	car.add_child(lamp)
 	lamp.position=Vector3(0,.94,-2.27)
 	lamp.spot_range=48
@@ -334,7 +338,7 @@ func change_view():
 	if plane.active: plane.key(self,KEY_V);return
 	if driving:
 		cabin=not cabin
-		pitch=.0 if cabin else -.21
+		pitch=-.068 if cabin else -.21
 	else: third=not third
 	print("EW VIEW ",third," ",cabin)
 
@@ -465,7 +469,7 @@ func vehicle():
 		driving=true
 		lift=0.
 		vertical=0.
-		pitch=.0 if cabin else -.21
+		pitch=-.068 if cabin else -.21
 		yaw=car_yaw
 		lamp.visible=sky.night>.45
 		sound()
@@ -626,13 +630,20 @@ func camera():
 	if not mall.active and car.mesh and (driving or car.visible):
 		car.position=region.point(car_pos,.115)
 		car.visible=true
-		car.layers=2 if driving and cabin else 1
+		driver.visible=driving and not cabin
+		if driver.visible and driver.get_meta(&"seat",-1)!=ui.settings.model:
+			driver.set_meta(&"seat",ui.settings.model)
+			VehiclePack.seat(driver,ui.settings.model)
+		if driving and cabin: VehiclePack.navigate(car,region,car_pos,car_yaw)
 		drivetrain.pose(self)
 	cam.rotation=Vector3(pitch,yaw,0)
 	var back=cam.basis.z
 	cam.position=point+Vector3.UP*1.67
 	if driving:
-		if cabin: cam.position=car.to_global(Vector3(-.34,drivetrain.EYE[ui.settings.model],-.42))
+		if cabin:
+			cam.position=car.to_global(Vector3(-.382,drivetrain.EYE[ui.settings.model],-.16))
+			cam.rotation.x+=car.rotation.x
+			cam.rotation.z=car.rotation.z
 		else: cam.position+=back*7.3+Vector3.UP*.95
 	elif mall.active:
 		if third:

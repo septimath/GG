@@ -6,6 +6,7 @@ uniform float lean;
 uniform float climb;
 uniform float sitting;
 uniform float serving;
+uniform float piloting;
 uniform float falling;
 uniform float fold;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
@@ -79,7 +80,9 @@ void vertex(){
 			elbow=mix(elbow,1.11+.48*reach,sitting);
 			VERTEX.x-=side*(sitting*.101+serving*.041)*(1.-smoothstep(.87,1.16,VERTEX.y));
 			arm=mix(arm,.18+.37*gesture,serving);
+			arm=mix(arm,.97,piloting);
 			elbow=mix(elbow,.77+.21*gesture,serving);
+			elbow=mix(elbow,.58,piloting);
 			mat2 e=rot(elbow*(1.-smoothstep(1.104,1.234,VERTEX.y)));
 			mat2 a=rot(arm);
 			VERTEX.yz=e*(VERTEX.yz-vec2(1.168,.016))+vec2(1.168,.016);
@@ -149,6 +152,7 @@ void fragment(){
 		vec3 brow=style==0.||style==5.?vec3(.243,.156,.105):vec3(.132,.095,.074);
 		albedo=albedo*.44+brow*(.68+.5*(1.-sample_c.a));
 	} else if(kind>6.5) {
+		if(piloting>.5&&style==0.) discard;
 		albedo=COLOR.rgb;
 		gloss=.68;
 		if(rest.z>.15) albedo*=1.+.022*sin(rest.y*1060.)*sin(rest.x*1120.);

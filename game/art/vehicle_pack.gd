@@ -3,6 +3,8 @@ extends RefCounted
 ## origin is the centre of the ground footprint. Each silhouette, axle location
 ## and cabin is authored separately. Mount only on spawn or a paint/model change.
 const Batch=preload("res://world/batch.gd")
+const Coach=preload("res://art/coachwork.gd")
+const Windscreen=preload("res://art/windscreen.gdshader")
 const Finish=preload("res://art/vehicle_finish.gdshader")
 const NAMES=["Седан","Внедорожник","Спорткар","Пикап"]
 const HALF_WIDTH=[.94,1.005,.982,1.]
@@ -46,13 +48,32 @@ static func mount(car:MeshInstance3D, color:Color, model:int):
 static func traffic(color:Color,model:int) -> ArrayMesh:
 	var vehicle=new()
 	vehicle.make(color,model,false)
-	return vehicle.shell.mesh(vehicle.material())
+	return Coach.traffic_lods(vehicle)
+
+static func navigate(car,region,pos:Vector2,yaw:float):
+	if not car.has_meta(&"road_pack"): return
+	var kit=car.get_meta(&"road_pack")
+	if not kit.has("nav"):
+		kit.mat.set_shader_parameter(&"atlas",region.atlas)
+		kit.mat.set_shader_parameter(&"map_half",region.HALF)
+		kit.nav=true
+	kit.mat.set_shader_parameter(&"nav",Vector4(pos.x,pos.y,cos(yaw),sin(yaw)))
+
+static func seat(person:MeshInstance3D,model:int):
+	var stature=[.929,1.029,.821,1.026][model]
+	person.scale=Vector3.ONE*stature
+	person.position=Vector3(-.382,[1.22,1.5,1.06,1.47][model]-1.251*stature,.014)
+	var actor=preload("res://art/person.gd")
+	actor.drive(person,0.,0.)
+	person.material_override.set_shader_parameter(&"sitting",1.)
+	person.material_override.set_shader_parameter(&"piloting",1.)
 
 static func animate(car:MeshInstance3D,dt:float,speed:float,steer:float,braking:bool,headlights:bool,nitro:bool):
 	if not car.has_meta(&"road_pack"): return
 	var kit=car.get_meta(&"road_pack")
 	kit.spin=fposmod(kit.spin-speed*dt/kit.radius,TAU)
 	var heading=clampf(steer,-1.,1.)*.48
+	kit.mat.set_shader_parameter(&"dash",Vector2(heading*3.,clampf(absf(speed)*.1,0.,4.48)))
 	for part in kit.parts:
 		part.layers=car.layers
 		if part.has_meta(&"axle"):
@@ -73,10 +94,15 @@ static func dent(car:MeshInstance3D,severity:float,direction:Vector2):
 	kit.damage=(kit.damage+hit*clampf(severity,0.,1.)).clamp(Vector4.ZERO,Vector4.ONE)
 	kit.mat.set_shader_parameter(&"damage",kit.damage)
 
+func steering_center():
+	return Vector3(-.382,cab[4]-.016,cab[0]+.537)
+
 func material():
 	var mat=ShaderMaterial.new()
 	mat.shader=Finish
 	mat.set_shader_parameter(&"size_xz",Vector2(w,zmax))
+	mat.set_shader_parameter(&"hub",steering_center())
+	mat.set_shader_parameter(&"gear",Vector4(axles[0],axles[1],radius,radius*[.636,.566,.742,.574][kind]))
 	return mat
 
 func install(car):
@@ -89,12 +115,8 @@ func install(car):
 	car.mesh=shell.mesh(mat)
 	var parts=[]
 	if panes.count>0:
-		var glazing=StandardMaterial3D.new()
-		glazing.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-		glazing.cull_mode=BaseMaterial3D.CULL_DISABLED
-		glazing.albedo_color=Color(.135,.235,.32,.71)
-		glazing.metallic=.21
-		glazing.roughness=.15
+		var glazing=ShaderMaterial.new()
+		glazing.shader=Windscreen
 		var glass=MeshInstance3D.new()
 		glass.mesh=panes.mesh(glazing)
 		glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -133,7 +155,7 @@ func make(color:Color,model:int,near:bool):
 	ends()
 	if detail:
 		signature()
-		rim(wheel,Vector3.ZERO)
+		Coach.wheel(self)
 	else:
 		for side in [-1,1]:
 			for i in 2: rim(shell,axle_point(side,i))
@@ -177,18 +199,21 @@ func body():
 	var sill=[.195,.299,.156,.284][kind]
 	var stations=[]
 	for row in profile: stations.append(row[0])
+	if detail: stations.append_array([cab[0]+.025,cab[3]-.119])
 	var arc=radius+.048
-	var steps=14 if detail else 5
+	var steps=26 if detail else 5
 	for z in axles:
 		for k in range(steps+1): stations.append(z+arc*cos(PI*k/steps))
 		stations.append(z-arc-.024)
 		stations.append(z+arc+.024)
 	stations.sort()
 	var prev=[]
+	var gradient=Vector2.ZERO
 	var last=-100.
 	for z in stations:
 		if absf(z-last)<.00001: continue
 		var a=shape(z)
+		var slope=(shape(z+.109)-shape(z-.109))/.218
 		var x=a.x
 		var y=a.y
 		var delta=minf(absf(z-axles[0]),absf(z-axles[1]))
@@ -198,21 +223,26 @@ func body():
 		for side in [-1,1]:
 			var s=side*x
 			var edge=side*(x-.024 if arch else x-.077)
-			var col=[Vector3(edge,base,z),Vector3(s*.99,lerpf(base,y,.23),z),Vector3(s*.996,lerpf(base,y,.74),z),
+			var col=[Vector3(edge,base,z),Vector3(s*.989,lerpf(base,y,.206),z),Vector3(s*1.002,lerpf(base,y,.734),z),
 				Vector3(s,y-.065,z),Vector3(s*.959,y,z),Vector3(s*.733,y+.029,z),Vector3(0,y+.045,z)]
+			if detail:
+				col.insert(2,Vector3(s*.992,lerpf(base,y,.56),z))
+				col.insert(5,Vector3(s*.991,y-.025,z))
+				col.insert(7,Vector3(s*.873,y+.022,z))
+				col.insert(9,Vector3(s*.614,y+.043,z))
+				col.insert(10,Vector3(s*.31,y+.048,z))
 			if kind==3 and z>.855:
-				col[5].y=y-.014
-				col[6].y=y-.014
+				for k in range(7 if detail else 5,col.size()): col[k].y=y-.014
 			row.append(col)
 			var j=0 if side<0 else 1
 			if prev.is_empty(): continue
 			for i in range(1,col.size()):
+				if detail and i>=8 and last>=cab[0]+.0249 and z<=cab[3]-.1189: continue
 				var color=paint
-				if i==1: color=paint.darkened(.22) if kind in [0,2] else TRIM
-				if i==2: color=paint.darkened(.1)
-				if kind==3 and z>1. and i>=5: color=TYRE
-				var n=(prev[j][i]-prev[j][i-1]).cross(col[i]-prev[j][i]).normalized()*side
-				face(shell,prev[j][i-1],prev[j][i],col[i],col[i-1],color,0,n)
+				if i==1: color=paint.darkened(.152) if kind in [0,2] else TRIM
+				if i==2: color=paint.darkened(.041)
+				if kind==3 and z>1. and i>=(7 if detail else 5): color=TYRE
+				Coach.panel(self,col,prev[j],i,side,color,4 if color==TYRE or color==TRIM else 0,gradient,slope)
 			var inner=Vector3(side*.616,base,z)
 			face(shell,prev[j][0],col[0],inner,Vector3(side*.616,prev[j][0].y,last),TYRE)
 			if detail and not arch and delta>arc+.03:
@@ -223,6 +253,7 @@ func body():
 			for j in range(1,row[0].size()):
 				face(shell,row[0][j-1],row[1][j-1],row[1][j],row[0][j],paint,0,BACK*signf(z))
 		last=z
+		gradient=slope
 		prev=row
 	box(Vector3(0,sill+.042,0),1.25,.082,zmax*1.88,TYRE)
 	for side in [-1,1]:
@@ -263,9 +294,17 @@ func cabin():
 		var f=Vector3(0,roof-.017,top-.084)
 		var g=Vector3(0,roof-.017,back+.061)
 		var h=Vector3(0,sill+.041,boot+.031)
-		face(window,a,e,f,b,GLASS,1,Vector3(0,top-front,-(roof-sill)).normalized())
-		face(window,d,c,g,h,GLASS,1,Vector3(0,boot-back,roof-sill).normalized())
-		face(window,a,b,c,d,GLASS,1,Vector3(s,.25,0).normalized())
+		var nf=Vector3(0,top-front,-(roof-sill)).normalized()
+		var nr=Vector3(0,boot-back,roof-sill).normalized()
+		var ns=Vector3(s,.25,0).normalized()
+		if detail:
+			Coach.pane(self,a,e,f,b,nf,.011)
+			Coach.pane(self,d,c,g,h,nr,.014)
+			Coach.pane(self,a,b,c,d,ns,.013)
+		else:
+			face(window,a,e,f,b,GLASS,1,nf)
+			face(window,d,c,g,h,GLASS,1,nr)
+			face(window,a,b,c,d,GLASS,1,ns)
 		# Painted upper body shell closes the gap to the curved shoulder.
 		for k in 6:
 			var u=a.lerp(d,k/6.)
@@ -297,19 +336,23 @@ func cabin():
 		face(shell,roof_side,f+UP*.039,g+UP*.039,roof_end,paint,0,UP)
 		face(shell,b,f,f+UP*.039,roof_side,paint,0)
 		face(shell,c,g,g+UP*.039,roof_end,paint,0)
-		if not detail: continue
-		var door_ends=[.12,1.052] if kind in [0,1] else ([.63] if kind==2 else [.1,.58])
+		if not detail:
+			var tip=a+Vector3(s*.148,.137,.212)
+			box(tip,.211,.109,.124,paint,s*.17)
+			for z in ([.1] if kind==2 else [.1,.862]):
+				var mid=Vector3(s*(shape(z).x+.004),sill-.109,z-.13)
+				face(shell,mid+UP*.014-BACK*.076,mid+UP*.014+BACK*.076,mid-UP*.014+BACK*.076,mid-UP*.014-BACK*.076,SATIN,2,SIDE*s)
+			continue
+		Coach.trim(self,s)
+		var door_ends=[.12,.962] if kind in [0,1] else ([.63] if kind==2 else [.1,.58])
 		for z in door_ends:
 			var pos=Vector3(s*shape(z-.14).x,sill-.119,z-.14)
-			box(pos,.042,.034,.208,BRIGHT if kind!=2 else TRIM)
-			stroke(Vector3(s*(shape(z).x+.003),sill-.061,z),Vector3(s*(shape(z).x-.019),.289,z-.042),.011,TRIM)
+			Coach.handle(self,pos,s)
 		stroke(a+UP*.019,d+UP*.019,.017,BRIGHT,2)
 		var mirror=a.lerp(d,.098)+UP*.093
 		stroke(mirror,mirror+Vector3(s*.142,.041,.046),.045,TRIM)
 		var outer=mirror+Vector3(s*.207,.047,.061)
-		box(outer,.204,.093,.119,paint,s*.17)
-		box(outer+Vector3(0,0,.059),.17,.071,.016,SATIN,s*.17)
-		box(outer+Vector3(0,0,-.061),.14,.017,.013,WHITE,s*.17)
+		Coach.mirror(self,outer,s)
 		for i in 2:
 			var foot=e.lerp(a,.15+.43*i)
 			stroke(foot+UP*.034,foot+UP*.041+Vector3(.34*s,0,.012),.019,GRILLE)
@@ -323,7 +366,7 @@ func cabin():
 			for z in [z1,z2]: box(Vector3(x,y-.05,z),.055,.129,.107,TRIM)
 		# Upholstery and headrests sit below the glass. Interior is in the
 		# driven mesh only; distant traffic uses a single opaque window surface.
-		var seat=Vector3(s*.388,sill-.21,.19)
+		var seat=Vector3(s*.388,sill-.165,.208)
 		box(seat,.46,.54,.146,TRIM)
 		box(seat+Vector3(0,.307,.022),.255,.136,.112,GRILLE)
 		if kind in [0,1]:
@@ -331,14 +374,7 @@ func cabin():
 			box(seat+Vector3(0,.29,.8),.252,.111,.094,GRILLE)
 	if detail:
 		box(Vector3(0,sill-.054,front+.18),1.52,.157,.42,GRILLE)
-		box(Vector3(0,sill+.072,front+.393),.211,.134,.023,GLASS)
-		var hub=Vector3(-.382,sill+.072,front+.547)
-		var pt=hub+UP*.142
-		for i in range(1,15):
-			var q=hub+UP.rotated(BACK,i*TAU/14.)*.142
-			stroke(pt,q,.024,GRILLE)
-			pt=q
-		box(hub,.23,.062,.047,TRIM)
+		Coach.cockpit(self)
 		if kind in [0,1,2]:
 			box(Vector3(0,roof+.017,(back+top)*.5),top_w*1.25,.027,(back-top)*.626,GLASS)
 		if kind==3:
@@ -356,10 +392,7 @@ func cabin():
 func plate(y,z,s):
 	box(Vector3(0,y,z),.553,.139,.028,GRILLE)
 	box(Vector3(0,y,z+s*.017),.51,.111,.016,Color("d8dfe0"))
-	if detail:
-		for i in 7:
-			box(Vector3(-.197+i*.058,y,z+s*.029),.025 if i%2 else .033,.056,.011,TRIM)
-		box(Vector3(.19,y,z+s*.029),.006,.095,.009,GRILLE)
+	if detail: Coach.registration(self,y,z,s)
 
 # A planar luminous strip placed on the bumper, facing outwards.
 func lens(x,y,z,dx,dy,col,tag,sgn):
@@ -380,17 +413,12 @@ func ends():
 			var grille_height=[.214,.398,.158,.365][kind]
 			var gy=y-.148-grille_height*.48
 			var grille_w=[.865,1.045,.927,1.104][kind]
-			box(Vector3(0,gy,end-.018),grille_w+.041,grille_height+.038,.028,SATIN)
-			box(Vector3(0,gy,end-.039),grille_w,grille_height,.022,GRILLE)
 			if detail:
-				for i in range(1,6):
-					var ry=gy-grille_height*.5+grille_height*i/6.
-					box(Vector3(0,ry,end-.054),grille_w-.024,.008,.01,TRIM if kind!=1 else SATIN)
-				if kind in [1,3]:
-					for i in range(-3,4):
-						box(Vector3(i*.124,gy,end-.061),.024,grille_height-.015,.015,BRIGHT if kind==1 else TRIM)
-				box(Vector3(0,y-.09,end-.034),x*1.851,.032,.054,TRIM)
-			plate(floor_y+.116,end-.059,-1.)
+				Coach.grille(self,grille_height,grille_w,gy,end)
+			else:
+				box(Vector3(0,gy,end-.018),grille_w+.041,grille_height+.038,.028,SATIN)
+				box(Vector3(0,gy,end-.039),grille_w,grille_height,.022,GRILLE)
+			plate(floor_y+(.166 if kind in [1,3] else .116),end-.093,-1.)
 		else:
 			plate(y-.243,end+.039,1.)
 			if kind==3:
@@ -407,16 +435,15 @@ func ends():
 			var pos=Vector3(s*x*.746,y-.075,end+side*.035)
 			var head_w=[.394,.398,.415,.315][kind]
 			var head_h=[.113,.169,.086,.165][kind]
-			box(pos,head_w,head_h,.051,GRILLE)
+			if detail: Coach.optics(self,pos,head_w,head_h,s,side)
+			else: box(pos,head_w,head_h,.051,GRILLE)
 			var front=side<0
 			var tint=WHITE if front else RED
 			var tag=3 if front else 5
-			lens(pos.x,pos.y+head_h*.224,end+side*.066,head_w*.925,head_h*.222,tint,tag,side)
-			lens(pos.x+s*head_w*.379,pos.y,end+side*.066,.037,head_h*.76,tint,tag,side)
+			if not detail:
+				lens(pos.x,pos.y+head_h*.224,end+side*.066,head_w*.925,head_h*.222,tint,tag,side)
+				lens(pos.x+s*head_w*.379,pos.y,end+side*.066,.037,head_h*.76,tint,tag,side)
 			if detail:
-				for j in 3:
-					var lamp_x=pos.x-s*head_w*(.304-j*.215)
-					lens(lamp_x,pos.y-head_h*.127,end+side*.066,head_w*.17,head_h*.337,tint if front or j!=0 else BRIGHT,tag if front or j!=0 else 7,side)
 				if kind in [1,3]:
 					lens(s*x*.874,y-.226,end+side*.062,.086,.118,Color("ee8e2c") if front else RED,6 if front else 5,side)
 				stroke(Vector3(s*x*.917,y-.079,end+side*.032),Vector3(s*shape(end-side*.28).x,y+.036,end-side*.28),.035,tint,tag)
@@ -430,7 +457,7 @@ func ends():
 				stroke(Vector3(0,y-.108,end+side*.073),Vector3(s*.063,y-.054,end+side*.073),.017,BRIGHT,2)
 
 func rim(b,p):
-	var steps=22 if detail else 8
+	var steps=8
 	var disc=radius*[.636,.566,.742,.574][kind]
 	var width=.127
 	var tread=radius*.946
@@ -441,37 +468,14 @@ func rim(b,p):
 		var r=p+SIDE*width*.827
 		face(b,l+u*radius,r+u*radius,r+v*radius,l+v*radius,TYRE,4,(u+v).normalized())
 		for s in [-1,1]:
-			if not detail and s*p.x<0.: continue
+			if s*p.x<0.: continue
 			var n=SIDE*s
 			var edge=p+n*width
 			var inside=p+n*width*.827
-			face(b,inside+u*radius,inside+v*radius,edge+v*tread,edge+u*tread,TRIM if j%3==0 and detail else TYRE,4,(u+v+n*2).normalized())
+			face(b,inside+u*radius,inside+v*radius,edge+v*tread,edge+u*tread,TYRE,4,(u+v+n*2).normalized())
 			face(b,edge+u*tread,edge+v*tread,edge+v*disc,edge+u*disc,TYRE,4,n)
 			var mid=edge+n*.002
-			if detail:
-				face(b,mid+u*disc,mid+v*disc,mid+v*(disc-.016),mid+u*(disc-.016),BRIGHT,2,n)
-				var hub=mid-n*.027
-				face(b,hub,hub+u*(disc-.01),hub+v*(disc-.01),hub,TRIM,2,n)
-				face(b,mid+u*(disc-.016),mid+v*(disc-.016),hub+v*(disc-.016),hub+u*(disc-.016),GRILLE)
-			else:
-				face(b,mid,mid+u*disc,mid+v*disc,mid,SATIN,2,n)
-		if not detail: continue
-		for s in [-1,1]:
-			var out=SIDE*s
-			var mid=p+out*(width+.005)
-			var color=BRIGHT if kind!=2 else Color("8b949e")
-			var count=[7,6,5,6][kind]
-			if j<count:
-				var spoke=UP.rotated(SIDE,TAU*j/count)
-				for sign_ in [-1,1]:
-					var a=spoke.rotated(SIDE,sign_*.108)
-					var c=spoke.rotated(SIDE,sign_*.206)
-					face(b,mid+spoke*.026,mid+spoke*.071,mid+c*(disc-.008),mid+a*(disc-.008),color,2,out)
-			var hub=mid+out*.013
-			face(b,hub,hub+u*.049,hub+v*.049,hub,SATIN,2,out)
-			if j<5:
-				var d=hub+UP.rotated(SIDE,TAU*j/5.)*.029
-				face(b,d+UP*.008,d+BACK*.008,d-UP*.008,d-BACK*.008,GRILLE,4,out)
+			face(b,mid,mid+u*disc,mid+v*disc,mid,SATIN,13,n)
 
 func signature():
 	# Hood character lines run up the contour, not through the hood.
