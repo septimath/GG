@@ -10,8 +10,9 @@ import re
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import shutil
+import socket
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Event, Thread
 from urllib.parse import urljoin
 
 from playwright.sync_api import Error, sync_playwright
@@ -28,8 +29,20 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
         else:
             (root / asset.name).symlink_to(asset.resolve(), target_is_directory=asset.is_dir())
     index = root / 'index.html'
+    network_down = Event()
+
+    class TestHandler(SimpleHTTPRequestHandler):
+        def do_GET(self):
+            if network_down.is_set():
+                # Also drop requests on sockets Chrome opened speculatively
+                # before the outage, not only new connections.
+                self.close_connection = True
+                self.connection.shutdown(socket.SHUT_RDWR)
+                return
+            super().do_GET()
+
     server = ThreadingHTTPServer(('127.0.0.1', 0),
-        functools.partial(SimpleHTTPRequestHandler, directory=tmp))
+        functools.partial(TestHandler, directory=tmp))
     Thread(target=server.serve_forever, daemon=True).start()
     origin = f'http://127.0.0.1:{server.server_port}'
     web = origin + '/GG/'
@@ -67,11 +80,9 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
         page.reload(wait_until='domcontentloaded')
         assert page.title() == 'OTRADES update test', 'Service worker pinned older HTML'
         assert not page.evaluate('caches.keys().then(x => x.length)'), 'App cached game assets'
-        # Stop the origin (CDP per-page offline mode can miss the worker).
-        # Use a first-time navigation instead of a reload so the browser
-        # cannot substitute its previously loaded start document.
-        server.shutdown()
-        server.server_close()
+        # Simulate a transport failure for the worker itself. Stopping the
+        # listener alone still allows accepted preconnect sockets to serve.
+        network_down.set()
         offline = context.new_page()
         response = offline.goto(web + '?pwa-offline=1', wait_until='domcontentloaded')
         assert response is not None and response.from_service_worker, response
