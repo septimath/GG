@@ -3,11 +3,11 @@ extends Control
 const FONT=preload("res://ui/golos/GolosText.ttf")
 const WHITE=Color("f7fbfa")
 const DIM=Color("aec7cd")
-const MINT=Color("8ce0c3")
+const MINT=Color("a5ffd6")
 const AMBER=Color("ffbf62")
 const ORIGIN=Vector2(90,91)
 const PANEL_SIZE=Vector2(340,92)
-const BACKDROP=Color("081a23a8")
+const BACKDROP=Color("0c2e3daf")
 var panel:=StyleBoxFlat.new()
 var bold:=FontVariation.new()
 var kmh:=0
@@ -25,7 +25,9 @@ func _ready():
 	bold.base_font=FONT
 	bold.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("weight"):700.}
 	panel.bg_color=BACKDROP
-	panel.set_corner_radius_all(9)
+	panel.set_corner_radius_all(14)
+	panel.set_border_width_all(1)
+	panel.border_color=Color("ffffff54")
 	for i in 97: dial.append(ORIGIN+Vector2.from_angle(PI+PI*i/96.)*89.)
 	hide()
 
@@ -61,6 +63,7 @@ func readout(y:float,label:String,value:String,tint:=WHITE):
 
 func _draw():
 	draw_colored_polygon(dial,BACKDROP)
+	draw_arc(ORIGIN,88.5,PI,TAU,90,Color("ffffff70"),1.,true)
 	draw_arc(ORIGIN,85,PI,TAU,84,Color("c5d9de80"),2.,true)
 	var angle:=PI+PI*clampf(float(kmh)/limit,0.,1.)
 	if kmh>0: draw_arc(ORIGIN,85,PI,angle,64,MINT,3.,true)

@@ -1,11 +1,12 @@
 extends CanvasLayer
 const Atlas=preload("res://ui/atlas.gd")
-const BG=Color("142933")
-const CARD=Color("28444f")
-const EDGE=Color("121a20")
-const MINT=Color("8ce0c3")
-const MUTED=Color("c4d0d2")
-const PAPER=Color("f4efe2")
+const Glass=preload("res://ui/glass.gd")
+const BG=Color.WHITE
+const CARD=Color("ffffff80")
+const MINT=Glass.ACCENT
+const MUTED=Glass.MUTED
+const PAPER=Glass.INK
+var semibold:=FontVariation.new()
 signal online_host_requested(nick: String)
 signal online_join_requested(nick: String, code: String)
 signal online_leave_requested()
@@ -51,24 +52,18 @@ func rect(node,x,y,w,h):
 	node.position=Vector2(x,y)
 	node.size=Vector2(w,h)
 
-func style(bg,_r=0,pad=12):
-	var s=StyleBoxFlat.new()
-	s.bg_color=bg
-	s.set_corner_radius_all(maxi(_r,7))
-	s.set_border_width_all(1)
-	s.border_color=Color("78b4b539")
-	s.shadow_color=Color(0.045,0.07,0.08,0.42)
-	s.shadow_size=5
-	s.shadow_offset=Vector2(0,2)
-	s.set_content_margin_all(pad)
-	return s
+func style(bg,radius=0,pad=12):
+	return Glass.surface(bg,maxi(radius,14),pad,3)
 
-func label(parent,title,fs=16,col=Color.WHITE,boxed=false):
+func label(parent,title,fs=16,col=PAPER,boxed=false):
 	var l=Label.new()
 	l.text=title
-	l.add_theme_color_override("font_color",col)
 	l.add_theme_font_size_override("font_size",fs)
-	if boxed: l.add_theme_stylebox_override("normal",style(Color("26333af2"),0,10))
+	if fs>=22 or col==MINT: l.add_theme_font_override("font",semibold)
+	if boxed:
+		col=Glass.CYAN if col==MINT else Color.WHITE
+		l.add_theme_stylebox_override("normal",Glass.surface(Color("102e3ec2"),17,11,5))
+	l.add_theme_color_override("font_color",col)
 	parent.add_child(l)
 	return l
 
@@ -79,9 +74,13 @@ func button(parent,title,action,primary=false):
 	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size.y=47 if primary else 39
 	b.add_theme_font_size_override("font_size",17 if primary else 15)
+	var floating:bool=parent in [map_screen,hud,zoom_box]
+	if primary or floating: b.add_theme_font_override("font",semibold)
 	for state in ["normal","hover","pressed","focus"]:
-		var bg=MINT if primary else CARD
-		b.add_theme_stylebox_override(state,style(bg if state=="normal" else bg.lightened(.15),9,8))
+		var bg=Color("09736aef") if primary else (Color("f4fffcdb") if floating else CARD)
+		if state=="hover": bg=bg.lightened(.15) if primary else Color("ffffffe0")
+		if state=="pressed": bg=bg.darkened(.10)
+		b.add_theme_stylebox_override(state,Glass.surface(bg,18 if primary or floating else 14,8,4 if primary or floating else 2))
 		b.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",BG if primary else PAPER)
 	parent.add_child(b)
 	b.pressed.connect(action)
@@ -89,7 +88,8 @@ func button(parent,title,action,primary=false):
 
 func column(scroll):
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.add_theme_stylebox_override("panel",style(BG,0,22))
+	Glass.behind(scroll,26.,Color("f0fffbab"))
+	scroll.add_theme_stylebox_override("panel",Glass.surface(Color("ffffff0c"),26,19,9))
 	var v=VBoxContainer.new()
 	v.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation",9)
@@ -100,6 +100,13 @@ func setup(game):
 	root=game
 	var typeface:=Theme.new()
 	typeface.default_font=preload("res://ui/golos/GolosText.ttf")
+	semibold.base_font=typeface.default_font
+	semibold.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("weight"):650.}
+	typeface.set_stylebox("scroll","VScrollBar",StyleBoxEmpty.new())
+	for state in ["grabber","grabber_highlight","grabber_pressed"]:
+		var grab:=Glass.surface(Color("27576f45"),4,3)
+		grab.set_border_width_all(0)
+		typeface.set_stylebox(state,"VScrollBar",grab)
 	for screen in [session_menu,map_screen,hud]: screen.theme=typeface
 	add_child(map_screen)
 	map_screen.add_child(atlas)
@@ -110,14 +117,14 @@ func setup(game):
 	map_screen.add_child(side)
 	var v=column(side)
 	label(v,"МОСКВА     /     СВАО",14,MINT)
-	label(v,"Куда отправимся?",30)
+	label(v,"Куда отправимся?",27)
 	label(v,"Выберите место или введите координаты",14,MUTED)
 	var row=HBoxContainer.new()
 	v.add_child(row)
 	for field in [lat,lon]:
 		field.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		field.custom_minimum_size=Vector2(0,40)
-		field.add_theme_stylebox_override("normal",style(CARD,8,8))
+		Glass.edit(field,8)
 		field.text_submitted.connect(func(_s):submit())
 		row.add_child(field)
 	spawn=button(v,"Начать прогулку",submit,true)
@@ -190,7 +197,7 @@ func setup(game):
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	stats=label(hud,"",14,Color.WHITE,true)
 	stats.hide()
-	dot=label(hud,"+",22)
+	dot=label(hud,"+",22,Color.WHITE)
 	meter=label(hud,"",16,Color.WHITE,true)
 	hud.add_child(flight_meter)
 	panel=button(hud,"Настройки   F2",func():root.menu(not options.visible))
@@ -335,9 +342,9 @@ func open_link(path):
 func zoom_map(s):
 	if s=="СВАО":
 		atlas.center=Vector2.ZERO
-		atlas.zoom=minf(atlas.size.y/21000,atlas.size.x/15000)
+		atlas.zoom=minf(atlas.map_area.size.y/21000,atlas.map_area.size.x/15000)
 		atlas.queue_redraw()
-	else: atlas.scale_at(1.5 if s=="+" else .66667,atlas.size*.5)
+	else: atlas.scale_at(1.5 if s=="+" else .66667,atlas.map_area.get_center())
 
 func pick(point):
 	if not root.region.contains(point):
@@ -378,7 +385,15 @@ func choice(v,key,title,items,index):
 	for item in items: sel.add_item(item)
 	sel.select(index)
 	sel.focus_mode=Control.FOCUS_NONE
-	sel.add_theme_stylebox_override("normal",style(CARD,8,7))
+	for state in ["normal","hover","focus","pressed"]:
+		sel.add_theme_stylebox_override(state,style(CARD if state=="normal" else Color("f2fffaff"),14,7))
+		sel.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",PAPER)
+	sel.add_theme_constant_override("modulate_arrow",1)
+	var popup:=sel.get_popup()
+	popup.add_theme_stylebox_override("panel",style(Color("edfff9f9"),16,10))
+	popup.add_theme_stylebox_override("hover",Glass.surface(Color("ffffffcf"),10,6))
+	popup.add_theme_color_override("font_color",PAPER)
+	popup.add_theme_color_override("font_hover_color",MINT)
 	row.add_child(sel)
 	settings[key]=index
 	sel.item_selected.connect(func(i):settings[key]=i;root.configure(key))
@@ -408,17 +423,19 @@ func layout():
 	session_menu.fit(w,h)
 	transport_picker.fit(w,h)
 	var small=w<730
+	rect(atlas,0,0,w,h)
 	if small:
-		rect(atlas,0,0,w,h*.48)
-		rect(side,0,h*.48,w,h*.52)
+		atlas.map_area=Rect2(0,0,w,h*.48)
+		rect(side,9,h*.48,w-18,h*.52-9)
 	else:
-		rect(side,0,0,354,h)
-		rect(atlas,354,0,w-354,h)
+		atlas.map_area=Rect2(372,0,w-372,h)
+		rect(side,12,12,350,h-24)
+	atlas.queue_redraw()
 	rect(zoom_box,w-85,22,62,145)
 	rect(mode_switch,w-135,171,112,39)
 	update_map_actions()
-	rect(resume_button,16 if small else 376,22,140,47)
-	rect(banner,380,22,300,42)
+	rect(resume_button,16 if small else 383,22,140,47)
+	rect(banner,383,22,300,42)
 	rect(status,16,15,200,40)
 	rect(stats,16,66,294,100)
 	rect(note,16,h-94,minf(w-32,645),42)
@@ -427,7 +444,7 @@ func layout():
 	rect(panel,w-112 if w<480 else w-178,15,96 if w<480 else 162,42)
 	rect(roster,w-186,66,170,42)
 	roster.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	rect(options,w-minf(362,w),0,minf(362,w),h)
+	rect(options,w-minf(396,w)+10,10,minf(396,w)-20,h-20)
 	meter.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	meter.add_theme_font_size_override("font_size",13 if w<520 else 16)
 	rect(meter,(w-minf(w-32.,348.))*.5,68,minf(w-32.,348.),42)

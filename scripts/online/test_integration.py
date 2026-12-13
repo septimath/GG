@@ -43,7 +43,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         "--disable-renderer-backgrounding","--disable-background-timer-throttling","--disable-backgrounding-occluded-windows",
         "--disable-features=WebRtcHideLocalIpsWithMdns","--force-webrtc-ip-handling-policy=default","--allow-loopback-in-peer-connection"])
     a,logs=open_client(browser,url+"/game/","Nikolai")
-    a.mouse.click(330,350)
+    a.mouse.click(330,426)
     room=wait(a,logs,r"^EW ONLINE ROOM ([0-9]{4})$",35)[1]
     lite=browser.new_context()
     b=lite.new_page()

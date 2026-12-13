@@ -1,11 +1,14 @@
 extends Control
 
-const INK=Color("142f3e")
-const PAPER=Color("f2f4ed")
-const GOLD=Color("f7be60")
-const STEEL=Color("8cd6c0")
-const RULE=Color("95a9a6")
-const BROWN=Color("9b403b")
+const Glass=preload("res://ui/glass.gd")
+const INK=Glass.INK
+const PAPER=Color("ffffff52")
+const SECONDARY=Color("f4fffb9c")
+const PRIMARY=Color("08756ded")
+const BROWN=Color("9b2949")
+var sheet:ColorRect
+var subtitle:Label
+var place:Label
 const FONT=preload("res://ui/golos/GolosText.ttf")
 enum Page { HOME, CHOICE, HOST, JOIN }
 
@@ -32,30 +35,52 @@ var pending:=false
 func setup(owner_ui) -> void:
 	ui=owner_ui
 	bold.base_font=FONT
-	bold.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("weight"):720.}
+	bold.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("weight"):650.}
+	var sky:=ColorRect.new()
+	sky.material=ShaderMaterial.new()
+	sky.material.shader=preload("res://ui/aurora.gdshader")
+	sky.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	add_child(sky)
+	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sheet=Glass.pane(self,34.,Color("f7fffc78"))
 	add_child(scroller)
 	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	scroller.follow_focus=true
+	var gutter:=StyleBoxEmpty.new()
+	gutter.content_margin_left=18
+	gutter.content_margin_right=18
+	scroller.add_theme_stylebox_override("panel",gutter)
 	scroller.add_child(column)
 	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	column.add_child(home)
 	home.add_theme_constant_override("separation",12)
-	home.add_child(make_label("МОСКВА    /    СЕВЕРО-ВОСТОК",14,true))
+	place=make_label("МОСКВА   ·   СВАО",13,true)
+	place.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	place.add_theme_color_override("font_color",Glass.MUTED)
+	var pill:=Glass.surface(Color("ffffff4d"),20,8,3)
+	pill.content_margin_left=18
+	pill.content_margin_right=18
+	place.add_theme_stylebox_override("normal",pill)
+	home.add_child(place)
 	title=make_label("EarthWalk",76)
 	var display:=FontVariation.new()
 	display.base_font=FONT
-	display.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("weight"):800.}
+	display.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("weight"):690.}
+	display.spacing_glyph=-2
+	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font",display)
 	home.add_child(title)
-	home.add_child(make_label("Отрадное и окрестности",21))
-	var rule:=ColorRect.new()
-	rule.color=RULE
-	rule.custom_minimum_size.y=2
-	home.add_child(rule)
+	subtitle=make_label("Отрадное и окрестности",22)
+	subtitle.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_color_override("font_color",Glass.MUTED)
+	home.add_child(subtitle)
+	var gap:=Control.new()
+	gap.custom_minimum_size.y=12
+	home.add_child(gap)
 	home.add_child(pair)
-	pair.add_theme_constant_override("separation",16)
-	tile("01    /    ПРОГУЛКА","Играть одному","Пешком, за рулём или в полёте",ui.open_singleplayer,GOLD)
-	tile("02    /    ОНЛАЙН","С друзьями","Создать комнату или войти",show_lobby,STEEL)
+	pair.add_theme_constant_override("separation",20)
+	tile(false,"Играть одному","Пешком, за рулём или в полёте",ui.open_singleplayer)
+	tile(true,"С друзьями","Создать комнату или войти по коду",show_lobby)
 	build_lobby()
 	column.minimum_size_changed.connect(place_column)
 	show_landing()
@@ -68,7 +93,7 @@ func build_lobby() -> void:
 	var back:=action(nav,"←  Назад",go_back,PAPER)
 	back.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 	back.custom_minimum_size.y=40
-	var section:=make_label("02    /    ОНЛАЙН",13,true)
+	var section:=make_label("EARTHWALK    /    ОНЛАЙН",11,true)
 	section.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	section.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	nav.add_child(section)
@@ -80,8 +105,8 @@ func build_lobby() -> void:
 	entry(choice,nick,"Игрок "+str(randi_range(10,99)),22)
 	choice.add_child(roles)
 	roles.add_theme_constant_override("separation",12)
-	action(roles,"Создать комнату",start_host,GOLD)
-	action(roles,"Вступить по коду",start_join,STEEL)
+	action(roles,"Создать комнату",start_host,SECONDARY)
+	action(roles,"Вступить по коду",start_join,PRIMARY)
 	lobby.add_child(room)
 	room.add_theme_constant_override("separation",14)
 	entry(room,code,"",4)
@@ -94,8 +119,8 @@ func build_lobby() -> void:
 	code.add_theme_font_size_override("font_size",44)
 	code.text_changed.connect(code_changed)
 	code.text_submitted.connect(func(_value): connect_room())
-	connect_btn=action(room,"Подключиться",connect_room,STEEL)
-	retry=action(room,"Повторить",start_host,GOLD)
+	connect_btn=action(room,"Подключиться",connect_room,PRIMARY)
+	retry=action(room,"Повторить",start_host,SECONDARY)
 	hint=make_label("",16)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	room.add_child(hint)
@@ -108,34 +133,59 @@ func make_label(value:String, font_size:int, heavy:=false) -> Label:
 	if heavy: l.add_theme_font_override("font",bold)
 	return l
 
-func panel(fill:Color,radius:int,padding:int) -> StyleBoxFlat:
-	var style:=StyleBoxFlat.new()
-	style.bg_color=fill
-	style.set_corner_radius_all(radius)
-	style.set_content_margin_all(padding)
-	style.set_border_width_all(1)
-	style.border_color=Color(INK,.14)
-	return style
-
-func tile(badge:String,caption:String,help:String,routine:Callable,fill:Color) -> void:
-	# One hit target for the whole card, including its caption and illustration.
-	var b:=action(pair,"",routine,fill)
+func tile(friends:bool,caption:String,help:String,routine:Callable) -> void:
+	var b:=Button.new()
+	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	b.accessibility_name=caption
-	b.draw.connect(draw_tile.bind(b,badge,caption,help))
+	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	var shadow:=Glass.surface(Color("ffffff11"),30,0,14)
+	shadow.border_color=Color.TRANSPARENT
+	for state in ["normal","hover","pressed","disabled"]: b.add_theme_stylebox_override(state,shadow)
+	var focus:=Glass.surface(Color.TRANSPARENT,30,0)
+	focus.draw_center=false
+	focus.border_color=Glass.ACCENT
+	focus.set_border_width_all(2)
+	b.add_theme_stylebox_override("focus",focus)
+	pair.add_child(b)
+	var glass:=Glass.pane(b,30.,Color("eefee85b") if friends else Color("effaff65"))
+	glass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var content:=Control.new()
+	content.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	b.add_child(content)
+	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.draw.connect(draw_tile.bind(content,friends,caption,help))
+	b.mouse_entered.connect(hover_card.bind(glass,1.))
+	b.mouse_exited.connect(hover_card.bind(glass,0.))
+	b.pressed.connect(routine)
 
-func draw_tile(b:Button,badge:String,caption:String,help:String) -> void:
-	var compact:=b.size.y<140.
-	var pad:=15. if compact else 20.
-	var w:=b.size.x
-	var h:=b.size.y
-	var band:=Rect2(pad,h*.5-27,w-2*pad,54)
-	b.draw_string(bold,Vector2(pad,24 if compact else 31),badge,0,-1,13,INK)
-	b.draw_style_box(panel(PAPER,9,0),band)
-	b.draw_string(bold,Vector2(pad+14,h*.5+8),caption,0,-1,21 if compact else 23,INK)
-	var arrow:=Vector2(band.end.x-24,h*.5)
-	b.draw_line(arrow-Vector2(10,0),arrow+Vector2(8,0),INK,2.2,true)
-	b.draw_polyline(PackedVector2Array([arrow+Vector2(1,-7),arrow+Vector2(8,0),arrow+Vector2(1,7)]),INK,2.2,true)
-	b.draw_string(FONT,Vector2(pad,h-(14 if compact else 20)),help,0,-1,14 if w<300 else 16,INK)
+func hover_card(glass:ColorRect,level:float):
+	var tween:=glass.create_tween()
+	tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(glass.material,"shader_parameter/hover",level,.2)
+
+func draw_tile(b:Control,friends:bool,caption:String,help:String) -> void:
+	var small:=b.size.y<160.
+	var pad:=20. if small else 29.
+	var center:=Vector2(pad+24,pad+21)
+	var ink:=Color("087255") if friends else Color("186792")
+	var glow:=Color("cdffceef") if friends else Color("cef8fff0")
+	b.draw_circle(center,25,glow,true,-1,true)
+	b.draw_circle(center,25,Color("ffffffdd"),false,1.3,true)
+	var person:=center+Vector2(-4 if friends else 0,-5)
+	b.draw_circle(person,5.,ink,false,2.3,true)
+	b.draw_arc(person+Vector2(0,15),9.,PI+.1,TAU-.1,22,ink,2.3,true)
+	if friends:
+		b.draw_arc(center+Vector2(4,-5),4.6,-1.36,1.36,16,ink,2.2,true)
+		b.draw_arc(center+Vector2(5,10),8.,-1.33,-.05,16,ink,2.2,true)
+	var arrow:=Vector2(b.size.x-pad-17,center.y)
+	b.draw_circle(arrow,18,Color("ffffff66"),true,-1,true)
+	b.draw_circle(arrow,18,Color("ffffffaa"),false,1.,true)
+	b.draw_line(arrow-Vector2(7,0),arrow+Vector2(6,0),INK,1.9,true)
+	b.draw_polyline(PackedVector2Array([arrow+Vector2(1,-5),arrow+Vector2(6,0),arrow+Vector2(1,5)]),INK,1.9,true)
+	b.draw_string(bold,Vector2(pad,b.size.y-pad-23),caption,0,-1,23 if small else 28,INK)
+	var fs:=16
+	while fs>11 and FONT.get_string_size(help,0,-1,fs).x>b.size.x-2*pad: fs-=1
+	b.draw_string(FONT,Vector2(pad,b.size.y-pad+4),help,0,-1,fs,Glass.MUTED)
 
 func action(parent:Control,value:String,routine:Callable,fill:Color) -> Button:
 	var b:=Button.new()
@@ -149,8 +199,8 @@ func action(parent:Control,value:String,routine:Callable,fill:Color) -> Button:
 		var bg:=fill
 		if state=="hover": bg=fill.lightened(.12)
 		if state=="pressed": bg=fill.darkened(.07)
-		if state=="disabled": bg=Color("dce3de")
-		var decoration:=panel(bg,15 if parent==pair else 10,10)
+		if state=="disabled": bg=Color("ffffff42")
+		var decoration:=Glass.surface(bg,18,10)
 		if state=="focus":
 			decoration.draw_center=false
 			decoration.set_border_width_all(2)
@@ -160,8 +210,8 @@ func action(parent:Control,value:String,routine:Callable,fill:Color) -> Button:
 			decoration.shadow_size=4
 			decoration.shadow_offset=Vector2(0,3)
 		b.add_theme_stylebox_override(state,decoration)
-		b.add_theme_color_override("font_"+state+"_color" if state!="normal" else "font_color",INK)
-	b.add_theme_color_override("font_disabled_color",Color("758680"))
+		b.add_theme_color_override("font_"+state+"_color" if state!="normal" else "font_color",Color.WHITE if fill==PRIMARY else INK)
+	b.add_theme_color_override("font_disabled_color",Color("516e7c"))
 	b.pressed.connect(routine)
 	parent.add_child(b)
 	return b
@@ -171,18 +221,7 @@ func entry(parent:Control,field:LineEdit,hint_text:String,max_chars:int) -> void
 	field.max_length=max_chars
 	field.custom_minimum_size.y=52.
 	field.add_theme_font_size_override("font_size",19)
-	var focus:=panel(Color.TRANSPARENT,10,12)
-	focus.draw_center=false
-	focus.set_border_width_all(2)
-	focus.border_color=Color("307969")
-	field.add_theme_stylebox_override("normal",panel(Color.WHITE,10,12))
-	field.add_theme_stylebox_override("read_only",panel(Color("e0f2ea"),10,12))
-	field.add_theme_stylebox_override("focus",focus)
-	field.add_theme_color_override("font_color",INK)
-	field.add_theme_color_override("font_uneditable_color",INK)
-	field.add_theme_color_override("font_placeholder_color",Color("728782"))
-	field.add_theme_color_override("caret_color",INK)
-	field.add_theme_color_override("selection_color",STEEL)
+	Glass.edit(field,12)
 	parent.add_child(field)
 
 func switch_page(next:Page) -> void:
@@ -284,56 +323,26 @@ func network_state(state:String,message:String,room_code:String="") -> void:
 
 func fit(w:float,h:float) -> void:
 	size=Vector2(w,h)
-	var compact:=w<670 or h<690
-	pair.vertical=w<670
-	roles.vertical=w<510
-	title.add_theme_font_size_override("font_size",clampi(floori((w-44.)/5.2),38,58 if compact else 78))
+	var compact:=w<700 or h<550
+	pair.vertical=w<700
+	roles.vertical=w<530
+	title.add_theme_font_size_override("font_size",clampi(floori((w-46.)/4.9),36,66 if compact else (86 if h<740 else 102)))
+	subtitle.add_theme_font_size_override("font_size",18 if compact else 22)
 	heading.add_theme_font_size_override("font_size",32 if w<490 else 42)
-	home.add_theme_constant_override("separation",9 if compact else 14)
-	for b in pair.get_children(): b.custom_minimum_size.y=128 if compact else 154
+	home.add_theme_constant_override("separation",6 if compact else 10)
+	pair.add_theme_constant_override("separation",14 if compact else 22)
+	for b in pair.get_children(): b.custom_minimum_size.y=145 if compact else (182 if h<740 else 202)
 	place_column()
 
 func place_column() -> void:
-	var width:=minf(size.x-32.,820. if page==Page.HOME else 544.)
-	var top:=maxf(10.,floorf((size.y*.75-column.get_combined_minimum_size().y)*.5))
-	scroller.position=Vector2(floorf((size.x-width)*.5),top)
-	scroller.size=Vector2(maxf(width,1.),maxf(1.,size.y-top-10.))
+	var landing:=page==Page.HOME
+	var space:=22. if size.x<530 else 34.
+	var width:=minf(size.x-(42. if landing else space*2.+28.),862. if landing else 502.)
+	var height:=column.get_combined_minimum_size().y
+	var top:=maxf(14. if landing else space+12.,floorf((size.y-height)*.48))
+	scroller.position=Vector2(floorf((size.x-width)*.5)-18.,top)
+	scroller.size=Vector2(maxf(width,1.)+36.,maxf(1.,size.y-top-(10. if landing else space+12.)))
+	sheet.visible=not landing
+	sheet.position=scroller.position+Vector2(18,0)-Vector2.ONE*space
+	sheet.size=Vector2(width,minf(scroller.size.y,height))+Vector2.ONE*space*2.
 	queue_redraw()
-
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),PAPER)
-	var base:=size.y
-	var content_bottom:=scroller.position.y+column.get_combined_minimum_size().y
-	var depth:=minf(base*.405,base-content_bottom-22.)
-	if depth<38.: return
-	for i in 54:
-		var t:=float(i)/53.
-		draw_rect(Rect2(0,base-depth+t*depth,size.x,depth/53.+1.),PAPER.lerp(Color("91c7d5"),t))
-	draw_circle(Vector2(size.x*.727,base-depth*.581),depth*.202,Color("ffbc61"),true,-1,true)
-	var scale:=clampf(depth/236.,.45,1.53)
-	var floor_y:=base-depth*.137
-	for i in range(ceili(size.x/(49.*scale))+1):
-		var h:float=scale*(46.+36.*absf(sin(i*17.35)))
-		draw_rect(Rect2(i*49.*scale,floor_y-h,51.*scale,h+19),Color("96afb1"))
-	var x0:=size.x*.6
-	for i in 4:
-		var h:float=[89.,113.,145.,123.][i]*scale
-		var x:=x0+(i-2)*49.*scale
-		draw_rect(Rect2(x,floor_y-h,36.*scale,h),Color("e6e6d7"))
-		draw_rect(Rect2(x+26.*scale,floor_y-h,10.*scale,h),Color("74939e"))
-		for j in floori(h/(7.*scale))-1:
-			for k in 3: draw_rect(Rect2(x+(3.+k*7.)*scale,floor_y-h+(6.+j*7.)*scale,4.*scale,4.*scale),Color("527985"))
-		if i<3:
-			draw_rect(Rect2(x+28.*scale,floor_y-75.*scale,21.*scale,75.*scale),Color("335664"))
-			for j in 9: draw_rect(Rect2(x+28.*scale,floor_y-(j*8.+3.)*scale,21.*scale,2.*scale),Color("7cabba"))
-	var tower:=Vector2(size.x*.221,floor_y)
-	draw_line(tower,tower-Vector2.UP*-168.*scale,INK,2.,true)
-	draw_colored_polygon(PackedVector2Array([tower-Vector2(16,0)*scale,tower-Vector2(0,119)*scale,tower+Vector2(16,0)*scale]),INK)
-	for j in 3: draw_rect(Rect2(tower-Vector2(10,112+j*6)*scale,Vector2(20,4)*scale),INK)
-	for row in 2:
-		var tone:=Color("477b72") if row==0 else Color("194750")
-		for i in range(ceili(size.x/19.)+1):
-			draw_circle(Vector2(i*19.,base-depth*(.137-.091*row)),scale*(22.+17.*absf(sin(i*.764+row))),tone,true,-1,true)
-	draw_rect(Rect2(0,base-14.*scale,size.x,14.*scale),Color("194750"))
-	if depth>140.:
-		draw_string(preload("res://ui/golos/GolosText.ttf"),Vector2(21,base-15),"55.858° С   37.595° В      /      МОСКВА",HORIZONTAL_ALIGNMENT_LEFT,-1,12,PAPER)

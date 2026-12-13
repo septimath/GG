@@ -39,12 +39,23 @@ config=json.loads(re.search(r'const GODOT_CONFIG = (.*);',s)[1])
 for name,expected in config['fileSizes'].items():
     assert (site/name).stat().st_size==expected and expected>4000000
 s=s.replace('</style>','''
-#status {visibility:visible;background:radial-gradient(ellipse at 60% 120%,#204856,#0e212a 75%);
- font:16px system-ui,sans-serif;gap:18px;text-align:center}
-#status-progress {position:static;width:min(350px,80vw);height:9px;accent-color:#aff0ba}
-#status strong {font-size:clamp(34px,7vw,62px);letter-spacing:-2px}
-#status small {color:#aff0ba;letter-spacing:.2em}
-#status a {color:#aff0ba}
+#status {visibility:visible;color:#103349;isolation:isolate;overflow:hidden;
+ background:radial-gradient(ellipse at 6% 18%,#78e3ff,transparent 52%),
+ radial-gradient(ellipse at 92% 74%,#9afa90,transparent 56%),
+ radial-gradient(ellipse at 15% 106%,#53bcff,transparent 60%),linear-gradient(130deg,#c5edff,#f7fffc 52%,#e1ffde);
+ font:16px system-ui,sans-serif;gap:16px;text-align:center}
+#status::before {content:"";position:absolute;z-index:-2;inset:-85% -15% 48%;border-radius:50%;
+ border:2px solid #fffc;box-shadow:0 15px 55px #389d9f30,inset 0 -10px 55px #fff9;transform:rotate(16deg)}
+#status::after {content:"";position:absolute;z-index:-1;box-sizing:border-box;width:min(450px,92vw);height:min(270px,88vh);
+ background:linear-gradient(130deg,#ffffff78,#f8fbff4d);border:1px solid #fffd;border-radius:32px;
+ backdrop-filter:blur(20px);box-shadow:0 18px 58px #13546627,inset 1px 1px 15px #ffffff78}
+#status-progress {position:static;width:min(324px,72vw);height:7px;border:0;border-radius:10px;overflow:hidden;accent-color:#057c69}
+#status-progress::-webkit-progress-bar {background:#ffffff9c}
+#status-progress::-webkit-progress-value {background:linear-gradient(95deg,#359cc8,#28bc7f);border-radius:10px}
+#status strong {font-size:clamp(37px,7vw,60px);letter-spacing:-.055em;line-height:1.05}
+#status small {font-size:12px;letter-spacing:.12em;font-weight:650;color:#365e70}
+#status a {color:#086d62}
+#phase {font-size:14px;color:#365e70}
 </style>''').replace('<div id="status">','''<div id="status" role="status">
 <small>МОСКВА &nbsp; / &nbsp; СВАО</small><strong>EarthWalk</strong>
 <div id="phase">Запускаем Godot 4.8…</div>''')

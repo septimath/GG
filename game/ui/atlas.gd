@@ -1,7 +1,7 @@
 extends Control
 
 signal picked(point)
-const ACCENT=Color("135c52")
+const ACCENT=Color("066d6e")
 const NAMES=["Отрадное","ВДНХ","Бабушкинский","Бибирево","Северный","Хачатуряна","FORT","Байконур","Сцена","Аллея","Магазины","Метро","Отрада","Римского-Корсакова, 11","Хачатуряна, 12к1","Каргопольская, 14","Часовня","СК Отрадное","Сквер · Аэропорт","Школа Гречанинова","Сквер · Воркаут","ТЦ ВВС","Сквер · Тренажёры","FORT · метро","Санникова, 17","Школа · Северный, 1А","Школа · Северный, 11","Школа · Алтуфьевское, 12к1","Школа № 1554 · Пестеля, 5","Школа № 1554 · Пестеля, 9А","Декабристов, 26А · отделение № 950","Северный бульвар · зелёная полоса","Каргопольская, 11к1 · угол","Каргопольская, 11к1 · витрины","Санникова, 17 · двор","Сквер · Санникова / Хачатуряна","Green Park · Сельскохозяйственная","Green Park · бульвар"]
 const SPOTS=[[37.595357,55.857993],[37.6358,55.8308],[37.664,55.8700],[37.605,55.883],[37.55,55.9495],[37.59463,55.85827],
 	[37.6021308,55.86409499],[37.604694,55.864421],[37.600931,55.860890],
@@ -10,6 +10,7 @@ var region
 var zoom=.105
 var center=Vector2.ZERO
 var pin=Vector2.ZERO
+var map_area:=Rect2()
 var dragging=false
 var anchor=Vector2.ZERO
 var detail:FileAccess
@@ -79,12 +80,12 @@ func draw_streets(streets:Array,occupied:Array):
 		var label:String=street[1]
 		if used.has(label) or street[0]*zoom<60.: continue
 		var pt:Vector2=screen(Vector2(street[2],street[3]))
-		if not Rect2(Vector2.ZERO,size).has_point(pt): continue
+		if not map_area.has_point(pt): continue
 		var width:=font.get_string_size(label,0,-1,14).x
 		if width>street[0]*zoom*1.3: continue
 		var transform:=Transform2D(street[4],pt)
 		var bounds:Rect2=transform*Rect2(-width*.5-6,-12,width+12,24)
-		if not Rect2(Vector2.ZERO,size).encloses(bounds): continue
+		if not map_area.encloses(bounds): continue
 		if occupied.any(func(r):return r.intersects(bounds)): continue
 		occupied.append(bounds)
 		used[label]=true
@@ -102,11 +103,11 @@ func choose(i):
 	queue_redraw()
 
 func screen(p):
-	return (p-center)*zoom+size*.5
+	return (p-center)*zoom+map_area.get_center()
 
 func scale_at(factor,at):
 	var next=clampf(zoom*factor,.025,.92)
-	center+=(at-size*.5)*(1./zoom-1./next)
+	center+=(at-map_area.get_center())*(1./zoom-1./next)
 	zoom=next
 	queue_redraw()
 
@@ -121,7 +122,7 @@ func _gui_input(e):
 			elif dragging:
 				dragging=false
 				if anchor.distance_to(e.position)<5:
-					picked.emit(center+(e.position-size*.5)/zoom)
+					picked.emit(center+(e.position-map_area.get_center())/zoom)
 					queue_redraw()
 	if e is InputEventMouseMotion and dragging:
 		center=(center-e.relative/zoom).clamp(-region.HALF,region.HALF)
@@ -131,7 +132,7 @@ func _draw():
 	if not region: return
 	draw_rect(Rect2(Vector2.ZERO,size),Color("c9d9d5"))
 	draw_texture_rect(region.atlas,Rect2(screen(-region.HALF),region.HALF*2*zoom),false)
-	var streets:=draw_detail(Rect2(center-size*.5/zoom,size/zoom))
+	var streets:=draw_detail(Rect2(center-map_area.get_center()/zoom,size/zoom))
 	for part in region.rings:
 		for ring in part:
 			var line=PackedVector2Array()
@@ -140,10 +141,10 @@ func _draw():
 			draw_polyline(line,ACCENT,2,true)
 	var font=preload("res://ui/golos/GolosText.ttf")
 	var occupied=[Rect2(screen(pin)-Vector2(41,41),Vector2(82,82)),Rect2(size.x-142,0,142,217),
-		Rect2(0,0,340 if size.x>486 else 166,72),Rect2(0,size.y-80,130,80)]
+		Rect2(map_area.position.x,0,340 if size.x>840 else 166,72),Rect2(map_area.position.x,map_area.end.y-80,130,80)]
 	for i in (SPOTS.size() if zoom>.42 else 5):
 		var pt=screen(region.project(SPOTS[i][0],SPOTS[i][1]))
-		if not Rect2(Vector2.ZERO,size).has_point(pt): continue
+		if not map_area.has_point(pt): continue
 		if pt.distance_to(screen(pin))<60: continue
 		draw_circle(pt,5,Color.WHITE)
 		draw_circle(pt,3,ACCENT)
@@ -157,12 +158,12 @@ func _draw():
 		draw_string(font,pt+Vector2(10,5),NAMES[i],0,-1,15,ACCENT)
 	draw_streets(streets,occupied)
 	var p=screen(pin)
-	draw_circle(p,38,Color("11756033"),true,-1,true)
+	draw_circle(p,38,Color("08b48430"),true,-1,true)
 	draw_circle(p,38,ACCENT,false,1,true)
 	draw_circle(p,13,Color.WHITE,true,-1,true)
-	draw_circle(p,9,Color("dc5a31"),true,-1,true)
+	draw_circle(p,9,Color("00825b"),true,-1,true)
 	draw_circle(p,3,Color.WHITE,true,-1,true)
 	var distance=100 if zoom>.44 else (500 if zoom>.08 else 2000)
-	var start=Vector2(23,size.y-47)
+	var start=Vector2(map_area.position.x+23,map_area.end.y-47)
 	draw_line(start,start+Vector2(distance*zoom,0),ACCENT,3)
 	draw_string(font,start-Vector2(0,7),str(distance)+" м",0,-1,14,ACCENT)
