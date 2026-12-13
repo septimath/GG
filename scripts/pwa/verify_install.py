@@ -67,12 +67,15 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
         page.reload(wait_until='domcontentloaded')
         assert page.title() == 'OTRADES update test', 'Service worker pinned older HTML'
         assert not page.evaluate('caches.keys().then(x => x.length)'), 'App cached game assets'
-        # CDP per-page offline emulation does not always cover the service
-        # worker's process. Stop the actual test origin to force fetch failure.
+        # Stop the origin (CDP per-page offline mode can miss the worker).
+        # Use a first-time navigation instead of a reload so the browser
+        # cannot substitute its previously loaded start document.
         server.shutdown()
         server.server_close()
-        page.reload(wait_until='domcontentloaded')
-        page.get_by_text('Нет подключения.', exact=False).wait_for()
+        offline = context.new_page()
+        response = offline.goto(web + '?pwa-offline=1', wait_until='domcontentloaded')
+        assert response is not None and response.from_service_worker, response
+        offline.get_by_text('Нет подключения.', exact=False).wait_for()
         try:
             page.goto(origin + '/another-project/')
         except Error as exc:
