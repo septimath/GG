@@ -2,6 +2,7 @@ extends Control
 
 const Glass=preload("res://ui/glass.gd")
 const INK=Glass.INK
+const HOME_GLASS=Color("ffffff50")
 const PAPER=Color("ffffff52")
 const SECONDARY=Color("ffffff8c")
 const PRIMARY=Color("33474be5")
@@ -42,6 +43,10 @@ func setup(owner_ui) -> void:
 	sky.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(sky)
 	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# All three panes should refract the sky before any card shadow is drawn.
+	var backdrop:=BackBufferCopy.new()
+	backdrop.copy_mode=BackBufferCopy.COPY_MODE_VIEWPORT
+	add_child(backdrop)
 	sheet=Glass.pane(self,34.,Color("ffffff61"))
 	add_child(scroller)
 	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -57,11 +62,15 @@ func setup(owner_ui) -> void:
 	place=make_label("МОСКВА   ·   СВАО",13,true)
 	place.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 	place.add_theme_color_override("font_color",Glass.MUTED)
-	var pill:=Glass.surface(Color("ffffff4d"),20,8,3)
+	var pill:=Glass.surface(Color.TRANSPARENT,20,8)
+	pill.draw_center=false
 	pill.content_margin_left=18
 	pill.content_margin_right=18
 	place.add_theme_stylebox_override("normal",pill)
 	home.add_child(place)
+	var badge:=Glass.pane(place,20.,HOME_GLASS)
+	badge.show_behind_parent=true
+	badge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	title=make_label("EarthWalk",76)
 	var display:=FontVariation.new()
 	display.base_font=FONT
@@ -147,7 +156,7 @@ func tile(friends:bool,caption:String,help:String,routine:Callable) -> void:
 	focus.set_border_width_all(2)
 	b.add_theme_stylebox_override("focus",focus)
 	pair.add_child(b)
-	var glass:=Glass.pane(b,30.,Color("ffffff50"))
+	var glass:=Glass.pane(b,30.,HOME_GLASS)
 	glass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var content:=Control.new()
 	content.mouse_filter=Control.MOUSE_FILTER_IGNORE
