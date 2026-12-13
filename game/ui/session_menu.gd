@@ -7,7 +7,12 @@ const PAPER=Color("ffffff52")
 const SECONDARY=Color("ffffff99")
 const PRIMARY=Color("212326f2")
 const BROWN=Color("9b2949")
+const SKYLINE=preload("res://ui/landing_skyline.svg")
+const SKY_PAPER=Color("eff1ea")
 var aurora:=ShaderMaterial.new()
+var sky:ColorRect
+var landing_sky:=ColorRect.new()
+var skyline:=TextureRect.new()
 var lens_pending:=false
 var sheet:ColorRect
 var subtitle:Label
@@ -39,12 +44,20 @@ func setup(owner_ui) -> void:
 	ui=owner_ui
 	bold.base_font=FONT
 	bold.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("weight"):650.}
-	var sky:=ColorRect.new()
+	sky=ColorRect.new()
 	aurora.shader=preload("res://ui/aurora.gdshader")
 	sky.material=aurora
 	sky.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(sky)
 	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	landing_sky.color=SKY_PAPER
+	landing_sky.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	add_child(landing_sky)
+	landing_sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	skyline.texture=SKYLINE
+	skyline.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	skyline.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	landing_sky.add_child(skyline)
 	sheet=Glass.pane(self,34.,Color("ffffff66"))
 	add_child(scroller)
 	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -93,7 +106,7 @@ func setup(owner_ui) -> void:
 	column.minimum_size_changed.connect(place_column)
 	# The sky bends around the final container layout, never around a shadow
 	# sampled from a previously drawn card. Only update these bounds on change.
-	for control in [sheet,place,pair,column,scroller]+pair.get_children():
+	for control in [sheet,column,scroller]:
 		control.item_rect_changed.connect(queue_lenses)
 	visibility_changed.connect(queue_lenses)
 	show_landing()
@@ -110,15 +123,9 @@ func bounds_of(control:Control) -> Vector4:
 
 func sync_lenses() -> void:
 	lens_pending=false
-	if not is_visible_in_tree(): return
-	var landing:=page==Page.HOME
-	aurora.set_shader_parameter("pane_a",bounds_of(pair.get_child(0) if landing else sheet))
-	aurora.set_shader_parameter("pane_b",bounds_of(pair.get_child(1)) if landing else Vector4.ZERO)
-	aurora.set_shader_parameter("badge",bounds_of(place) if landing else Vector4.ZERO)
-	var clip:=Vector2(0.,size.y)
-	if landing and scroller.get_v_scroll_bar().visible:
-		clip=Vector2(scroller.position.y,scroller.position.y+scroller.size.y)
-	aurora.set_shader_parameter("clip_y",clip)
+	if not is_visible_in_tree() or page==Page.HOME: return
+	aurora.set_shader_parameter("pane_a",bounds_of(sheet))
+	aurora.set_shader_parameter("clip_y",Vector2(0.,size.y))
 
 func build_lobby() -> void:
 	column.add_child(lobby)
@@ -272,6 +279,8 @@ func switch_page(next:Page) -> void:
 	page=next
 	pending=false
 	home.visible=page==Page.HOME
+	landing_sky.visible=home.visible
+	sky.visible=not home.visible
 	lobby.visible=not home.visible
 	choice.visible=page==Page.CHOICE
 	room.visible=page in [Page.HOST,Page.JOIN]
@@ -367,6 +376,10 @@ func network_state(state:String,message:String,room_code:String="") -> void:
 
 func fit(w:float,h:float) -> void:
 	size=Vector2(w,h)
+	# Preserve the wide illustration on phones; keep it low on short displays.
+	var art_height:=minf(w*440./1913.,h*.41)
+	skyline.position=Vector2(0.,h-art_height)
+	skyline.size=Vector2(w,art_height)
 	var compact:=w<700 or h<550
 	pair.vertical=w<700
 	roles.vertical=w<530
