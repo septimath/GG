@@ -7,40 +7,62 @@ uniform float climb;
 uniform float sitting;
 uniform float serving;
 uniform float falling;
+uniform float fold;
+uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
+uniform vec3 dye;
+uniform float style;
 varying vec3 rest;
+varying float surface_id;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(vec2(c,s),vec2(-s,c));}
 void vertex(){
 	rest=VERTEX;
+	surface_id=floor(UV.x);
+	UV.x=fract(UV.x);
+	vec3 neutral=VERTEX;
+	vec3 neutral_n=NORMAL;
+	float breath_time=TIME+style*1.314;
+	float blink=1.-smoothstep(.0,.09,abs(mod(breath_time+sin(breath_time*.63)*.26,3.97)-1.));
+	if(surface_id<6.5) VERTEX.y-=blink*.011*COLOR.g;
 	float phase=motion.x, flight=motion.w;
-	float moving=motion.y*(1.-flight), run=motion.z;
-	float breath=sin(TIME*2.8+phase*.05);
+	float moving=motion.y*(1.-flight)*(1.-fold), run=motion.z;
+	float breath=sin(breath_time*2.5+phase*.05);
 	float gesture=sin(TIME*1.53+phase*3.3)*.5+.5;
 	float joint=UV2.x>12.5?abs(UV2.y):0.;
 	float side=sign(UV2.y);
 	float swing=sin(phase)*side;
 	float bend=cos(phase)*side;
 	float roll=.064*sin(phase)*moving;
-	float torso=.09*run*moving;
+	float torso=.116*run*moving;
+	// At full stride the pelvis is lower than over the planted foot. The
+	// shorter ground-contact phase of a run includes a brief aerial interval.
+	float sink=mix(.012+.059*swing*swing,.045-.064*swing*swing,run);
 	if(joint>.5 && joint<1.5){
-		// Hip drives the thigh. Flex the knee on recovery, then roll off the toe.
-		float knee=(-.12-pow(max(0.,bend),2.)*(.69+.82*run))*moving;
-		float hip=(.14+swing*(.43+.32*run)+max(0.,bend)*.21)*moving;
+		// Two-link sagittal IK, including the small pre-bend in the rest
+		// pose. Advance the planted foot at nearly constant ground speed.
+		float recovery=max(0.,bend);
+		float rise=recovery*(.065+.074*recovery+run*.24);
+		float stride=asin(.96*swing)*(.258+run*.111)-.008;
+		float down=.865-sink-rise;
+		float flex=acos(clamp(length(vec2(down,stride))/.868,0.,1.));
+		float hip=(atan(stride,down)+flex*1.018-.08)*moving;
+		float knee=(.175-2.*flex)*moving;
 		knee-=flight*(side>0.?.08:.38);
 		hip+=flight*(side>0.?-.05:.15);
 		knee=mix(knee,-0.83+0.25*sin(phase+side*1.7),falling);
 		hip=mix(hip,0.57+0.25*cos(phase*0.83+side),falling);
-		hip=mix(hip,1.536,sitting);
-		knee=mix(knee,-1.575,sitting);
-		float shin=1.-smoothstep(.43,.53,VERTEX.y);
-		float foot=1.-smoothstep(.105,.17,VERTEX.y);
-		mat2 ankle_rot=rot(foot*(-hip-knee-.49*max(0.,bend)*moving-.71*flight));
-		VERTEX.yz=ankle_rot*(VERTEX.yz-vec2(.105,.012))+vec2(.105,.012);
+		hip=mix(hip,.24+side*.13,fold);
+		knee=mix(knee,-.61+side*.18,fold);
+		hip=mix(hip,1.465,sitting);
+		knee=mix(knee,-1.368+side*.116,sitting);
+		float shin=1.-smoothstep(.465,.595,VERTEX.y);
+		float foot=1.-smoothstep(.105,.168,VERTEX.y);
+		mat2 ankle_rot=rot(foot*(-hip-knee-(.41+.43*run)*recovery*recovery*moving-.71*flight));
+		VERTEX.yz=ankle_rot*(VERTEX.yz-vec2(.09,.029))+vec2(.09,.029);
 		mat2 k=rot(knee*shin);
-		VERTEX.yz=k*(VERTEX.yz-vec2(.475,-.028))+vec2(.475,-.028);
+		VERTEX.yz=k*(VERTEX.yz-vec2(.529,-.012))+vec2(.529,-.012);
 		mat2 h=rot(hip);
-		VERTEX.yz=h*(VERTEX.yz-vec2(.9,0.))+vec2(.9,0.);
+		VERTEX.yz=h*(VERTEX.yz-vec2(.954,.022))+vec2(.954,.022);
 		NORMAL.yz=h*k*ankle_rot*NORMAL.yz;
-		VERTEX.y-=foot*.048*(1.-abs(bend))*moving;
 	}else{
 		if(joint>1.5 && joint<2.5){
 			float elbow=.13+moving*(.22+.84*run+.22*max(0.,-swing));
@@ -50,22 +72,27 @@ void vertex(){
 			arm=mix(arm,0.90+0.45*sin(phase+side*1.3),falling);
 			elbow=mix(elbow,0.82+0.12*cos(phase+side),falling);
 			VERTEX.x+=falling*side*max(0.0,1.34-VERTEX.y)*0.64;
-			arm=mix(arm,.36+.1*gesture,sitting);
-		elbow=mix(elbow,1.29+.34*gesture,sitting);
-		arm=mix(arm,.18+.37*gesture,serving);
-		elbow=mix(elbow,.77+.21*gesture,serving);
-		mat2 e=rot(elbow*(1.-smoothstep(.99,1.10,VERTEX.y)));
+			float reach=side>0.?.16*gesture:smoothstep(.60,.98,gesture);
+			arm=mix(arm,.56+side*.26,fold);
+			elbow=mix(elbow,.71-side*.14,fold);
+			arm=mix(arm,.31+.24*reach,sitting);
+			elbow=mix(elbow,1.11+.48*reach,sitting);
+			VERTEX.x-=side*(sitting*.101+serving*.041)*(1.-smoothstep(.87,1.16,VERTEX.y));
+			arm=mix(arm,.18+.37*gesture,serving);
+			elbow=mix(elbow,.77+.21*gesture,serving);
+			mat2 e=rot(elbow*(1.-smoothstep(1.104,1.234,VERTEX.y)));
 			mat2 a=rot(arm);
-			VERTEX.yz=e*(VERTEX.yz-vec2(1.05,.016))+vec2(1.05,.016);
-			VERTEX.yz=a*(VERTEX.yz-vec2(1.356,.0))+vec2(1.356,.0);
+			VERTEX.yz=e*(VERTEX.yz-vec2(1.168,.016))+vec2(1.168,.016);
+			VERTEX.yz=a*(VERTEX.yz-vec2(1.42,.0))+vec2(1.42,.0);
 			VERTEX.x-=flight*side*smoothstep(1.35,1.94,VERTEX.y)*.10;
 			NORMAL.yz=a*e*NORMAL.yz;
 		}
 		if(joint>2.5){
-			mat2 look=rot((1.-flight)*sin(TIME*1.07+phase*.043)*.078);
+			float neck=surface_id<6.5?COLOR.r:1.;
+			mat2 look=rot(neck*(1.-flight)*sin(TIME*1.07+phase*.043)*.094);
 			VERTEX.xz=look*VERTEX.xz;
 			NORMAL.xz=look*NORMAL.xz;
-			mat2 head=rot(1.12*flight+torso*.6+falling*.22);
+			mat2 head=rot(neck*(1.12*flight+torso*.6+falling*.22));
 			VERTEX.yz=head*(VERTEX.yz-vec2(1.51,0.))+vec2(1.51,0.);
 			NORMAL.yz=head*NORMAL.yz;
 		}
@@ -75,10 +102,16 @@ void vertex(){
 		VERTEX.y+=.007*breath*smoothstep(.92,1.33,VERTEX.y);
 		VERTEX.z-=torso*max(0.,VERTEX.y-.91);
 	}
-	VERTEX.y-=sitting*.36;
+	// Smoothly blend at wrists, shoulders and hips using baked skin weights.
+	float influence=joint>.5&&surface_id<6.5?COLOR.r:1.;
+	if(joint>.5 && joint<2.5) {
+		VERTEX=mix(neutral,VERTEX,influence);
+		NORMAL=normalize(mix(neutral_n,NORMAL,influence));
+	}
+	VERTEX.y-=sitting*.409;
 	VERTEX.z-=sitting*(.12+.07*gesture)*max(0.,VERTEX.y-.62);
-	VERTEX.y+=moving*(.018-.024*cos(phase*2.));
-	VERTEX.x+=.028*sin(phase)*moving;
+	VERTEX.y-=moving*sink;
+	VERTEX.x-=.023*cos(phase)*moving*smoothstep(.08,.72,rest.y);
 	mat2 dive=rot(flight*(-1.48+climb)+falling*(0.72+0.40*sin(phase*0.68)));
 	mat2 bank=rot(flight*lean+falling*(0.28+0.52*sin(phase*0.91)));
 	VERTEX.yz=dive*(VERTEX.yz-vec2(.99,.0))+vec2(.99+.048*flight*breath,.0);
@@ -87,12 +120,44 @@ void vertex(){
 	NORMAL.xy=bank*NORMAL.xy;
 }
 void fragment(){
-	vec3 dye=COLOR.rgb;
-	float weave=.012*sin(rest.y*420.)*sin(rest.x*375.);
-	// Soft bounce under the skylight, darker folds under the collar and bag.
+	vec4 sample_c=texture(atlas,UV);
+	float kind=surface_id;
+	if(kind>1.5 && kind<5.5 && sample_c.a<.43) discard;
+	vec3 albedo=sample_c.rgb;
+	float gloss=.78;
+	if(kind<.5) {
+		// Lift the terminator on skin without washing out the eye socket.
+		albedo*=vec3(1.05,1.015,.99);
+		gloss=.57;
+	} else if(kind<1.5) {
+		float trim=COLOR.b;
+		float strength=(style==0.||style==4.)?.88:(style==6.?.22:.54);
+		float luma=dot(albedo,vec3(.25,.63,.12));
+		vec3 thread=dye/max(dot(dye,vec3(.25,.63,.12)),.28);
+		albedo=mix(albedo,luma*thread,trim*strength);
+		albedo*=mix(1.,1.13,trim);
+		if(style==4.||style==2.) albedo=mix(vec3(luma*.63,luma*.68,luma*.75),albedo,trim);
+		if(style==0.) albedo*=mix(vec3(.71,.77,.86),vec3(1.),trim);
+		albedo*=1.+.013*sin(rest.y*780.)*sin((rest.x+rest.z)*582.);
+	} else if(kind<2.5) {
+		gloss=.51;
+	} else if(kind<3.5) {
+		gloss=.23;
+		albedo=mix(albedo,vec3(dot(albedo,vec3(.25,.65,.10))),.22);
+		albedo+=vec3(.72)*pow(max(0.,dot(NORMAL,normalize(vec3(-.245,.15,1.)))),48.);
+	} else if(kind<5.5) {
+		vec3 brow=style==0.||style==5.?vec3(.243,.156,.105):vec3(.132,.095,.074);
+		albedo=albedo*.44+brow*(.68+.5*(1.-sample_c.a));
+	} else if(kind>6.5) {
+		albedo=COLOR.rgb;
+		gloss=.68;
+		if(rest.z>.15) albedo*=1.+.022*sin(rest.y*1060.)*sin(rest.x*1120.);
+	}
 	float upper=clamp((INV_VIEW_MATRIX*vec4(NORMAL,0.)).y,-1.,1.);
-	float ambient=.9+.14*upper+.065*smoothstep(.07,1.46,rest.y);
-	ALBEDO=dye*(ambient+weave);
-	ROUGHNESS=.78;
-	EMISSION=dye*.075;
+	float ambient=.92+.085*upper+.06*smoothstep(.10,1.46,rest.y);
+	albedo*=COLOR.a;
+	ALBEDO=albedo*ambient;
+	ROUGHNESS=gloss;
+	SPECULAR=kind>2.5&&kind<3.5?.72:.28;
+	EMISSION=albedo*(kind<.5?.119:.063);
 }

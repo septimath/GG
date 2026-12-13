@@ -202,8 +202,10 @@ func _bump(g,a,normal:Vector2,closing:float):
 	a.impact={"pos":a.pos,"rot":a.node.rotation,"basis":a.node.basis,"elapsed":0.,"normal":normal,
 		"offset":offset,"scale":scale,"duration":2.25 if a.kind else .83}
 	if a.kind and a.node is MeshInstance3D and a.node.mesh:
-		a.impact.mesh=a.node.mesh
-		a.node.mesh=_fold_limbs(a.node.mesh)
+		# A private pose keeps the three index buffers and the atlas shared.
+		if not a.node.material_override:
+			a.node.material_override=a.node.mesh.surface_get_material(0).duplicate()
+		a.impact.pose=a.node.material_override
 	elif not a.bus and closing>3. and a.node is MeshInstance3D and a.node.mesh:
 		# Traffic shares its meshes; a material override isolates this accident.
 		var mat=a.node.mesh.surface_get_material(0)
@@ -212,29 +214,6 @@ func _bump(g,a,normal:Vector2,closing:float):
 			var local:Vector2=(-normal).rotated(a.node.rotation.y)
 			var dent:=Vector4(maxf(0.,-local.y),maxf(0.,local.y),maxf(0.,-local.x),maxf(0.,local.x))
 			a.node.material_override.set_shader_parameter(&"damage",dent*scale*.43)
-
-# MeshInstance3D pedestrians are batched, not skeletons. Bend arms and knees
-# once in a private copy and stop the walking shader until they get up.
-func _fold_limbs(mesh):
-	if mesh.get_surface_count()!=1: return mesh
-	var arrays=mesh.surface_get_arrays(0)
-	var stride=arrays[Mesh.ARRAY_TEX_UV2]
-	if stride==null: return mesh
-	var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
-	for i in verts.size():
-		if absf(stride[i].x-13.)>.1 or absf(stride[i].y)>2.5: continue
-		var point:=verts[i]
-		var hand:=absf(stride[i].y)>1.5
-		var pivot:=Vector3(point.x,.46 if not hand else 1.32,0.)
-		var angle:float=(.52+.22*signf(stride[i].y)) if hand else -.7
-		if hand or point.y<.46: verts[i]=pivot+(point-pivot).rotated(Vector3.RIGHT,angle)
-		stride[i]=Vector2(4,0)
-	arrays[Mesh.ARRAY_VERTEX]=verts
-	arrays[Mesh.ARRAY_TEX_UV2]=stride
-	var bent=ArrayMesh.new()
-	bent.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	bent.surface_set_material(0,mesh.surface_get_material(0))
-	return bent
 
 # Called once per agent before advancing its route. Pausing the route keeps
 # recovery deterministic even when the path spans two loaded cells.
@@ -251,7 +230,7 @@ func recover_agent(g,a,dt:float)->bool:
 		a.node.basis=hit.basis
 		a.pos=hit.pos
 		a.node.position=g.region.point(a.pos,.07 if a.kind else .16)
-		if hit.has("mesh"): a.node.mesh=hit.mesh
+		if hit.has("pose"): hit.pose.set_shader_parameter(&"fold",0.)
 		if a.kind: a.recovered=1.5
 		a.erase("impact")
 		return false
@@ -260,6 +239,7 @@ func recover_agent(g,a,dt:float)->bool:
 	a.pos=hit.pos+hit.offset*launch*settle
 	if a.kind:
 		var slump:float=clampf(launch+.15*sin(t*24.)*exp(-5.*t),0.,1.)*settle
+		if hit.has("pose"): hit.pose.set_shader_parameter(&"fold",slump)
 		var axis:=Vector3(hit.normal.y,0.,-hit.normal.x)
 		var lean:=Basis(axis,slump*(1.17+.28*hit.scale))
 		a.node.basis=lean*hit.basis

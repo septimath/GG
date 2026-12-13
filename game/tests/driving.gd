@@ -78,9 +78,11 @@ func run():
 	for i in 28:
 		sim.step(g,1./60.,0.,0.,false,false)
 		sim.recover_agent(g,a,1./60.)
-	if not check(a.has("impact") and npc.mesh!=pedestrian and absf(npc.rotation.x)>.3,"soft fall"): return
+	if not check(a.has("impact") and npc.mesh==pedestrian and npc.material_override.get_shader_parameter(&"fold")>.3
+		and npc.material_override!=pedestrian.surface_get_material(0) and absf(npc.rotation.x)>.3,"soft fall"): return
 	for i in 180: sim.recover_agent(g,a,1./60.)
-	if not check(not a.has("impact") and npc.mesh==pedestrian and absf(npc.rotation.x)<.001,"pedestrian recovery"): return
+	if not check(not a.has("impact") and npc.mesh==pedestrian and npc.material_override.get_shader_parameter(&"fold")==0.
+		and absf(npc.rotation.x)<.001,"pedestrian recovery"): return
 	npc.queue_free()
 	car.queue_free()
 	print("EW DRIVE OK ",speeds)

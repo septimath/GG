@@ -26,6 +26,7 @@ func setup(g):
 	rng.seed=1252558
 	for c in ["e3e0db","46566c","9c3c32","dab33c","34393b","a6b8c6"]:
 		cars.append(VehiclePack.traffic(Color(c),cars.size()%4))
+	for c in ["677577","406d80","954543","c69950","774d60","526d8c","405064","664982"]:
 		people.append(Models.human(g.city.mat,Color(c),true,people.size()))
 
 func clear():
@@ -141,7 +142,8 @@ func create(p,kind):
 		if game.plane.active and game.plane.reserves(game,pos,kind,use_bus): continue
 		if game.city.obstacle(pos): continue
 		var node=MeshInstance3D.new()
-		node.mesh=bus_mesh if use_bus else (cars if kind==0 else people)[rng.randi()%cars.size()]
+		var models=cars if kind==0 else people
+		node.mesh=bus_mesh if use_bus else models[rng.randi()%models.size()]
 		add_child(node)
 		if kind==1:
 			var stature=rng.randf_range(.91,1.083)

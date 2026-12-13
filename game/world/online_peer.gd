@@ -33,7 +33,7 @@ func configure(g,id:String,nick:String) -> void:
 	remote_id=id
 	nickname=nick
 	var index=posmod(id.hash(),PALETTE.size())
-	variant=index%4
+	variant=posmod(id.hash(),Models.Person.COUNT)
 	skin=PALETTE[index]
 	visor=Label3D.new()
 	visor.text=nick
