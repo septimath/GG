@@ -139,10 +139,13 @@ def plant(layer, cells, area, avoid):
 
 
 def bake(out, chunks, project):
+    from sign_font import bake as lettering
+    lettering(out)
     area = boundary(project)
     cells = {k: c for k, c in chunks.items() if in_view(area.bounds, k)}
     layer = defaultdict(lambda: defaultdict(list))
-    avoid = []
+    from streets_osm import bake as match_streets
+    avoid = match_streets(layer, cells, area, project, indices)
     plant(layer, cells, area, avoid)
     bake_occlusion(out, cells, layer)
     index = {}

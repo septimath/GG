@@ -27,8 +27,10 @@ var seams=Seams.new()
 var lowrise=Lowrise.new()
 var green=GreenInfill.new()
 var district
+var streets
 var region
 var mat=ShaderMaterial.new()
+var letters=preload("res://world/lettering.gd").new()
 var leaves=ShaderMaterial.new()
 var trees=[]
 var far_trees=[]
@@ -52,6 +54,7 @@ var failure=false
 func setup(source):
 	region=source
 	lowrise.setup(region)
+	letters.setup()
 	seams.setup(region)
 	mat.shader=preload("res://art/city.gdshader")
 	var shade=region.texture("shade")
@@ -71,6 +74,7 @@ func setup(source):
 		far_trees.append(Models.tree(leaves,i,true))
 	green.setup(leaves,far_trees)
 	district=District.new(region,mat)
+	streets=preload("res://world/streetworks.gd").new(district,letters)
 	lamp=Models.lamp(mat)
 	balcony=Models.balcony(mat)
 	if FileAccess.file_exists("user://colors.json"):
@@ -162,8 +166,10 @@ func pump():
 		if loaded.has(id): loaded[id].node.queue_free()
 		var node=Node3D.new()
 		add_child(node)
-		var entry={"node":node,"walls":[],"roads":data[1],"solids":{},"wall_bins":{},"stops":[],"rails":null,"balconies":[],"woods":[],"near":true,"far":distant}
+		var entry={"node":node,"walls":[],"roads":data[1],"solids":{},"wall_bins":{},"stops":[],"signals":[],"directed":{},"rails":null,"balconies":[],"woods":[],"near":true,"far":distant}
 		if not distant and data.size()>4:
+			for road_dir in layer.get("directed",[]):
+				entry.directed[Vector4(road_dir[0],road_dir[1],road_dir[2],road_dir[3])]=int(road_dir[4])
 			for fixture in data[4]:
 				if fixture[2]=="bus_stop": entry.stops.append(Vector2(fixture[0],fixture[1]))
 		loaded[id]=entry
@@ -200,6 +206,7 @@ func pump():
 		FlightPads.draw_strips(ground,region,id,air_strips,distant)
 		var surface=ground.attach(node,mat)
 		surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		letters.begin()
 		var buildings=Batch.new()
 		if not distant:
 			entry.detail=Batch.new()
@@ -240,7 +247,8 @@ func pump():
 				kit.visibility_range_end=196.
 				kit.visibility_range_end_margin=28.
 				kit.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			district.populate(id,entry,data)
+			district.populate(id,entry,data,layer,streets)
+		letters.finish(node)
 		index_walls(entry)
 		if entry.balconies.size():
 			var rails=Models.instances(node,balcony,entry.balconies)

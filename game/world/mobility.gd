@@ -17,6 +17,8 @@ var last=Vector2.INF
 var rng=RandomNumberGenerator.new()
 var phase=0.
 var last_signal=-1
+var last_secondary=-1
+var signal_bins:Dictionary={}
 var frame=0
 var last_cells=-1
 
@@ -68,8 +70,11 @@ func collect(p):
 	graph=[{},{}]
 	trunk_routes.clear()
 	stops.clear()
+	signal_bins.clear()
 	for id in game.city.loaded:
 		var entry=game.city.loaded[id]
+		for junction in entry.get("signals",[]):
+			if junction[0].distance_squared_to(p)<340.*340.: register_light(junction)
 		for stop in entry.stops:
 			if stop.distance_squared_to(p)<320*320: stops.append(stop)
 		# city.py stores <=65 m segments at their midpoints. Skip only cells
@@ -86,6 +91,7 @@ func collect(p):
 				register(b,a,w,1,false,p)
 				continue
 			var flag=direction_for(a,b,w)
+			if not flag: flag=entry.directed.get(Vector4(a.x,a.y,b.x,b.y),0)
 			if flag>=0: register(a,b,w,0,flag!=0,p)
 			if flag<=0: register(b,a,w,0,flag!=0,p)
 			if w<6.: continue
@@ -212,10 +218,38 @@ func at_stop(a,dir,dt):
 			return true
 	return false
 
+func register_light(junction:Array):
+	var center:Vector2=junction[0]
+	var lower:=Vector2i(((center-Vector2.ONE*14.)/24.).floor())
+	var upper:=Vector2i(((center+Vector2.ONE*14.)/24.).floor())
+	for x in range(lower.x,upper.x+1):
+		for z in range(lower.y,upper.y+1):
+			signal_bins.get_or_add(Vector2i(x,z),[]).append(junction)
+
+static func phase_color(t:float,group:int)->int:
+	if group: return 0 if t<13. or t>=22. else (2 if t<20. else 1)
+	return 2 if t<11. else (1 if t<13. or t>=22. else 0)
+
+func stop_at_red(nose:Vector2,dir:Vector2,travel:float)->bool:
+	var bin:=Vector2i((nose/24.).floor())
+	if not signal_bins.has(bin): return false
+	for junction in signal_bins[bin]:
+		if phase_color(phase,junction[3])==2: continue
+		var away:Vector2=junction[0]-nose
+		var ahead:=dir.dot(away)
+		# Cars already crossing the line must be able to clear the junction.
+		if ahead<5.98 or ahead>7.59+minf(3.,travel): continue
+		if absf(dir.dot(junction[1]))>.865 and absf(dir.cross(away))<junction[2]: return true
+	return false
+
 func tick(p,dt):
 	frame+=1
 	phase=fmod(phase+dt,23.)
-	var signal_id=2 if phase<11 else (1 if phase<13 or phase>=22 else 0)
+	var signal_id=phase_color(phase,0)
+	var secondary=phase_color(phase,1)
+	if secondary!=last_secondary:
+		game.city.mat.set_shader_parameter("secondary_phase",secondary)
+		last_secondary=secondary
 	if signal_id!=last_signal:
 		game.city.mat.set_shader_parameter("signal_phase",signal_id)
 		last_signal=signal_id
@@ -235,6 +269,7 @@ func tick(p,dt):
 		if a.bus and at_stop(a,dir,dt): continue
 		var nose=a.pos+dir*3.14 if a.bus else a.pos
 		if game.plane.active and game.plane.reserves(game,a.pos+dir*(.4 if a.kind else 1.),a.kind,a.bus): continue
+		if not a.kind and stop_at_red(nose,dir,dt*a.speed): continue
 		if not a.kind and signal_id!=2 and r[2]==9:
 			var delta=game.city.District.ROAD-nose
 			if dir.x>0.: delta+=Vector2(3.96,14.06)

@@ -1,6 +1,7 @@
 extends Node3D
 
 const Models=preload("res://art/models.gd")
+const Walks=preload("res://world/walks.gd")
 var contacts=preload("res://world/ground_contact.gd").new()
 var lawn=preload("res://world/lawn.gd").new()
 var mall=preload("res://world/fort_walk.gd").new()
@@ -101,6 +102,11 @@ func _ready():
 		if fragment=="#bench": benchmark.call_deferred()
 		elif fragment=="#korsakova-bench": benchmark.call_deferred(13)
 		elif fragment=="#khachaturyana12-bench": benchmark.call_deferred(14)
+		elif Walks.SPOTS.has(fragment):
+			var street_view:=Walks.point(region,fragment)
+			if ui.pick(street_view):
+				enter(street_view)
+				Walks.face(self,fragment)
 		elif fragment=="#titanic-air":
 			# Look towards the four stepped towers from beyond the city LOD boundary.
 			enter(Vector2(-1540.,730.))
@@ -304,6 +310,7 @@ func configure(key):
 	sky.apply(s.hour,s.weather,s.quality,city.radius,s.light==1)
 	sky.precipitation(s.weather,s.snow,s.quality)
 	city.mat.set_shader_parameter("night",sky.night)
+	city.letters.ink.set_shader_parameter("night",sky.night)
 	city.district.gp_jets.set_shader_parameter("night",sky.night)
 	city.mat.set_shader_parameter("wetness",.68 if s.weather==3 else 0.)
 	var snow_cover=[0.,0.,0.,.70,1.][s.season]
@@ -672,6 +679,7 @@ func _process(delta):
 	var now=Time.get_ticks_msec()
 	if ui.settings.light==1 and sky.advance(delta,ui.settings.weather,city.quality,city.radius):
 		city.mat.set_shader_parameter("night",sky.night)
+		city.letters.ink.set_shader_parameter("night",sky.night)
 		city.district.gp_jets.set_shader_parameter("night",sky.night)
 	if not mall.active:
 		city.update_area(p,plane.stream_lead())

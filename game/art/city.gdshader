@@ -17,6 +17,7 @@ uniform float season;
 uniform float wetness;
 uniform float night;
 uniform float signal_phase;
+uniform float secondary_phase;
 varying vec3 pos;
 void vertex(){
 	pos=VERTEX;
@@ -204,7 +205,8 @@ void fragment(){
 			col*=.84+.12*hash(floor(t));
 			if(concrete) col*=.55+.71*texture(concrete_diff,uv*.26).r;
 		}else if(kind>10.5 && kind<11.5){
-			float lit=1.-step(.45,abs(signal_phase-UV2.y));
+			float phase=UV2.y>2.5 ? secondary_phase+3. : signal_phase;
+			float lit=1.-step(.45,abs(phase-UV2.y));
 			float lens=1.-smoothstep(.43,.51,length(UV-.5));
 			col=mix(vec3(.05),col*(.21+.79*lit),lens);
 			EMISSION=col*lit*lens*2.1;

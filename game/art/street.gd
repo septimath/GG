@@ -66,19 +66,7 @@ static func prop(key,mat):
 			Models.limb(b,Vector3.ZERO,Vector3.UP*4.2,.072,.044,STEEL)
 			b.box(Vector3.UP*4.28,Vector3(.37,.23,.37),Color("fff0c2"),0,true)
 			b.box(Vector3.UP*4.44,Vector3(.57,.08,.57),STEEL)
-		"bus_stop":
-			bench(b,Vector3(-.7,.1,-.41))
-			for i in range(-2,3):
-				b.box(Vector3(i,1.43,-.68),Vector3(.061,2.85,.061),STEEL)
-			b.box(Vector3(0,2.86,0),Vector3(4.5,.18,1.9),STEEL)
-			b.box(Vector3(0,2.745,.79),Vector3(4.23,.06,.12),PALE,0,true)
-			b.box(Vector3(0,1.43,-.715),Vector3(4,.04,.07),PALE)
-			b.box(Vector3(1.5,1.55,-.575),Vector3(.92,1.8,.13),PALE,0,true)
-			b.box(Vector3(1.5,2.27,-.49),Vector3(.95,.29,.05),BLUE)
-			for i in 9:
-				b.box(Vector3(1.5,.85+.138*i,-.495),Vector3(.68,.021,.03),STEEL)
-			b.box(Vector3(-1.9,3.23,.72),Vector3(.51,.55,.08),BLUE)
-			b.box(Vector3(-1.9,3.23,.78),Vector3(.34,.34,.04),PALE)
+		"bus_stop": preload("res://art/shelter.gd").draw(b)
 		"subway_entrance":
 			for s in [-1,1]:
 				b.box(Vector3(1.96*s,.5,0),Vector3(.18,1.1,3.5),Color("989792"))

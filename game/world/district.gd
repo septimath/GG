@@ -67,7 +67,7 @@ static func add(groups,key,p,angle):
 func owns(id,p):
 	return Vector2i((p/256).floor())==id
 
-func populate(id,entry,data):
+func populate(id,entry,data,layer:Dictionary={},streets=null):
 	paved=entry.get_or_add("paving",[])
 	var parent=entry.node
 	var b=Batch.new()
@@ -91,7 +91,9 @@ func populate(id,entry,data):
 				if point.distance_to(BAIK)<350:
 					sign_text(parent,at(p,yaw,0,3.43,1.78),yaw,"ОТРАДНОЕ",.24,LIGHT,72)
 			elif key=="bus_stop":
-				if r[4]!="": sign_text(parent,at(p,yaw,0,2.86,.99),yaw,r[4],.123,LIGHT,42)
+				if not props.has("shelter_glass"): props.shelter_glass=preload("res://art/shelter.gd").glazing()
+				add(groups,"shelter_glass",p,yaw)
+				if streets and r[4]!="": streets.letters.line(at(p,yaw,0,2.743,.992),yaw,r[4],.135,4.21,LIGHT)
 			else:
 				var size=Vector2(10,9)
 				var color=Color("b26d51")
@@ -116,11 +118,13 @@ func populate(id,entry,data):
 	if owns(id,STORE): Khach7.populate(self,b,parent)
 	if id.x in [-6,-5] and id.y in [3,4]: Otradnoye.new(self,b,groups,entry).populate(id)
 	if owns(id,ROAD): crossing(b,parent,entry.solids)
+	if streets: streets.build(id,b,groups,entry,layer)
 	for key in groups:
 		if key in ["light","bus_stop"]:
 			for pose in groups[key]: StreetSolids.fixture(entry.solids,key,pose)
 		if not props.has(key): props[key]=Street.prop(key,mat)
 		var node=Models.instances(parent,props[key],groups[key])
+		if key=="shelter_glass": node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visibility_range_end=240
 		node.visibility_range_end_margin=24
 	b.attach(parent,mat)

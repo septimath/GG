@@ -10,7 +10,7 @@ fi
 mkdir -p build site
 rm -f site/EarthWalk-Windows.zip
 cp index.html site/classic.html
-cat ASSETS.md > site/credits.txt
+cat ASSETS.md game/ui/golos/OFL.txt > site/credits.txt
 for license in LICENSE.txt COPYRIGHT.txt; do
   curl -fsSL --retry 3 "https://raw.githubusercontent.com/godotengine/godot/4.8-stable/$license" >> site/credits.txt
 done

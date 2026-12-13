@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Inventory mapped building footprints inside Otradnoye from the compiled local snapshot.
 
-CSV records are map geometry, not addresses or survey claims. Identical rings
+Addresses are optional metadata from a separate OSM overlap test. Identical rings
 get one row; vector-tile fragments can remain separate. No network access.
 """
 import argparse
@@ -67,6 +67,8 @@ def main():
     args = parser.parse_args()
     idx = json.loads((args.data / "index.json").read_bytes())
     data = (args.data / "city.bin").read_bytes()
+    sidecar = args.data / "district.bin"
+    extra = sidecar.read_bytes() if sidecar.exists() else b""
     boundary = json.loads((HERE / "game/world/otradnoye_boundary.json").read_bytes())
     poly = [list(map(lambda c: nearby(*c, idx["scale"]), r)) for r in boundary["geometry"]["coordinates"]]
     bounds = tuple(min(v) for v in zip(*poly[0])) + tuple(max(v) for v in zip(*poly[0]))
@@ -75,6 +77,10 @@ def main():
         x, y = (256 * int(v) for v in key.split(","))
         if x > bounds[2] + 450 or x + 256 < bounds[0] - 450 or y > bounds[3] + 450 or y + 256 < bounds[1] - 450:
             continue
+        fronts = {}
+        if extra and key in idx.get("district", {}):
+            p, n, _ = idx["district"][key]
+            fronts = json.loads(zlib.decompress(extra[p:p+n])).get("fronts", {})
         for height, lower, _, rings, flat, _ in json.loads(zlib.decompress(data[off:off+size]))[0]:
             if height <= 0 or not rings or rings[0] < 3:
                 continue
@@ -95,14 +101,25 @@ def main():
                 ((address, tour) for x, z, min_h, max_h, address, tour in SURVEYS
                  if min_h <= height <= max_h and contains(x, z, root)), ("", "")
             )
+            candidates = fronts.get("%.1f,%.1f" % (flat[0] or 0, flat[1] or 0), [])
+            meta = next((m for m in candidates if m.get("next") == flat[2:4]), {})
+            linked = [meta, *meta.get("others", [])]
+            names = [m.get("street", "") + ", " + m["number"] for m in linked
+                     if m.get("street") and m.get("number")]
             rows[ident] = {
                 "render_footprint_id": hashlib.sha256(repr(ident).encode()).hexdigest()[:16],
                 "cell": key, "latitude": f"{lat:.6f}", "longitude": f"{lon:.6f}",
                 "map_outline_area_m2": round(outline_area(root), 1),
                 "mesh_height_m": height, "records": 1,
                 "low_rise_geometry_candidate": 2.35 <= height <= 7.4 and lower <= .01 and len(rings) == 1,
-                "address": address, "tour": tour,
-                "survey_status": "frontage_reference" if address else "unclassified",
+                "address": address or " / ".join(names), "tour": tour,
+                "survey_status": "frontage_reference" if address else ("osm_only" if meta else "unclassified"),
+                "osm_ways": " ".join(str(m["osm"]) for m in linked if m),
+                "osm_levels": meta.get("floors", ""),
+                "osm_material": meta.get("material", ""),
+                "osm_wall_color": meta.get("colour", ""),
+                "osm_roof": meta.get("roof", ""),
+                "osm_entrances": len(meta.get("doors", [])),
             }
     if not rows:
         raise SystemExit("No mapped buildings found in Otradnoye.")
@@ -113,6 +130,9 @@ def main():
         out.writerows(sorted(rows.values(), key=lambda row: (row["latitude"], row["longitude"], row["render_footprint_id"])))
     print(f"Otradnoye inventory: {len(rows)} distinct rendered outlines; "
           f"{sum(row['low_rise_geometry_candidate'] for row in rows.values())} low-rise candidates. "
+          f"{sum(bool(row['osm_ways']) for row in rows.values())} OSM matches, "
+          f"{sum(bool(row['address']) for row in rows.values())} addressed, "
+          f"{sum(row['osm_entrances'] for row in rows.values())} mapped entrances. "
           f"{sum(bool(row['tour']) for row in rows.values())} address-matched overrides in this batch. "
           f"These are outlines, not a count of physical or individually surveyed buildings. {args.output}")
 
