@@ -16,6 +16,7 @@ var choose_button:Button
 var size_now:=Vector2.ZERO
 var kind:=""
 var selection:=0
+var count:=0
 
 func setup(interface_ui) -> void:
 	ui=interface_ui
@@ -45,11 +46,16 @@ func setup(interface_ui) -> void:
 
 func show_picker(requested:String,selected:int) -> void:
 	kind=requested
-	selection=clampi(selected,0,2 if kind=="air" else 3)
+	count=2 if kind=="choose" else (3 if kind=="air" else 4)
+	selection=clampi(selected,0,count-1)
 	heading.text="Выберите авиацию" if kind=="air" else "Выберите автомобиль"
 	subtitle.text="После подтверждения вы окажетесь на ближайшей площадке для этой техники." if kind=="air" else "После подтверждения автомобиль появится на ближайшей свободной дороге."
 	choose_button.text="На площадку" if kind=="air" else "Сесть за руль"
-	shortcuts.text="Стрелки / 1–%d выбор   ·   Enter подтвердить   ·   Esc закрыть"%(3 if kind=="air" else 4)
+	if kind=="choose":
+		heading.text="Транспорт"
+		subtitle.text="Выберите вид транспорта. Нажмите E рядом с припаркованной техникой, чтобы вернуться в неё."
+		choose_button.text="Выбрать"
+	shortcuts.text="Стрелки / 1–%d выбор   ·   E или Enter подтвердить   ·   Esc закрыть"%count
 	redraw_rows()
 	show()
 	card.scroll_vertical=0
@@ -59,6 +65,9 @@ func show_picker(requested:String,selected:int) -> void:
 func redraw_rows() -> void:
 	var names:Array=AIR if kind=="air" else CARS
 	var notes:Array=AIR_NOTES if kind=="air" else CAR_NOTES
+	if kind=="choose":
+		names=["Автомобиль","Авиация"]
+		notes=["G","B"]
 	for i in rows.size():
 		var row:Button=rows[i]
 		row.visible=i<names.size()
@@ -72,18 +81,18 @@ func redraw_rows() -> void:
 			row.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",ui.BG if chosen else ui.PAPER)
 
 func pick(i:int) -> void:
-	if i<0 or i>=(3 if kind=="air" else 4): return
+	if i<0 or i>=count: return
 	selection=i
 	redraw_rows()
 
 func key(k:Key) -> bool:
 	if k==KEY_ESCAPE or k==KEY_F2 or k==KEY_G or k==KEY_B:
 		dismiss()
-	elif k==KEY_ENTER or k==KEY_KP_ENTER:
+	elif k in [KEY_E,KEY_ENTER,KEY_KP_ENTER]:
 		submit()
 	elif k in [KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT]:
 		var step:=-1 if k in [KEY_UP,KEY_LEFT] else 1
-		pick(posmod(selection+step,3 if kind=="air" else 4))
+		pick(posmod(selection+step,count))
 	elif k>=KEY_1 and k<=KEY_4:
 		pick(k-KEY_1)
 	else:
@@ -109,6 +118,6 @@ func _relayout() -> void:
 	var w:=minf(510.,size_now.x-22.)
 	# A fixed outer viewport avoids a wrap/scrollbar feedback loop when
 	# the subtitle or shortcut line wraps on a small screen.
-	var h:=minf((372. if kind=="air" else 421.)+(28. if size_now.x<410. else 0.),size_now.y-22.)
+	var h:=minf(234.+50.*count+(42. if size_now.x<410. else 0.),size_now.y-22.)
 	card.position=(size_now-Vector2(w,h))*.5
 	card.size=Vector2(w,h)

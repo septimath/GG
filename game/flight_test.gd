@@ -84,7 +84,11 @@ func open_flight(g,a):
 	if not check(absf(g.region.altitude(edge+Vector2(.2,0.))-g.region.altitude(edge-Vector2(.2,0.)))<.25,"smooth DEM join"): return false
 	if not check(is_equal_approx(g.region.altitude(Vector2(50000.,-50000.)),g.region.FALLBACK_Y),"bounded fallback y"): return false
 	print("EW OPEN FLIGHT OK: ",roundi(travelled)," m, ",g.city.loaded.size()," local terrain cells")
-	press(KEY_B)
+	var exit_at:Vector2=g.p
+	var altitude:float=a.position.y
+	press(KEY_E)
+	if not check(not a.active and g.flying and g.p==exit_at and absf(g.region.altitude(g.p)+g.lift-altitude)<.01,"E preserves airborne position"): return false
+	g.fly()
 	return await start(g)
 
 func each_site(g,a):
@@ -175,13 +179,13 @@ func verify_helicopter(g,a):
 		key(KEY_UP,true)
 		for i in ceili(4./dt): a.tick(g,dt)
 		if not check(absf(a.speed*3.6-150.)<.01 and not a.impact and g.p.y<a.launch.y-85.,"150 km/h forward at dt "+str(dt)): return false
-		key(KEY_E,true)
+		key(KEY_C,true)
 		var peak=0.
 		for i in ceili(1.3/dt):
 			a.tick(g,dt)
 			peak=maxf(peak,a.travel_speed())
 		if not check(peak*3.6<150.01 and a.lateral_speed>10. and absf(g.yaw)<.001,"diagonal speed cap and independent strafe"): return false
-		key(KEY_E,false)
+		key(KEY_C,false)
 		key(KEY_UP,false)
 		key(KEY_SPACE,true)
 		for i in ceili(1.35/dt): a.tick(g,dt)
@@ -210,7 +214,6 @@ func run():
 	g.enter(g.region.project(37.591702,55.863354))
 	if not check(await start(g),"walking load"): return
 	var home=g.p
-	var saved_view=Vector2(g.yaw,g.pitch)
 	g.change_view()
 	var strip=Pads.nearest(g.region,home,0)
 	var roof=Pads.nearest(g.region,home,1)
@@ -221,8 +224,12 @@ func run():
 	if not check(g.ui.transport_picker.selection==2 and a.selected==0 and g.p==home,"aircraft preview does not commit selection"): return
 	press(KEY_ESCAPE)
 	if not check(not g.ui.transport_picker.visible and not a.active and g.p==home,"Escape cancels aircraft picker"): return
-	press(KEY_B)
-	press(KEY_ENTER)
+	press(KEY_E)
+	if not check(g.ui.transport_picker.kind=="choose","E offers both vehicle types"): return
+	press(KEY_2)
+	press(KEY_E)
+	if not check(g.ui.transport_picker.kind=="air","E selects aircraft"): return
+	press(KEY_E)
 	if not check(await start(g) and a.active and a.visible and g.p.distance_to(strip.p)<.01 and a.launch_name==strip.name,"confirmed B uses nearest fixed-wing strip"): return
 	if not check(not a.reserves(g,g.p,0,false) and absf(a.position.y-(strip.asl+a.HUBS[0]))<.02,"no traffic hold, correct surface"): return
 	press(KEY_R)
@@ -309,8 +316,13 @@ func run():
 		a.step(g,.02,0.,0.,0.,0.)
 		if not check(not a.impact,"rooftop descent"): return
 	if not check(a.grounded and g.lift<.01 and absf(a.position.y-(roof.asl+a.HUBS[2]))<.02,"rooftop touchdown"): return
-	press(KEY_B)
-	if not check(await start(g) and not a.active and g.p==home and g.third and saved_view==Vector2(g.yaw,g.pitch),"walking location and view restored"): return
+	press(KEY_E)
+	if not check(not a.active and a.parked and a.can_board(g) and g.p.distance_to(roof.p)<3. and g.third,"exit beside helicopter on roof"): return
+	await process_frame
+	if not check(absf(g.region.altitude(g.p)+g.lift-roof.asl)<.02,"walk stays on landing deck"): return
+	press(KEY_E)
+	if not check(a.active and not a.parked and g.p==roof.p,"re-board parked helicopter in place"): return
+	press(KEY_E)
 	g.show_map()
 	a.quick_start(g,1)
 	if not check(await start(g) and a.active and a.selected==1,"jet deep link"): return

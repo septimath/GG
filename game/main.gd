@@ -31,6 +31,7 @@ var map_paused:=false
 var recapture_mouse:=false
 var flying=false
 var driving=false
+var helipad:Dictionary={}
 var third=false
 var cabin=false
 var yaw=1.59
@@ -219,6 +220,7 @@ func release():
 
 func enter(pos,route:=""):
 	discard_walk()
+	helipad={}
 	mall.requested=route
 	plane.pilot_fall.cancel()
 	p=pos
@@ -256,7 +258,7 @@ func enter(pos,route:=""):
 	ui.transport_picker.dismiss()
 	refresh()
 	camera()
-	tell("WASD ходьба  ·  F полёт  ·  V вид  ·  G авто  ·  B авиация  ·  M карта  ·  F2 меню")
+	tell("WASD ходьба  ·  E транспорт  ·  G авто  ·  B авиация  ·  F полёт  ·  V вид  ·  M карта  ·  F2 меню")
 	print("EW ENTER ",p)
 
 func refresh():
@@ -398,7 +400,9 @@ func fly():
 	if driving: return
 	flying=not flying
 	vertical=0.
-	if flying: lift=maxf(lift,1.2)
+	if flying:
+		helipad={}
+		lift=maxf(lift,1.2)
 	elif city.obstacle(p): safe_spawn()
 	print("EW FLY ",flying)
 
@@ -456,6 +460,20 @@ func reset_car():
 		yaw=car_yaw
 	return true
 
+func interact():
+	if plane.active:
+		plane.exit_here(self)
+	elif driving:
+		vehicle()
+	elif mall.active or mall.nearby(p,9.)>=0:
+		mall.interact(self)
+	elif not flying and plane.can_board(self):
+		plane.board(self)
+	elif not flying and car.visible and car_pos.distance_to(p)<=6.:
+		vehicle()
+	else:
+		transport("choose")
+
 func transport(kind:String):
 	if kind=="air" and plane.active:
 		plane.toggle(self)
@@ -479,9 +497,13 @@ func transport(kind:String):
 	if ui.options.visible:
 		menu(false)
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-	ui.transport_picker.show_picker(kind,ui.settings.aircraft if kind=="air" else ui.settings.model)
+	var index:int=ui.settings.aircraft if kind=="air" else ui.settings.model
+	ui.transport_picker.show_picker(kind,0 if kind=="choose" else index)
 
 func confirm_transport(kind:String,selection:int):
+	if kind=="choose":
+		transport("car" if selection==0 else "air")
+		return
 	if kind=="air":
 		ui.settings.aircraft=selection
 		configure("aircraft")
@@ -515,6 +537,7 @@ func vehicle():
 		if not car.visible or car_pos.distance_to(p)>6:
 			if not reset_car(): return
 		p=car_pos
+		helipad={}
 		driving=true
 		lift=0.
 		vertical=0.
@@ -522,7 +545,7 @@ func vehicle():
 		yaw=car_yaw
 		lamp.visible=sky.night>.45
 		sound()
-		tell("WASD  вождение   ·   Пробел  дрифт   ·   H  фары   ·   R  сброс   ·   G  выйти"+("   ·   Shift  нитро" if ui.settings.model==2 else ""))
+		tell("WASD  вождение   ·   Пробел  дрифт   ·   H  фары   ·   R  сброс   ·   E  выйти"+("   ·   Shift  нитро" if ui.settings.model==2 else ""))
 	if ui.options.visible: menu(false)
 	print("EW DRIVE ",driving)
 
@@ -580,7 +603,10 @@ func _input(e):
 			get_viewport().set_input_as_handled()
 			return
 		if ui.options.visible or ui.hud.get_node("Facade").visible: return
-		if k==KEY_E and not plane.active: mall.interact(self);return
+		if k==KEY_E:
+			interact()
+			get_viewport().set_input_as_handled()
+			return
 		if mall.active and k in [KEY_B,KEY_F,KEY_G,KEY_C,KEY_SPACE]:
 			tell("Внутри FORT доступна пешая прогулка   ·   V камера")
 			return
@@ -631,6 +657,11 @@ func walk(dt):
 		mall.walk(self,motion,dt,fast)
 		return
 	var step=motion*dt*((85 if boost else 24) if flying else (5.96 if fast else 1.94))
+	if not helipad.is_empty():
+		# Walking on the roof uses the same absolute deck height as the helicopter.
+		p=helipad.p+(p+step-helipad.p).limit_length(helipad.radius-.35)
+		lift=helipad.asl-region.altitude(p)
+		return
 	for delta in [Vector2(step.x,0),Vector2(0,step.y)]:
 		if delta==Vector2.ZERO: continue
 		var q=p+delta
@@ -755,6 +786,8 @@ func _process(delta):
 	lawn.follow(city,cam.position,not mall.active and ready_ms>=0 and ui.settings.season==1 and not plane.active and lift<10.)
 	ui.guide.update_path()
 	ui.meter.visible=driving and not ui.options.visible
+	ui.flight_meter.visible=plane.active and plane.selected!=2 and not ui.options.visible
+	if ui.flight_meter.visible: ui.flight_meter.sample(plane,lift,yaw)
 	ui.note.position.y=ui.hud.size.y-(115 if ui.hud.size.x<545 else 92)
 	if driving and cabin: ui.note.hide()
 	if driving: ui.meter.text=drivetrain.meter(speed,ui.settings.model)

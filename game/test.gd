@@ -219,7 +219,11 @@ func run():
 				and is_instance_valid(loaded_cell) and not loaded_cell.is_queued_for_deletion(),
 				"resume keeps vehicle, location and loaded cells even after a map selection"):return
 			g.reset_car()
-			g.vehicle()
+			var car_at:Vector2=g.car_pos
+			g.interact()
+			if not require(not g.driving and g.p.distance_to(car_at)<=4.,"exit beside the parked car"):return
+			g.interact()
+			if not require(g.driving and g.p==car_at,"board same car in place"):return
 			g.remove_car()
 			var original=g.city.loaded.values()[0].node
 			for q in [0,2]:

@@ -165,9 +165,11 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         assert any(x.startswith('EW ROAD landed') for x in logs),(logs[-22:],errors)
         assert not any(x.startswith(('EW WORLD','EW PLANE approach')) for x in logs)
         logs.clear()
-        page.keyboard.press('b')
+        page.keyboard.press('e')
         expect('EW PLANE off')
-        expect('EW WORLD')
+        page.keyboard.press('e')
+        expect('EW PLANE on parked')
+        assert not any(x.startswith(('EW WORLD','EW ENTER')) for x in logs)
         print('EW WEB ROAD LANDING OK',flush=True)
 
     def test_jet_boost():
@@ -204,8 +206,9 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
             page.keyboard.up('q')
         logs.clear()
         sample(lambda height,speed,boost: height>=60 and 600<speed<1000 and boost==0)
-        page.keyboard.press('b')
+        page.keyboard.press('e')
         expect('EW PLANE off')
+        assert not any(x.startswith('EW ENTER') for x in logs)
         print('EW WEB JET BOOST OK',flush=True)
 
     for route,prefix,screenshot_var in [

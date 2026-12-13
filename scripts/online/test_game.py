@@ -45,19 +45,19 @@ def open_client(browser,url,name):
     page.goto(url)
     wait(page,logs,r"^EW MODE MENU$")
     page.wait_for_timeout(500)
-    page.mouse.click(632,223)
+    page.mouse.click(632,315)
     wait(page,logs,r"^EW MODE LOBBY$")
     page.wait_for_timeout(600)
-    page.mouse.click(330,315)
+    page.mouse.click(330,287)
     page.keyboard.type(name)
     page.wait_for_timeout(350)
     return page,logs
 
 def enter(page,logs):
-    # The ready button appears immediately under the room code after the
-    # handshake; Godot is fullscreen canvas, not HTML controls.
-    page.wait_for_timeout(500)
-    page.mouse.click(420,531)
+    # Only the host needs to confirm after the room receives its code.
+    if not any(line.startswith("EW MODE ONLINE ") for line in logs):
+        page.wait_for_timeout(500)
+        page.mouse.click(480,336)
     wait(page,logs,r"^EW MODE ONLINE ")
     page.wait_for_timeout(400)
     page.mouse.click(165,194)
@@ -74,12 +74,19 @@ def main():
             "--disable-renderer-backgrounding","--disable-background-timer-throttling","--disable-backgrounding-occluded-windows",
             "--disable-features=WebRtcHideLocalIpsWithMdns","--force-webrtc-ip-handling-policy=default","--allow-loopback-in-peer-connection"])
         a,al=open_client(browser,url,"Nikolai")
-        a.mouse.click(330,448)
+        a.mouse.click(330,350)
         room=wait(a,al,r"^EW ONLINE ROOM ([0-9]{4})$")[1]
         b,bl=open_client(browser,url,"Anna")
-        b.mouse.click(310,397)
+        b.mouse.click(610,350)
+        b.wait_for_timeout(350)
+        b.keyboard.type(room[:3])
+        b.mouse.click(480,336)
+        b.wait_for_timeout(250)
+        assert not any(line.startswith("EW ONLINE ROOM") for line in bl)
+        b.mouse.click(480,250)
+        b.keyboard.press("Control+a")
         b.keyboard.type(room)
-        b.mouse.click(630,448)
+        b.mouse.click(480,336)
         wait(b,bl,r"^EW ONLINE ROOM "+room+r"$")
         wait(a,al,r"^EW ONLINE PEER joined$")
         wait(b,bl,r"^EW ONLINE PEER joined$")
@@ -99,7 +106,7 @@ def main():
         a.keyboard.press("Enter")
         wait(a,al,r"^EW DRIVE true")
         wait(b,bl,r"^EW ONLINE REMOTE car")
-        a.keyboard.press("g")
+        a.keyboard.press("e")
         wait(a,al,r"^EW DRIVE false")
         a.keyboard.press("b")
         wait(a,al,r"^EW TRANSPORT PICKER air")

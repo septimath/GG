@@ -29,6 +29,7 @@ var stats
 var status
 var note
 var meter
+var flight_meter=preload("res://ui/flight_meter.gd").new()
 var dot
 var panel
 var paint
@@ -191,6 +192,7 @@ func setup(game):
 	stats.hide()
 	dot=label(hud,"+",22)
 	meter=label(hud,"",16,Color.WHITE,true)
+	hud.add_child(flight_meter)
 	panel=button(hud,"Настройки   F2",func():root.menu(not options.visible))
 	roster=label(hud,"",14,PAPER,true)
 	roster.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
@@ -233,13 +235,13 @@ func setup(game):
 	button(cars,"На дорогу  R",root.reset_car)
 	button(cars,"Удалить",root.remove_car)
 	choice(menu,"audio","Двигатель",["Без звука","Со звуком"],0)
-	label(menu,"G  ·  выбор / выход      H  ·  фары\nПробел  ·  дрифт      Shift  ·  нитро (спорткар)",14,MUTED)
+	label(menu,"E  ·  сесть / выйти      H  ·  фары\nПробел  ·  дрифт      Shift  ·  нитро (спорткар)",14,MUTED)
 	label(menu,"АВИАЦИЯ",13,MINT)
 	aircraft_picker=choice(menu,"aircraft","Техника",["Кукурузник","Су-27 · игровой","Вертолёт"],0)
 	button(menu,"Выбрать авиацию или выйти   ·   B",root.transport.bind("air"))
-	label(menu,"Самолёты: короткая полоса\nВертолёт: площадка на крыше",14,MUTED)
-	label(menu,"W / S  ·  газ       A / D  ·  крен       Q / E  ·  курс\nСтрелка вниз или Пробел  ·  нос вверх\nСтрелка вверх  ·  нос вниз\nShift  ·  форсаж Су-27 / нос вниз на биплане\nX  ·  горизонт      L  ·  заход на посадку\nR  ·  к старту      V  ·  камера",14,MUTED)
-	label(menu,"Вертолёт  ·  до 150 км/ч\nW/S  ·  подъём / снижение\nСтрелки вверх и вниз  ·  ход\nA/D или влево и вправо  ·  поворот\nQ/E  ·  боковой ход\nПробел или X  ·  зависнуть",14,MUTED)
+	label(menu,"E  ·  сесть / выйти\nСамолёты: короткая полоса\nВертолёт: площадка на крыше",14,MUTED)
+	label(menu,"W / S  ·  газ       A / D  ·  крен       Z / C  ·  курс\nСтрелка вниз или Пробел  ·  нос вверх\nСтрелка вверх  ·  нос вниз\nShift  ·  форсаж Су-27 / нос вниз на биплане\nX  ·  горизонт      L  ·  заход на посадку\nR  ·  к старту      V  ·  камера",14,MUTED)
+	label(menu,"Вертолёт  ·  до 150 км/ч\nW/S  ·  подъём / снижение\nСтрелки вверх и вниз  ·  ход\nA/D или влево и вправо  ·  поворот\nZ/C  ·  боковой ход\nПробел или X  ·  зависнуть",14,MUTED)
 	button(menu,"Обновить окружение",root.refresh)
 	options.hide()
 	var edit=VBoxContainer.new()
@@ -429,6 +431,7 @@ func layout():
 	meter.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	meter.add_theme_font_size_override("font_size",13 if w<520 else 16)
 	rect(meter,(w-minf(w-32.,348.))*.5,68,minf(w-32.,348.),42)
+	flight_meter.fit(w,h,not touch.is_empty())
 	rect(hud.get_node("Facade"),w*.5-110,h*.5-116,220,232)
 	var i=0
 	for k in touch:

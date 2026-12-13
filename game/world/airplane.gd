@@ -25,6 +25,8 @@ var launch_site:Dictionary
 var roofs:Array[Dictionary]=[]
 var vertical_speed=0.
 var active=false
+var parked:=false
+var parked_yaw:=0.
 var grounded=true
 var previous
 var speed=0.
@@ -266,6 +268,7 @@ func find_launch(g,home:Vector2)->bool:
 func select(g,kind:int):
 	if kind<0 or kind>=NAMES.size() or kind==selected: return
 	var old=selected
+	if parked: stop(g)
 	selected=kind
 	if not active: return
 	if not find_launch(g,previous[0]):
@@ -294,7 +297,7 @@ func toggle(g):
 	if g.mall.active: return
 	if g.ui.options.visible: g.menu(false)
 	if active:
-		stop(g,true)
+		exit_here(g)
 		return
 	if g.driving or g.flying:
 		g.tell("Сначала выйдите из машины или выключите свободный полёт")
@@ -305,34 +308,84 @@ func toggle(g):
 	if not find_launch(g,g.p):
 		g.tell("Площадка не найдена")
 		return
-	previous=[g.p,g.yaw,g.pitch,g.third]
-	g.remove_car()
-	prepare_model(g)
-	show()
-	active=true
-	g.avatar.hide()
-	g.ui.dot.hide()
+	board(g,false)
 	reset(g)
 	print("EW PLANE on ",launch," distance=",snappedf(g.p.distance_to(previous[0]),.1))
 	print("EW PAD ",selected," ",launch_name)
 
-func stop(g,restore=false):
+func can_board(g)->bool:
+	return parked and g.p.distance_to(Vector2(position.x,position.z))<=7. and absf(g.region.altitude(g.p)+g.lift-(position.y-HUBS[selected]))<2.5
+
+func board(g,returning:=true):
+	previous=[g.p,g.yaw,g.pitch,g.third]
+	g.helipad={}
+	g.remove_car()
+	prepare_model(g)
+	show()
+	active=true
+	parked=false
+	g.avatar.hide()
+	g.ui.dot.hide()
+	if returning:
+		g.p=Vector2(position.x,position.z)
+		g.yaw=parked_yaw
+		g.pitch=0.
+		g.lift=0.
+		g.vertical=0.
+		g.tell("E  ·  Выйти из кабины")
+		print("EW PLANE on parked ",g.p)
+
+func exit_here(g):
+	if not active: return
+	var here:=Vector2(position.x,position.z)
+	var deck:=landing_roof(here) if selected==2 and grounded else {}
+	parked_yaw=g.yaw
+	stop(g)
+	g.p=here
+	g.pitch=previous[2]
+	g.third=previous[3]
+	g.heading=g.yaw
+	if not grounded:
+		# Preserve the actual altitude as well as XZ when switching to free flight.
+		g.flying=true
+		g.lift=maxf(0.,position.y-g.region.altitude(here))
+		g.tell("Свободный полёт   ·   F перейти к ходьбе")
+		return
+	parked=true
+	speed=0.
+	throttle=0.
+	vertical_speed=0.
+	lateral_speed=0.
+	yaw_rate=0.
+	assistance=0
+	road_phase=0
+	cockpit=false
+	cabin.pilots[selected].hide()
+	cabin.beacons[selected].hide()
+	show()
+	var side:=Vector2.RIGHT.rotated(-parked_yaw)
+	for offset in [side,-side,side.orthogonal(),-side.orthogonal()]:
+		var q:Vector2=here+offset*2.6
+		if not deck.is_empty():
+			if q.distance_to(deck.p)>deck.radius-.35: continue
+		elif g.city.obstacle(q): continue
+		g.p=q
+		break
+	g.helipad=deck
+	if not deck.is_empty(): g.lift=deck.asl-g.region.altitude(g.p)
+	g.tell("E  ·  Снова сесть в кабину")
+
+func stop(g):
 	cabin.hide_panel()
+	parked=false
+	hide()
 	if not active: return
 	active=false
 	g.audio.stop()
 	g.cam.fov=BASE_FOV
 	g.ui.dot.show()
-	hide()
 	g.lift=0.
 	g.vertical=0.
-	if restore:
-		g.p=previous[0]
-		g.yaw=previous[1]
-		g.pitch=previous[2]
-		g.third=previous[3]
-		relocate(g)
-		g.tell("Возврат к прогулке")
 	print("EW PLANE off")
 
 func relocate(g):
@@ -379,9 +432,9 @@ func reset(g,approach=false):
 	if approach:
 		briefing="Посадка  ·  W — прервать"
 	elif helicopter:
-		briefing=launch_name+"  ·  W/S высота  ·  Стрелки вверх и вниз — ход  ·  A/D поворот\nQ/E вбок  ·  Пробел тормоз  ·  L к площадке  ·  B выход"
+		briefing=launch_name+"  ·  W/S высота  ·  Стрелки вверх и вниз — ход  ·  A/D поворот\nZ/C вбок  ·  Пробел тормоз  ·  L к площадке  ·  E выход"
 	else:
-		briefing=launch_name+"  ·  W — взлёт  ·  Вниз: нос вверх  ·  Вверх: нос вниз  ·  A/D крен  ·  B выход"
+		briefing=launch_name+"  ·  W — взлёт  ·  Вниз: нос вверх  ·  Вверх: нос вниз  ·  A/D крен  ·  E выход"
 	if selected==1 and not approach: briefing+="  ·  Shift — форсаж"
 	print("EW PLANE ", "approach" if approach else "ready")
 
@@ -422,7 +475,7 @@ func key(g,k):
 				attitude=Basis(Vector3.UP,g.yaw)
 				rates=Vector3.ZERO
 				g.tell("Горизонт выровнен")
-		KEY_F,KEY_G: g.tell("B — вернуться к прогулке")
+		KEY_F,KEY_G: g.tell("E — выйти из кабины")
 
 func tick(g,dt):
 	if not briefing.is_empty():
@@ -435,7 +488,7 @@ func tick(g,dt):
 	pitch_input=clampf(pitch_input,-1.,1.)
 	var boost_requested:bool=selected==1 and g.held(KEY_SHIFT) and power>=0.
 	var roll_input=g.axis(KEY_A,KEY_D)
-	var turn=g.axis(KEY_Q,KEY_E)
+	var turn:=float(g.held(KEY_Z) or g.held(KEY_Q))-float(g.held(KEY_C))
 	if selected==2:
 		roll_input=clampf(roll_input+g.axis(KEY_LEFT,KEY_RIGHT),-1.,1.)
 		# A touchscreen has W/S and +/- in place of the arrow cluster.
@@ -477,7 +530,7 @@ func crash_in_air(g,contact:Vector3=Vector3.INF)->bool:
 	if is_wall: center-=inbound*.42
 	crash_fx.start(g.region,g.city,center,inbound,selected,saved_speed,is_wall)
 	var was_third:bool=bool(previous[3]) if previous!=null else g.third
-	stop(g,false)
+	stop(g)
 	pilot_fall.start(g,from_body,inbound*saved_speed,away,is_wall,was_third)
 	impact=false
 	wall_impact=false
@@ -594,7 +647,7 @@ func fixed_wing_step(g,dt,power,pitch_input,roll_input,turn,boost_requested):
 		throttle=0.
 		next_y=floor_y
 		rates=Vector3.ZERO
-		g.tell("Мягкая посадка   ·   W — взлететь   ·   R — к старту   ·   B — выйти")
+		g.tell("Мягкая посадка   ·   W — взлететь   ·   R — к старту   ·   E — выйти")
 		if road_touchdown:
 			road_phase=3
 			print("EW ROAD landed ",target)
@@ -615,6 +668,7 @@ func fixed_wing_step(g,dt,power,pitch_input,roll_input,turn,boost_requested):
 				return
 	g.p=target
 	g.lift=next_y-floor_y
+	vertical_speed=0. if grounded else (next_y-position.y)/maxf(dt,.00001)
 	position=Vector3(g.p.x,next_y,g.p.y)
 	basis=attitude
 	if speed>1.: orbit=move_toward(orbit,0.,dt*1.14)
@@ -629,7 +683,7 @@ func travel_speed() -> float:
 
 func helicopter_step(g,dt,power,pitch_input,roll_input,turn):
 	if assistance==2 and power>0: assistance=0
-	# A/D yaw and Q/E sideways are independent. Both are body-relative,
+	# A/D yaw and Z/C sideways are independent. Both are body-relative,
 	# so yawing in a hover cannot push the aircraft out of a rooftop circle.
 	if assistance==2:
 		power=-clampf(g.lift*.13,.13,.54)
@@ -664,7 +718,7 @@ func helicopter_step(g,dt,power,pitch_input,roll_input,turn):
 			impact=true
 			return
 		if not grounded:
-			g.tell("Вертолёт сел  ·  W — взлететь  ·  B — выйти")
+			g.tell("Вертолёт сел  ·  W — взлететь  ·  E — выйти")
 			print("EW HELI landed")
 		y=floor_y
 		grounded=true
@@ -714,7 +768,7 @@ func hud(g):
 		g.audio.pitch_scale=.68+.92*throttle+minf(travel_speed(),45.)*.012+boost*.28
 		if not g.audio.playing: g.audio.play()
 	elif g.audio.playing: g.audio.stop()
-	g.ui.meter.visible=not g.ui.options.visible
+	g.ui.meter.visible=selected==2 and not g.ui.options.visible
 	g.ui.meter.text="  %d км/ч   ·   %d м  "%[roundi(travel_speed()*3.6),roundi(g.lift)]
 	if selected==1: g.ui.meter.text+=" ·  "+("ФОРСАЖ  " if boost>.12 else "Shift: форсаж  ")
 	if selected==2:
@@ -728,4 +782,6 @@ func hud(g):
 	elif road_phase>0 and speed>0.:
 		g.ui.meter.text+=" ·  "+["","Заход ×3","Снижение ×3","Пробег ×3"][road_phase]+"  "
 	g.ui.note.position.y=g.ui.hud.size.y-112
+	if selected!=2 and g.ui.note.position.x+g.ui.note.size.x>g.ui.flight_meter.position.x:
+		g.ui.note.position.y=g.ui.flight_meter.position.y-g.ui.note.size.y-9.
 	if cockpit: g.ui.note.hide()
