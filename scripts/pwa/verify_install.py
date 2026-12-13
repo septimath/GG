@@ -33,12 +33,14 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
     Thread(target=server.serve_forever, daemon=True).start()
     origin = f'http://127.0.0.1:{server.server_port}'
     web = origin + '/GG/'
-    browser = pw.chromium.launch(
+    # A regular temporary Chrome profile is required: new_context() is
+    # off the record in full Chrome, where installing an app is disallowed.
+    context = pw.chromium.launch_persistent_context(
+        str(Path(tmp) / 'profile'),
         executable_path=os.getenv('BROWSER_BIN') or shutil.which('google-chrome'),
         args=['--enable-unsafe-swiftshader', '--use-angle=swiftshader'])
-    context = browser.new_context()
     try:
-        page = context.new_page()
+        page = context.pages[0]
         page.goto(web)
         page.wait_for_function('!!navigator.serviceWorker.controller', timeout=45000)
         assert page.locator('canvas').evaluate("el => getComputedStyle(el).touchAction") == 'none'
@@ -58,7 +60,8 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
         }))""", [i['src'] for i in config['icons']])
         assert icons == [i['sizes'] for i in config['icons']], icons
         assert any(i['purpose'] == 'maskable' for i in config['icons'])
-        assert not session.send('Page.getInstallabilityErrors')['installabilityErrors']
+        installability = session.send('Page.getInstallabilityErrors')
+        assert not installability['installabilityErrors'], installability
         changed = re.sub(r'<title>[^<]*</title>', '<title>OTRADES update test</title>', index.read_text())
         index.write_text(changed)
         page.reload(wait_until='domcontentloaded')
@@ -78,6 +81,6 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
             raise AssertionError('OTRADES intercepted an out-of-scope navigation')
         print('OTRADES CHROMIUM PWA OK: installability, icons, scope, update, offline fallback')
     finally:
-        browser.close()
+        context.close()
         server.shutdown()
         server.server_close()
