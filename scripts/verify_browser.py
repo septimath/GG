@@ -39,7 +39,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
     assert revision==page.evaluate("window.EW_BUILD_REVISION") and (Path('site')/f'ew-{revision}.js').is_file()
     expect('EW MODE MENU')
     page.wait_for_timeout(500)
-    page.mouse.click(320,223)
+    page.mouse.click(320,315)
     expect('EW MODE SINGLE')
     page.wait_for_timeout(400)
     page.mouse.click(165,194)
