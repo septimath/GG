@@ -1,12 +1,14 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-uniform sampler2D behind : hint_screen_texture, filter_linear_mipmap, repeat_disable;
-uniform vec2 extent=vec2(400.,220.);
-uniform float radius=28.;
-uniform vec4 tint : source_color=vec4(1.,1.,1.,.34);
-uniform float frost=3.8;
+// No viewport copy: native alpha reveals the real pixels below the panel.
+// The curved contour, rim and Fresnel-like gradient are entirely local.
+uniform vec2 extent=vec2(200.,42.);
+uniform float radius=20.;
+uniform vec4 tint : source_color=vec4(1.,1.,1.,.76);
 uniform float hover=0.;
+uniform float night=0.;
+uniform bool semicircle=false;
 
 void fragment() {
 	vec2 half_box=extent*.5;
@@ -14,22 +16,23 @@ void fragment() {
 	vec2 p=(UV-.5)*extent;
 	vec2 q=abs(p)-half_box+r;
 	vec2 corner=max(q,vec2(0.));
-	float d=length(corner)+min(max(q.x,q.y),0.)-r;
-	float inset=max(0.,-d);
-	vec2 normal=sign(p)*corner/max(length(corner),.001);
-	float edge=exp(-inset*.085);
-	float fresnel=pow(edge,3.);
-	// Bend the captured background along the curved bevel, then frost its centre.
-	vec2 offset=normal*SCREEN_PIXEL_SIZE*(15.+12.*hover)*edge;
-	vec2 sample_uv=SCREEN_UV-offset;
-	vec3 glass=textureLod(behind,sample_uv,frost-2.*fresnel).rgb;
-	glass=mix(glass,tint.rgb,tint.a+.075*hover);
-	float reflectance=.5+.5*dot(normal,vec2(-.615,-.788));
-	float sheen=pow(max(0.,1.-abs(UV.x-UV.y*.58-.15-.03*sin(TIME*.64))),5.);
-	glass+=vec3(.055)*sheen+vec3(.045)*edge;
-	glass=mix(glass,vec3(1.),(.06+.14*reflectance)*edge+.09*(1.-UV.y));
-	glass+=vec3(.075)*fresnel*reflectance;
-	float specular=1.-smoothstep(.45,1.6,abs(d+1.1));
-	glass=mix(glass,vec3(1.),specular*(.26+.68*reflectance));
-	COLOR=vec4(glass,1.-smoothstep(-.85,.15,d));
+	float span=length(corner);
+	float d=span+min(max(q.x,q.y),0.)-r;
+	vec2 normal=span>.01 ? sign(p)*corner/span : vec2(0.,-1.);
+	if (semicircle) {
+		vec2 v=p-vec2(0.,half_box.y-1.);
+		float arc=length(v)-half_box.x+1.;
+		d=max(arc,v.y);
+		normal=arc>v.y ? normalize(v+vec2(.0001,0.)) : vec2(0.,1.);
+	}
+	float upper=clamp(.50-dot(normal,vec2(.23,.42)),.08,.99);
+	float bevel=1.-smoothstep(0.,6.,max(0.,-d));
+	float rim=1.-smoothstep(.25,1.45,abs(d+.95));
+	float sheen=(1.-smoothstep(.0,.88,UV.y))*.07;
+	float body=mix(clamp(tint.a+.18+sheen+hover*.085,0.,.92),clamp(tint.a+.14+hover*.07,.72,.88),night);
+	vec3 base=mix(vec3(.995),vec3(.035),night);
+	float light=(.12+.55*upper)*rim+(.045+.10*upper)*bevel;
+	vec3 col=mix(base,vec3(1.),light*mix(1.,.52,night));
+	float alpha=clamp(body+rim*.19,0.,1.);
+	COLOR=vec4(col,alpha*(1.-smoothstep(-.75,.45,d)));
 }

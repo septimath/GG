@@ -20,12 +20,13 @@ var count:=0
 
 func setup(interface_ui) -> void:
 	ui=interface_ui
-	color=Color("17191d48")
+	color=Color(0.,0.,0.,.08)
+	ui.scrims.append(self)
 	mouse_filter=Control.MOUSE_FILTER_STOP
 	add_child(card)
 	stack=ui.column(card)
 	stack.add_theme_constant_override("separation",7)
-	ui.label(stack,"EARTHWALK   /   ТРАНСПОРТ",12,ui.MINT)
+	ui.label(stack,"OTRADES   /   ТРАНСПОРТ",12,ui.MINT)
 	heading=ui.label(stack,"",27,ui.PAPER)
 	subtitle=ui.label(stack,"",14,ui.MUTED)
 	subtitle.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -75,11 +76,7 @@ func redraw_rows() -> void:
 		if not row.visible: continue
 		row.text="%02d   %s   /   %s"%[i+1,names[i],notes[i]]
 		row.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-		var chosen:=i==selection
-		var bg:Color=Color("292e34da") if chosen else ui.CARD
-		for state in ["normal","hover","pressed","focus"]:
-			row.add_theme_stylebox_override(state,ui.style(bg if state=="normal" else bg.lightened(.12),0,7))
-			row.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",ui.BG if chosen else ui.PAPER)
+		if i==selection: row.text="✓  "+row.text
 
 func pick(i:int) -> void:
 	if i<0 or i>=count: return

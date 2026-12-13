@@ -1,4 +1,4 @@
-name: EarthWalk regional site
+name: OTRADES regional site
 on:
   push:
     branches: [main]

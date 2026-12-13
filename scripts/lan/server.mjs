@@ -181,7 +181,7 @@ export function createLan({port=8787,bind='0.0.0.0',siteDir=process.env.EW_LAN_S
           onlineIndex=(async()=>{
             if(baseDir) return adaptIndex(readFileSync(resolve(baseDir,'index.html'),'utf8'));
             const upstream=await fetch(UPSTREAM+'/GG/',{signal:AbortSignal.timeout(20000),redirect:'error'});
-            if(!upstream.ok)throw new Error('EarthWalk returned '+upstream.status);
+            if(!upstream.ok)throw new Error('OTRADES returned '+upstream.status);
             return adaptIndex(await upstream.text());
           })().catch(e=>{onlineIndex=null;throw e;});
         }
@@ -215,9 +215,9 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   const port=Number(value);
   if(!Number.isInteger(port)||port<1024||port>65535){console.error('Choose a port between 1024 and 65535.');process.exit(1);}
   const {server,bind}=createLan({port});
-  server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'This port is busy. Close the other EarthWalk LAN window.':e.message);process.exitCode=1;});
+  server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'This port is busy. Close the other OTRADES LAN window.':e.message);process.exitCode=1;});
   server.listen(port,bind,()=>{
-    console.log('\nEarthWalk LAN is running. Keep this window open.');
+    console.log('\nOTRADES LAN is running. Keep this window open.');
     console.log('Open on this PC: http://127.0.0.1:'+port+'/');
     const ips=addresses();
     for(const ip of ips)console.log('Friend on the same Wi-Fi: http://'+ip+':'+port+'/');

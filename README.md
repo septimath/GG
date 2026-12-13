@@ -1,4 +1,4 @@
-# EarthWalk · СВАО
+# OTRADES · СВАО
 
 [Играть в браузере](https://septimath.github.io/GG/) · [Классическая версия](https://septimath.github.io/GG/classic.html) · [Источники](ASSETS.md)
 

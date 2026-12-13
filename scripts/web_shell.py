@@ -7,6 +7,8 @@ source=site/(sys.argv[1]+'.html')
 revision=sys.argv[1].removeprefix('ew-')
 assert re.fullmatch(r'[0-9a-f]{7,40}|local',revision)
 s=source.read_text().replace('lang="en"','lang="ru"')
+s,title_count=re.subn(r'<title>[^<]*</title>', '<title>OTRADES</title>', s, count=1)
+assert title_count==1
 
 online=Path('scripts/online')
 peer_js=gzip.decompress(base64.b64decode((online/'peerjs-1.5.5.js.gz.b64').read_bytes()))
@@ -47,18 +49,19 @@ s=s.replace('</style>','''
 #status::before {content:"";position:absolute;z-index:-2;inset:-85% -15% 48%;border-radius:50%;
  border:2px solid #fffc;box-shadow:0 15px 55px #48566022,inset 0 -10px 55px #fff9;transform:rotate(16deg)}
 #status::after {content:"";position:absolute;z-index:-1;box-sizing:border-box;width:min(450px,92vw);height:min(270px,88vh);
- background:linear-gradient(130deg,#ffffff78,#ffffff38);border:1px solid #fffd;border-radius:32px;
- backdrop-filter:blur(20px);box-shadow:0 18px 58px #2228311f,inset 1px 1px 15px #ffffff78}
+ background:linear-gradient(145deg,#fff9,#fff3);border:1px solid #fffe;border-radius:30px;
+ box-shadow:0 14px 34px #14141412,inset 0 1px 0 #fffb}
 #status-progress {position:static;width:min(324px,72vw);height:7px;border:0;border-radius:10px;overflow:hidden;accent-color:#354146}
-#status-progress::-webkit-progress-bar {background:#ffffff9c}
-#status-progress::-webkit-progress-value {background:linear-gradient(95deg,#788f9b,#536d60);border-radius:10px}
+#status-progress::-webkit-progress-bar {background:#ffffffb8}
+#status-progress::-moz-progress-bar {background:#48504e;border-radius:10px}
+#status-progress::-webkit-progress-value {background:#48504e;border-radius:10px}
 #status strong {font-size:clamp(37px,7vw,60px);letter-spacing:-.055em;line-height:1.05}
 #status small {font-size:12px;letter-spacing:.12em;font-weight:650;color:#42484d}
 #status a {color:#333e43}
 #phase {font-size:14px;color:#42484d}
 </style>''').replace('<div id="status">','''<div id="status" role="status">
-<small>МОСКВА &nbsp; / &nbsp; СВАО</small><strong>EarthWalk</strong>
-<div id="phase">Запускаем Godot 4.8…</div>''')
+<small>МОСКВА &nbsp; / &nbsp; СВАО</small><strong>OTRADES</strong>
+<div id="phase">Запускаем игру…</div>''')
 s=s.replace('Your browser does not support JavaScript.', 'Для игры нужен JavaScript.')
 s=s.replace('<div id="status-notice"></div>','''<div id="status-notice"></div>
 <div id="help" hidden><a href="./">Повторить</a> &nbsp; <a href="classic.html">Классическая версия</a></div>

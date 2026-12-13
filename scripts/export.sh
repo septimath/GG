@@ -55,6 +55,9 @@ grep -q 'EW FLIGHT PADS OK' build/flight-pads-test.log
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_malevich.gd" 2>&1 | tee build/malevich-test.log
 grep -q 'EW MALEVICH OK' build/malevich-test.log
 if grep -q 'ERROR:' build/{driving,flight,aircraft-crash,online-scene,vehicle,sky,building-seams,titanic-lod,vdnh,greenpark,khach7,dormition,airframes,flight-pads,malevich}-test.log; then exit 1; fi
+timeout 90 "$godot" --headless --path game --script res://tests/glass.gd 2>&1 | tee build/glass-test.log
+grep -q 'EW GLASS OK' build/glass-test.log
+if grep -q 'ERROR:' build/glass-test.log; then exit 1; fi
 "$godot" --headless --path game --export-release Web "$PWD/site/$prefix.html"
 # Optional public URL (not credentials). Repository variable takes precedence.
 if [[ -z "${EW_HOSTED_RELAY:-}" && -s scripts/online/hosted-url.txt ]]; then

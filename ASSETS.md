@@ -1,4 +1,4 @@
-# EarthWalk · СВАО
+# OTRADES · СВАО
 
 ## Карта и высоты
 
@@ -43,7 +43,7 @@ Poly Haven, CC0 1.0, https://polyhaven.com/license . Источники JPEG 1K 
 
 Восемь одетых взрослых персонажей созданы на основе данных MakeHuman Community, выпущенных под [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). В исходных файлах указаны Data Collection AB, Joel Palmius и Jonas Hauquier. Источники — [базовая сетка, веса и формы MPFB2](https://github.com/makehumancommunity/mpfb2/tree/0bf1118c5918b60c6f86c7ad7f05fa3cf1012613/src/mpfb/data), [одежда, обувь, волосы, глаза и материалы MakeHuman System Assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) и [условия использования данных](https://static.makehumancommunity.org/mpfb/faq/build_other_chargen.html).
 
-В EarthWalk изменены пропорции и позы, подогнана одежда, добавлены рюкзак, очки, часы и сумки, запечены затенение и атласы, собраны три уровня детализации. Описание сборки находится в [scripts/people](scripts/people/README.md). Для уменьшения сетки используется meshoptimizer, для компоновки текстур — sharp. Эти инструменты работают при подготовке ресурсов.
+В OTRADES изменены пропорции и позы, подогнана одежда, добавлены рюкзак, очки, часы и сумки, запечены затенение и атласы, собраны три уровня детализации. Описание сборки находится в [scripts/people](scripts/people/README.md). Для уменьшения сетки используется meshoptimizer, для компоновки текстур — sharp. Эти инструменты работают при подготовке ресурсов.
 
 ## Отрадное
 
@@ -87,7 +87,7 @@ Godot Engine 4.8, © Godot Engine contributors, MIT, https://godotengine.org/lic
 
 - Яндекс Панорамы использованы как референсы для [фасадов Green Park](docs/greenpark.md), [фонтана](docs/greenpark-fountain.md), [храма Успения](docs/dormition-green-park.md) и [Хачатуряна, 7](docs/khachaturyana-7.md). Панорамы и изображения вывесок не входят в игру; знаки, геометрия и материалы в сцене построены заново.
 
-- Авиационная техника: оригинальные сетки, процедурные материалы и анимации EarthWalk. [Ракурс общего силуэта самолёта](https://3.bp.blogspot.com/-vano6tnqNfA/WBQAJ5_uvUI/AAAAAAABH4E/5NJ-QLv7yjE1ABlAL6hK63heqzdED03JACLcB/s1600/Su-27%2Bin%2BLipetsk%2BAir%2BBase%2B1.jpg) и [галерея внешнего вида гражданского вертолёта](https://www.helikopterrundflug.ch/en/docs/show/39/helicopter-ecureuil-as-350-h-125) служили только визуальными ориентирами; файлы не включены.
+- Авиационная техника: оригинальные сетки, процедурные материалы и анимации OTRADES. [Ракурс общего силуэта самолёта](https://3.bp.blogspot.com/-vano6tnqNfA/WBQAJ5_uvUI/AAAAAAABH4E/5NJ-QLv7yjE1ABlAL6hK63heqzdED03JACLcB/s1600/Su-27%2Bin%2BLipetsk%2BAir%2BBase%2B1.jpg) и [галерея внешнего вида гражданского вертолёта](https://www.helikopterrundflug.ch/en/docs/show/39/helicopter-ecureuil-as-350-h-125) служили только визуальными ориентирами; файлы не включены.
 
 ### Дополнение к выпуску с прогулками по Отрадному
 

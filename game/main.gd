@@ -344,6 +344,7 @@ func configure(key):
 	if key in ["hour","light"]: sky.clock=float(s.hour)
 	sky.season=s.season
 	sky.apply(s.hour,s.weather,s.quality,city.radius,s.light==1)
+	ui.set_night(sky.night)
 	sky.precipitation(s.weather,s.snow,s.quality)
 	city.mat.set_shader_parameter("night",sky.night)
 	city.letters.ink.set_shader_parameter("night",sky.night)
@@ -752,10 +753,12 @@ func camera():
 	cam.position.y=maxf(cam.position.y,region.altitude(Vector2(cam.position.x,cam.position.z))+.48)
 
 func _process(delta):
+	ui.animate_glass(delta)
 	if not active: return
 	var dt=minf(delta,.085)
 	var now=Time.get_ticks_msec()
 	if ui.settings.light==1 and sky.advance(delta,ui.settings.weather,city.quality,city.radius):
+		ui.set_night(sky.night)
 		city.mat.set_shader_parameter("night",sky.night)
 		city.letters.ink.set_shader_parameter("night",sky.night)
 		city.district.gp_jets.set_shader_parameter("night",sky.night)
@@ -786,12 +789,13 @@ func _process(delta):
 	contacts.update(self)
 	lawn.follow(city,cam.position,not mall.active and ready_ms>=0 and ui.settings.season==1 and not plane.active and lift<10.)
 	ui.guide.update_path()
-	ui.meter.visible=driving and not ui.options.visible
+	ui.meter.visible=(driving or plane.active and plane.selected==2) and not ui.options.visible
 	ui.flight_meter.visible=plane.active and plane.selected!=2 and not ui.options.visible
 	if ui.flight_meter.visible: ui.flight_meter.sample(plane,lift,yaw)
-	ui.note.position.y=ui.hud.size.y-maxf(ui.note.size.y+16.,115. if ui.hud.size.x<545 else 92.)
+	if ui.note.visible and not plane.active:
+		ui.note.position.y=ui.hud.size.y-maxf(ui.note.size.y+16.,115. if ui.hud.size.x<545 else 92.)
 	if driving and cabin: ui.note.hide()
-	if driving: ui.meter.text=drivetrain.meter(speed,ui.settings.model)
+	if driving and ui.meter.visible: ui.meter.text=drivetrain.meter(speed,ui.settings.model)
 	if plane.active: plane.hud(self)
 	if now-last_message>6500: ui.note.hide()
 	if ready_ms<0:

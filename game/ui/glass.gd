@@ -18,12 +18,11 @@ static func surface(fill:Color,radius:int,pad:int,shadow:=0)->StyleBoxFlat:
 		s.shadow_offset=Vector2(0,shadow*.57)
 	return s
 
-static func material(radius:float,tint:Color,frost:=3.8)->ShaderMaterial:
+static func material(radius:float,tint:Color,_frost:=3.8)->ShaderMaterial:
 	var mat:=ShaderMaterial.new()
 	mat.shader=preload("res://ui/glass.gdshader")
 	mat.set_shader_parameter("radius",radius)
 	mat.set_shader_parameter("tint",tint)
-	mat.set_shader_parameter("frost",frost)
 	mat.set_shader_parameter("hover",0.0)
 	return mat
 
@@ -50,15 +49,14 @@ static func behind(target:Control,radius:=24.,tint:=Color("ffffffa1")):
 	sync.call()
 	target.item_rect_changed.connect(sync)
 	target.visibility_changed.connect(sync)
+	return backing
 
-# Small live surfaces share the same scene sample, including the airspeed dial.
+# Analytic glass needs no captured texture, including on the airspeed dial.
 static func instrument(parent:Control,radius:=20.,semicircle:=false)->ColorRect:
 	var glass:=ColorRect.new()
 	glass.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	glass.show_behind_parent=true
-	var mat:=ShaderMaterial.new()
-	mat.shader=preload("res://ui/hud_glass.gdshader")
-	mat.set_shader_parameter("radius",radius)
+	var mat:=material(radius,Color(1.,1.,1.,.60))
 	mat.set_shader_parameter("semicircle",semicircle)
 	glass.material=mat
 	parent.add_child(glass)

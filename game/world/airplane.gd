@@ -757,20 +757,17 @@ func hud(g):
 		g.audio.pitch_scale=.68+.92*throttle+minf(travel_speed(),45.)*.012+boost*.28
 		if not g.audio.playing: g.audio.play()
 	elif g.audio.playing: g.audio.stop()
-	g.ui.meter.visible=selected==2 and not g.ui.options.visible
-	g.ui.meter.text="  %d км/ч   ·   %d м  "%[roundi(travel_speed()*3.6),roundi(g.lift)]
-	if selected==1: g.ui.meter.text+=" ·  "+("ФОРСАЖ  " if boost>.12 else "Shift: форсаж  ")
-	if selected==2:
+	if g.ui.meter.visible and selected==2:
 		var status="На площадке" if grounded else ("Зависание" if travel_speed()<.2 else "Полёт")
 		if assistance==2: status="Посадка"
 		elif hover_brake: status="Торможение"
 		elif absf(vertical_speed)>.2: status="Вертикаль  %+.1f м/с"%vertical_speed
 		elif absf(lateral_speed)>absf(speed): status="Сдвиг влево" if lateral_speed<0. else "Сдвиг вправо"
 		elif speed<-.2: status="Назад"
-		g.ui.meter.text+=" ·  "+status+"  "
-	elif road_phase>0 and speed>0.:
-		g.ui.meter.text+=" ·  "+["","Заход ×3","Снижение ×3","Пробег ×3"][road_phase]+"  "
-	g.ui.note.position.y=g.ui.hud.size.y-112
-	if selected!=2 and g.ui.note.position.x+g.ui.note.size.x>g.ui.flight_meter.position.x:
-		g.ui.note.position.y=g.ui.flight_meter.position.y-g.ui.note.size.y-9.
+		g.ui.meter.text="  %d км/ч   ·   %d м   ·   %s  "%[roundi(travel_speed()*3.6),roundi(g.lift),status]
 	if cockpit: g.ui.note.hide()
+	if g.ui.note.visible:
+		var y:float=g.ui.hud.size.y-112.
+		if selected!=2 and g.ui.note.position.x+g.ui.note.size.x>g.ui.flight_meter.position.x:
+			y=g.ui.flight_meter.position.y-g.ui.note.size.y-9.
+		g.ui.note.position.y=y

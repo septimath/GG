@@ -2,8 +2,14 @@ extends Control
 ## Flight instruments for the two fixed-wing models, in simulation units.
 const FONT=preload("res://ui/golos/GolosText.ttf")
 const Glass=preload("res://ui/glass.gd")
-const INK=Glass.INK
-const DIM=Color("2b2d30")
+var ink:=Glass.INK
+var dim:=Color("454545")
+var lit_track:=Color("ffffffcc")
+var muted_track:=Color("22222246")
+var needle_outline:=Color("ffffffcf")
+var glass_parts:Array[ColorRect]=[]
+var last_sample:=-100
+
 const ORIGIN=Vector2(90,91)
 const PANEL_SIZE=Vector2(344,92)
 var bold:=FontVariation.new()
@@ -27,6 +33,8 @@ func _ready():
 	data.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	data.position=Vector2(188,2)
 	data.size=Vector2(156,89)
+	glass_parts.assign([dial,data])
+	visibility_changed.connect(func(): last_sample=-100)
 	hide()
 
 func fit(w:float,h:float,touch:bool):
@@ -40,14 +48,35 @@ func fit(w:float,h:float,touch:bool):
 			scale=Vector2.ONE*minf(.70,(w-16.)/PANEL_SIZE.x)
 			position=Vector2((w-PANEL_SIZE.x*scale.x)*.5,h-PANEL_SIZE.y*scale.y-5.).round()
 
+func apply_light(night:float):
+	for part in glass_parts: part.material.set_shader_parameter("night",night)
+	var light_text:=smoothstep(.48,.58,night)
+	ink=Glass.INK.lerp(Color("f5f5f5"),light_text)
+	dim=Color("454545").lerp(Color("c1c1c1"),light_text)
+	lit_track=Color("ffffffcc").lerp(Color("4a4a4aba"),night)
+	muted_track=Color("22222246").lerp(Color("ffffff63"),night)
+	needle_outline=Color("ffffffcf").lerp(Color("111111d9"),night)
+	if is_visible_in_tree(): queue_redraw()
+
 func sample(plane,height:float,yaw:float):
-	limit=1200 if plane.selected==1 else 240
-	kmh=roundi(plane.travel_speed()*3.6)
-	altitude=roundi(maxf(0.,height))
-	climb=snappedf(plane.vertical_speed,.1)
-	course=posmod(roundi(-rad_to_deg(yaw)),360)
-	power=roundi(plane.throttle*100.)
-	status="Форсаж" if plane.boost>.12 else "Тяга"
+	var now:=Time.get_ticks_msec()
+	if now-last_sample<45: return
+	last_sample=now
+	var next_limit:=1200 if plane.selected==1 else 240
+	var next_speed:=roundi(plane.travel_speed()*3.6)
+	var next_altitude:=roundi(maxf(0.,height))
+	var next_climb:=snappedf(plane.vertical_speed,.1)
+	var next_course:=posmod(roundi(-rad_to_deg(yaw)),360)
+	var next_power:=roundi(plane.throttle*100.)
+	var next_status:="Форсаж" if plane.boost>.12 else "Тяга"
+	if next_limit==limit and next_speed==kmh and next_altitude==altitude and next_climb==climb and next_course==course and next_power==power and next_status==status: return
+	limit=next_limit
+	kmh=next_speed
+	altitude=next_altitude
+	climb=next_climb
+	course=next_course
+	power=next_power
+	status=next_status
 	queue_redraw()
 
 func caption(x:float,y:float,value:String,fs:int,tint:Color,heavy:=false,centered:=false):
@@ -56,32 +85,32 @@ func caption(x:float,y:float,value:String,fs:int,tint:Color,heavy:=false,centere
 	draw_string(face,Vector2(x,y).round(),value,0,-1,fs,tint)
 
 func readout(y:float,label:String,value:String):
-	caption(200,y,label,13,DIM)
-	caption(331-bold.get_string_size(value,0,-1,14).x,y,value,14,INK,true)
+	caption(200,y,label,13,dim)
+	caption(331-bold.get_string_size(value,0,-1,14).x,y,value,14,ink,true)
 
 func _draw():
-	draw_arc(ORIGIN,84,PI,TAU,90,Color("ffffffcc"),5.,true)
-	draw_arc(ORIGIN,84,PI,TAU,90,Color("22252946"),3.,true)
+	draw_arc(ORIGIN,84,PI,TAU,90,lit_track,5.,true)
+	draw_arc(ORIGIN,84,PI,TAU,90,muted_track,3.,true)
 	var angle:=PI+PI*clampf(float(kmh)/limit,0.,1.)
-	if kmh>0: draw_arc(ORIGIN,84,PI,angle,64,Color("333639"),4.,true)
+	if kmh>0: draw_arc(ORIGIN,84,PI,angle,64,ink,4.,true)
 	for i in 31:
 		var dir:=Vector2.from_angle(PI+PI*i/30.)
 		var major:=i%5==0
-		draw_line(ORIGIN+dir*(69 if major else 74),ORIGIN+dir*79,INK if major else DIM,1.8 if major else 1.,true)
+		draw_line(ORIGIN+dir*(69 if major else 74),ORIGIN+dir*79,ink if major else dim,1.8 if major else 1.,true)
 		if major:
 			var pt:=ORIGIN+dir*55
-			caption(pt.x,minf(pt.y+4,86),str(roundi(limit*i/30.)),10,INK,true,true)
+			caption(pt.x,minf(pt.y+4,86),str(roundi(limit*i/30.)),10,ink,true,true)
 	var needle:=Vector2.from_angle(angle)
 	var tip:=ORIGIN+needle*84
 	var tail:=ORIGIN+needle*37
 	var edge:=needle.orthogonal()*2.5
-	draw_line(tail,tip,Color("ffffffcf"),5.,true)
-	draw_colored_polygon(PackedVector2Array([tail-edge,tail+edge,tip]),INK)
-	draw_line(tail,tip,INK,1.6,true)
-	draw_circle(tip,3.4,Color.WHITE,true,-1,true)
-	draw_circle(tip,2.25,INK,true,-1,true)
-	caption(90,72,str(kmh),25,INK,true,true)
-	caption(90,86,"км/ч",12,INK,true,true)
+	draw_line(tail,tip,needle_outline,5.,true)
+	draw_colored_polygon(PackedVector2Array([tail-edge,tail+edge,tip]),ink)
+	draw_line(tail,tip,ink,1.6,true)
+	draw_circle(tip,3.4,needle_outline,true,-1,true)
+	draw_circle(tip,2.25,ink,true,-1,true)
+	caption(90,72,str(kmh),25,ink,true,true)
+	caption(90,86,"км/ч",12,ink,true,true)
 
 	var rate:="%+.1f м/с"%climb if absf(climb)<100. else "%+d м/с"%roundi(climb)
 	readout(22,"Высота","%d м"%altitude)

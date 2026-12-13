@@ -10,9 +10,10 @@ curl --fail --silent --show-error --location --retry 3 --max-time 180 "$base/win
  printf '%s  %s\n' '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e' node.exe | sha256sum -c -
 )
 curl --fail --silent --show-error --location --retry 3 'https://raw.githubusercontent.com/nodejs/node/v24.24.0/LICENSE' -o "$d/Node-LICENSE.txt"
-cp scripts/lan/{server.mjs,bridge.js,Start-EarthWalk-LAN.cmd,START-HERE.txt} "$d/"
+cp scripts/lan/{server.mjs,bridge.js,START-HERE.txt} "$d/"
+cp scripts/lan/Start-EarthWalk-LAN.cmd "$d/Start-OTRADES-LAN.cmd"
 out="$PWD/site/EarthWalk-LAN.zip"
 rm -f "$out"
-(cd "$d" && zip -q -9 "$out" node.exe server.mjs bridge.js Start-EarthWalk-LAN.cmd START-HERE.txt Node-LICENSE.txt)
+(cd "$d" && zip -q -9 "$out" node.exe server.mjs bridge.js Start-OTRADES-LAN.cmd START-HERE.txt Node-LICENSE.txt)
 unzip -tq "$out"
 cp scripts/lan/lan.html site/lan.html

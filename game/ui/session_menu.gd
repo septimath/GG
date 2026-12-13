@@ -2,11 +2,13 @@ extends Control
 
 const Glass=preload("res://ui/glass.gd")
 const INK=Glass.INK
-const HOME_GLASS=Color("ffffff50")
+const HOME_GLASS=Color("ffffff49")
 const PAPER=Color("ffffff52")
-const SECONDARY=Color("ffffff8c")
-const PRIMARY=Color("33474be5")
+const SECONDARY=Color("ffffff99")
+const PRIMARY=Color("212326f2")
 const BROWN=Color("9b2949")
+var aurora:=ShaderMaterial.new()
+var lens_pending:=false
 var sheet:ColorRect
 var subtitle:Label
 var place:Label
@@ -38,16 +40,12 @@ func setup(owner_ui) -> void:
 	bold.base_font=FONT
 	bold.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("weight"):650.}
 	var sky:=ColorRect.new()
-	sky.material=ShaderMaterial.new()
-	sky.material.shader=preload("res://ui/aurora.gdshader")
+	aurora.shader=preload("res://ui/aurora.gdshader")
+	sky.material=aurora
 	sky.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(sky)
 	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# All three panes should refract the sky before any card shadow is drawn.
-	var backdrop:=BackBufferCopy.new()
-	backdrop.copy_mode=BackBufferCopy.COPY_MODE_VIEWPORT
-	add_child(backdrop)
-	sheet=Glass.pane(self,34.,Color("ffffff61"))
+	sheet=Glass.pane(self,34.,Color("ffffff66"))
 	add_child(scroller)
 	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	scroller.follow_focus=true
@@ -62,8 +60,9 @@ func setup(owner_ui) -> void:
 	place=make_label("МОСКВА   ·   СВАО",13,true)
 	place.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 	place.add_theme_color_override("font_color",Glass.MUTED)
-	var pill:=Glass.surface(Color.TRANSPARENT,20,8)
-	pill.draw_center=false
+	var pill:=StyleBoxEmpty.new()
+	pill.content_margin_top=9
+	pill.content_margin_bottom=9
 	pill.content_margin_left=18
 	pill.content_margin_right=18
 	place.add_theme_stylebox_override("normal",pill)
@@ -71,11 +70,11 @@ func setup(owner_ui) -> void:
 	var badge:=Glass.pane(place,20.,HOME_GLASS)
 	badge.show_behind_parent=true
 	badge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	title=make_label("EarthWalk",76)
+	title=make_label("OTRADES",76)
 	var display:=FontVariation.new()
 	display.base_font=FONT
 	display.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("weight"):690.}
-	display.spacing_glyph=-2
+	display.spacing_glyph=-3
 	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font",display)
 	home.add_child(title)
@@ -92,7 +91,34 @@ func setup(owner_ui) -> void:
 	tile(true,"С друзьями","Создать комнату или войти по коду",show_lobby)
 	build_lobby()
 	column.minimum_size_changed.connect(place_column)
+	# The sky bends around the final container layout, never around a shadow
+	# sampled from a previously drawn card. Only update these bounds on change.
+	for control in [sheet,place,pair,column,scroller]+pair.get_children():
+		control.item_rect_changed.connect(queue_lenses)
+	visibility_changed.connect(queue_lenses)
 	show_landing()
+
+func queue_lenses() -> void:
+	if lens_pending or not is_visible_in_tree(): return
+	lens_pending=true
+	sync_lenses.call_deferred()
+
+func bounds_of(control:Control) -> Vector4:
+	var rect:=control.get_global_rect()
+	var center:=rect.get_center()-global_position
+	return Vector4(center.x,center.y,rect.size.x*.5,rect.size.y*.5)
+
+func sync_lenses() -> void:
+	lens_pending=false
+	if not is_visible_in_tree(): return
+	var landing:=page==Page.HOME
+	aurora.set_shader_parameter("pane_a",bounds_of(pair.get_child(0) if landing else sheet))
+	aurora.set_shader_parameter("pane_b",bounds_of(pair.get_child(1)) if landing else Vector4.ZERO)
+	aurora.set_shader_parameter("badge",bounds_of(place) if landing else Vector4.ZERO)
+	var clip:=Vector2(0.,size.y)
+	if landing and scroller.get_v_scroll_bar().visible:
+		clip=Vector2(scroller.position.y,scroller.position.y+scroller.size.y)
+	aurora.set_shader_parameter("clip_y",clip)
 
 func build_lobby() -> void:
 	column.add_child(lobby)
@@ -102,7 +128,8 @@ func build_lobby() -> void:
 	var back:=action(nav,"←  Назад",go_back,PAPER)
 	back.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 	back.custom_minimum_size.y=40
-	var section:=make_label("EARTHWALK    /    ОНЛАЙН",11,true)
+	var section:=make_label("OTRADES   ·   ОНЛАЙН",12,true)
+	section.add_theme_color_override("font_color",Glass.MUTED)
 	section.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	section.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	nav.add_child(section)
@@ -115,7 +142,7 @@ func build_lobby() -> void:
 	choice.add_child(roles)
 	roles.add_theme_constant_override("separation",12)
 	action(roles,"Создать комнату",start_host,SECONDARY)
-	action(roles,"Вступить по коду",start_join,PRIMARY)
+	action(roles,"Вступить по коду",start_join,SECONDARY)
 	lobby.add_child(room)
 	room.add_theme_constant_override("separation",14)
 	entry(room,code,"",4)
@@ -147,9 +174,8 @@ func tile(friends:bool,caption:String,help:String,routine:Callable) -> void:
 	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	b.accessibility_name=caption
 	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-	var shadow:=Glass.surface(Color("ffffff11"),30,0,14)
-	shadow.border_color=Color.TRANSPARENT
-	for state in ["normal","hover","pressed","disabled"]: b.add_theme_stylebox_override(state,shadow)
+	var clear:=StyleBoxEmpty.new()
+	for state in ["normal","hover","pressed","disabled"]: b.add_theme_stylebox_override(state,clear)
 	var focus:=Glass.surface(Color.TRANSPARENT,30,0)
 	focus.draw_center=false
 	focus.border_color=Glass.ACCENT
@@ -168,7 +194,11 @@ func tile(friends:bool,caption:String,help:String,routine:Callable) -> void:
 	b.pressed.connect(routine)
 
 func hover_card(glass:ColorRect,level:float):
+	if glass.has_meta(&"hover_tween"):
+		var previous:Tween=glass.get_meta(&"hover_tween")
+		if previous.is_valid(): previous.kill()
 	var tween:=glass.create_tween()
+	glass.set_meta(&"hover_tween",tween)
 	tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(glass.material,"shader_parameter/hover",level,.2)
 
@@ -206,18 +236,20 @@ func action(parent:Control,value:String,routine:Callable,fill:Color) -> Button:
 	b.add_theme_font_size_override("font_size",18)
 	for state in ["normal","hover","pressed","disabled","focus"]:
 		var bg:=fill
-		if state=="hover": bg=fill.lightened(.12)
-		if state=="pressed": bg=fill.darkened(.07)
+		if state=="hover": bg=fill.lightened(.12) if fill==PRIMARY else Color("ffffffef")
+		if state=="pressed": bg=fill.darkened(.07) if fill==PRIMARY else Color("ffffff63")
 		if state=="disabled": bg=Color("ffffff42")
 		var decoration:=Glass.surface(bg,18,10)
 		if state=="focus":
 			decoration.draw_center=false
 			decoration.set_border_width_all(2)
 			decoration.border_color=INK
-		elif state in ["normal","hover"] and fill!=PAPER:
-			decoration.shadow_color=Color(INK,.12)
-			decoration.shadow_size=4
-			decoration.shadow_offset=Vector2(0,3)
+		else:
+			decoration.border_color=Color(INK,.11 if state!="hover" else .22)
+			if fill==PRIMARY and state in ["normal","hover"]:
+				decoration.shadow_color=Color(INK,.08)
+				decoration.shadow_size=6
+				decoration.shadow_offset=Vector2(0,3)
 		b.add_theme_stylebox_override(state,decoration)
 		b.add_theme_color_override("font_"+state+"_color" if state!="normal" else "font_color",Color.WHITE if fill==PRIMARY else INK)
 	b.add_theme_color_override("font_disabled_color",Color("545b60"))
@@ -231,6 +263,9 @@ func entry(parent:Control,field:LineEdit,hint_text:String,max_chars:int) -> void
 	field.custom_minimum_size.y=52.
 	field.add_theme_font_size_override("font_size",19)
 	Glass.edit(field,12)
+	for state in ["normal","read_only"]:
+		var frame:=field.get_theme_stylebox(state) as StyleBoxFlat
+		if frame: frame.border_color=Color(INK,.13)
 	parent.add_child(field)
 
 func switch_page(next:Page) -> void:
@@ -354,4 +389,4 @@ func place_column() -> void:
 	sheet.visible=not landing
 	sheet.position=scroller.position+Vector2(18,0)-Vector2.ONE*space
 	sheet.size=Vector2(width,minf(scroller.size.y,height))+Vector2.ONE*space*2.
-	queue_redraw()
+	queue_lenses()

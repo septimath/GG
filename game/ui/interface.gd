@@ -47,6 +47,74 @@ var spawn
 var zoom_box
 var banner
 var links
+var glass_night:=0.
+var night_target:=0.
+var theme_band:=0
+var themed_surfaces:Array=[]
+var themed_colors:Array=[]
+var glass_materials:Array[ShaderMaterial]=[]
+var scrims:Array[ColorRect]=[]
+
+# Theme transactions are published only when the quantized fade changes.
+# Static daytime/nighttime HUD frames do not touch controls or materials.
+func set_night(value:float):
+	night_target=clampf(value,0.,1.)
+
+func animate_glass(delta:float):
+	if is_equal_approx(glass_night,night_target): return
+	glass_night=move_toward(glass_night,night_target,delta*1.35)
+	var band:=roundi(glass_night*32.)
+	if band==theme_band: return
+	theme_band=band
+	var blend:=float(band)/32.
+	for item in themed_surfaces:
+		var surface:StyleBoxFlat=item[0]
+		surface.bg_color=item[1].lerp(item[2],blend)
+		surface.border_color=item[3].lerp(item[4],blend)
+	for item in themed_colors:
+		item[0].add_theme_color_override(item[1],item[2].lerp(item[3],smoothstep(.48,.58,blend)))
+	for mat in glass_materials: mat.set_shader_parameter("night",blend)
+	for scrim in scrims: scrim.color=Color(0.,0.,0.,lerpf(.08,.20,blend))
+	atlas.self_modulate=Color.WHITE.lerp(Color("a6a6a6"),blend)
+	flight_meter.apply_light(blend)
+
+func bind_glass(body:ColorRect):
+	glass_materials.append(body.material as ShaderMaterial)
+
+func bind_color(node,key:String,day:Color,night:Color):
+	node.add_theme_color_override(key,day)
+	themed_colors.append([node,key,day,night])
+
+func themed_surface(day:Color,night:Color,radius:int,pad:int,shadow:=0)->StyleBoxFlat:
+	var surface:=Glass.surface(day,radius,pad,shadow)
+	themed_surfaces.append([surface,day,night,surface.border_color,Color("ffffff35")])
+	return surface
+
+func themed_field(field:LineEdit,pad:int):
+	Glass.edit(field,pad)
+	for key in ["normal","read_only"]:
+		field.add_theme_stylebox_override(key,themed_surface(Color("ffffff87"),Color("171717c0"),14,pad))
+	var focus:=themed_surface(Color.TRANSPARENT,Color.TRANSPARENT,14,pad)
+	focus.draw_center=false
+	focus.set_border_width_all(2)
+	field.add_theme_stylebox_override("focus",focus)
+	for key in ["font_color","font_uneditable_color","caret_color"]:
+		bind_color(field,key,PAPER,Color("f4f4f4"))
+	bind_color(field,"font_placeholder_color",MUTED,Color("c6c6c6"))
+	bind_color(field,"selection_color",Color("a7a7a777"),Color("8888887c"))
+
+func button_palette(b:Button,primary:=false,floating:=false):
+	for state in ["normal","hover","pressed","focus"]:
+		var day:=Color("ffffffdf") if primary else (Color.TRANSPARENT if floating else Color("ffffff80"))
+		var night:=Color("333333e0") if primary else (Color.TRANSPARENT if floating else Color("222222bd"))
+		if state=="hover":
+			day=Color("fffffff6") if primary else Color("ffffffbf")
+			night=Color("464646e8") if primary else Color("424242db")
+		if state=="pressed":
+			day=Color("e5e5e5e8") if primary else Color("dededeb8")
+			night=Color("282828e8") if primary else Color("141414db")
+		b.add_theme_stylebox_override(state,themed_surface(day,night,17 if primary or floating else 13,8,2 if primary else 0))
+		bind_color(b,"font_color" if state=="normal" else "font_"+state+"_color",PAPER,Color("f4f4f4"))
 
 func rect(node,x,y,w,h):
 	node.position=Vector2(x,y)
@@ -63,12 +131,15 @@ func label(parent,title,fs=16,col=PAPER,boxed=false):
 	if boxed:
 		col=PAPER
 		l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-		var rim:=Glass.surface(Color("ffffff07"),20,10,5)
+		var rim:=StyleBoxFlat.new()
+		rim.bg_color=Color.TRANSPARENT
+		rim.set_content_margin_all(10)
 		rim.content_margin_left=14
 		rim.content_margin_right=14
 		l.add_theme_stylebox_override("normal",rim)
-		Glass.instrument(l)
-	l.add_theme_color_override("font_color",col)
+		bind_glass(Glass.instrument(l))
+	if col==Color.WHITE: l.add_theme_color_override("font_color",col)
+	else: bind_color(l,"font_color",col,Color("c6c6c6") if col==MUTED else Color("f4f4f4"))
 	parent.add_child(l)
 	return l
 
@@ -81,21 +152,16 @@ func button(parent,title,action,primary=false):
 	b.add_theme_font_size_override("font_size",17 if primary else 15)
 	var floating:bool=parent in [map_screen,hud,zoom_box]
 	if primary or floating: b.add_theme_font_override("font",semibold)
-	if floating: Glass.instrument(b)
-	for state in ["normal","hover","pressed","focus"]:
-		var bg=Color("2c3238dc") if primary else (Color("ffffff0a") if floating else CARD)
-		if state=="hover": bg=bg.lightened(.15) if primary else Color("ffffff4f" if floating else "ffffffe0")
-		if state=="pressed": bg=bg.darkened(.10)
-		b.add_theme_stylebox_override(state,Glass.surface(bg,18 if primary or floating else 14,8,4 if primary or floating else 2))
-		b.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",BG if primary else PAPER)
+	if floating and not primary: bind_glass(Glass.instrument(b))
+	button_palette(b,primary,floating)
 	parent.add_child(b)
 	b.pressed.connect(action)
 	return b
 
 func column(scroll):
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	Glass.behind(scroll,26.,Color("ffffff90"))
-	scroll.add_theme_stylebox_override("panel",Glass.surface(Color("ffffff0c"),26,19,9))
+	bind_glass(Glass.behind(scroll,26.,Color(1.,1.,1.,.69)))
+	scroll.add_theme_stylebox_override("panel",Glass.surface(Color.TRANSPARENT,26,19,5))
 	var v=VBoxContainer.new()
 	v.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation",9)
@@ -110,7 +176,7 @@ func setup(game):
 	semibold.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("weight"):650.}
 	typeface.set_stylebox("scroll","VScrollBar",StyleBoxEmpty.new())
 	for state in ["grabber","grabber_highlight","grabber_pressed"]:
-		var grab:=Glass.surface(Color("242a3045"),4,3)
+		var grab:=themed_surface(Color("24242466"),Color("ffffff59"),4,3)
 		grab.set_border_width_all(0)
 		typeface.set_stylebox(state,"VScrollBar",grab)
 	for screen in [session_menu,map_screen,hud]: screen.theme=typeface
@@ -130,7 +196,7 @@ func setup(game):
 	for field in [lat,lon]:
 		field.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		field.custom_minimum_size=Vector2(0,40)
-		Glass.edit(field,8)
+		themed_field(field,8)
 		field.text_submitted.connect(func(_s):submit())
 		row.add_child(field)
 	spawn=button(v,"Начать прогулку",submit,true)
@@ -198,7 +264,7 @@ func setup(game):
 	atlas.choose(0)
 	add_child(hud)
 	hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	status=label(hud,"EarthWalk",15,Color.WHITE,true)
+	status=label(hud,"OTRADES",15,Color.WHITE,true)
 	note=label(hud,"",15,MINT,true)
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	# The engine reflows wrapped text a frame after the available width changes.
@@ -214,7 +280,7 @@ func setup(game):
 	roster.hide()
 	hud.add_child(options)
 	var menu=column(options)
-	label(menu,"EARTHWALK     /     ПАУЗА     ·     F2",12,MINT)
+	label(menu,"OTRADES     /     ПАУЗА     ·     F2",12,MINT)
 	label(menu,"Параметры прогулки",25,PAPER)
 	button(menu,"Продолжить    F2",func():root.menu(false),true)
 	button(menu,"Карта   ·   M",root.show_map)
@@ -242,6 +308,7 @@ func setup(game):
 	car_picker=choice(menu,"model","Кузов",["Седан","Внедорожник","Спорткар","Пикап"],0)
 	paint=ColorPickerButton.new()
 	paint.color=Color("297699")
+	style_color_picker(paint)
 	paint.custom_minimum_size.y=32
 	menu.add_child(paint)
 	button(menu,"Выбрать машину или выйти   ·   G",root.transport.bind("car"))
@@ -262,8 +329,10 @@ func setup(game):
 	var edit=VBoxContainer.new()
 	hud.add_child(edit)
 	edit.name="Facade"
+	bind_glass(Glass.behind(edit,23.,Color(1.,1.,1.,.69)))
 	label(edit,"Цвет фасада",16,MINT,true)
 	edit.add_child(color)
+	style_color_picker(color)
 	color.custom_minimum_size=Vector2(210,44)
 	button(edit,"Сохранить",save_color.bind(false),true)
 	button(edit,"Сбросить цвет",save_color.bind(true))
@@ -393,19 +462,22 @@ func choice(v,key,title,items,index):
 	for item in items: sel.add_item(item)
 	sel.select(index)
 	sel.focus_mode=Control.FOCUS_NONE
-	for state in ["normal","hover","focus","pressed"]:
-		sel.add_theme_stylebox_override(state,style(CARD if state=="normal" else Color("ffffffef"),14,7))
-		sel.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",PAPER)
+	button_palette(sel)
 	sel.add_theme_constant_override("modulate_arrow",1)
 	var popup:=sel.get_popup()
-	popup.add_theme_stylebox_override("panel",style(Color("fafafaf9"),16,10))
-	popup.add_theme_stylebox_override("hover",Glass.surface(Color("ffffffcf"),10,6))
-	popup.add_theme_color_override("font_color",PAPER)
-	popup.add_theme_color_override("font_hover_color",MINT)
+	popup.add_theme_stylebox_override("panel",themed_surface(Color("fafafaf8"),Color("1d1d1df8"),16,10,4))
+	popup.add_theme_stylebox_override("hover",themed_surface(Color("eeeeee"),Color("3b3b3b"),10,6))
+	bind_color(popup,"font_color",PAPER,Color("f4f4f4"))
+	bind_color(popup,"font_hover_color",MINT,Color.WHITE)
 	row.add_child(sel)
 	settings[key]=index
 	sel.item_selected.connect(func(i):settings[key]=i;root.configure(key))
 	return sel
+
+func style_color_picker(picker:ColorPickerButton):
+	button_palette(picker)
+	picker.get_popup().add_theme_stylebox_override("panel",themed_surface(Color("fafafafa"),Color("202020fa"),16,12,4))
+	picker.get_picker().theme=hud.theme
 
 func edit_facade(wall):
 	selected=wall[1]
