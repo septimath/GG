@@ -283,7 +283,7 @@ func prepare_model(g):
 		add_child(mesh_root)
 		visuals[selected]=mesh_root
 		models[selected]=Model.new() if selected==0 else AirPack.new()
-		if selected==0: models[selected].build(mesh_root,g.city.mat)
+		if selected==0: models[selected].build(mesh_root,g.city.mat,g.city.biplane_glass)
 		else: models[selected].build(mesh_root,g.city.mat,selected)
 		cabin.install(mesh_root,g,selected,models[selected])
 	for i in visuals:

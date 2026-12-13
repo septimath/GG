@@ -231,6 +231,9 @@ func run():
 	if not check(g.ui.transport_picker.kind=="air","E selects aircraft"): return
 	press(KEY_E)
 	if not check(await start(g) and a.active and a.visible and g.p.distance_to(strip.p)<.01 and a.launch_name==strip.name,"confirmed B uses nearest fixed-wing strip"): return
+	var windscreen:=a.visuals[0].get_node("Windscreen") as MeshInstance3D
+	if not check(windscreen.mesh.surface_get_material(0)==g.city.biplane_glass and windscreen.mesh.surface_get_array_len(0)==16,"four windscreen quads alone use the cutout shader"): return
+	if not check(not g.city.mat.shader.code.contains("discard;") and g.city.biplane_glass.shader.code.contains("discard;"),"opaque city does not share the aircraft cutout"): return
 	if not check(not a.reserves(g,g.p,0,false) and absf(a.position.y-(strip.asl+a.HUBS[0]))<.02,"no traffic hold, correct surface"): return
 	press(KEY_R)
 	if not check(await start(g) and g.p.distance_to(strip.p)<.01,"retry at same strip"): return

@@ -359,6 +359,7 @@ func configure(key):
 	city.leaves.set_shader_parameter("snow",snow_cover)
 	city.leaves.set_shader_parameter("season",float(s.season))
 	city.mat.set_shader_parameter("snow",snow_cover)
+	city.biplane_glass.set_shader_parameter("snow",snow_cover)
 	city.mat.set_shader_parameter("season",float(s.season))
 	city.district.gp_jets.set_shader_parameter("season",float(s.season))
 	traffic.auto_count=[0,10,25,40,60][s.traffic]

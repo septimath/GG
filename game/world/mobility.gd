@@ -150,6 +150,7 @@ func create(p,kind):
 		var node=MeshInstance3D.new()
 		var models=cars if kind==0 else people
 		node.mesh=bus_mesh if use_bus else models[rng.randi()%models.size()]
+		if use_bus: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 		add_child(node)
 		if kind==1:
 			var stature=rng.randf_range(.91,1.083)

@@ -98,7 +98,7 @@ func rebuild(mode:String,model:int) -> void:
 			car_model.add_child(occupant)
 		"air":
 			aircraft=Biplane.new() if model==0 else Aircraft.new()
-			if model==0: aircraft.build(appearance,game.city.mat)
+			if model==0: aircraft.build(appearance,game.city.mat,game.city.biplane_glass)
 			else: aircraft.build(appearance,game.city.mat,model)
 	print("EW ONLINE REMOTE ",mode," ",model)
 

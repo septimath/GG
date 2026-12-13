@@ -31,6 +31,7 @@ var streets
 var facades
 var region
 var mat=ShaderMaterial.new()
+var biplane_glass:=ShaderMaterial.new()
 var letters=preload("res://world/lettering.gd").new()
 var leaves=ShaderMaterial.new()
 var trees=[]
@@ -58,6 +59,7 @@ func setup(source):
 	letters.setup()
 	seams.setup(region)
 	mat.shader=preload("res://art/city.gdshader")
+	biplane_glass.shader=preload("res://art/biplane_glass.gdshader")
 	var shade=region.texture("shade")
 	if shade: mat.set_shader_parameter("shade_map",shade)
 	for name_ in ["asphalt","grass","concrete"]:

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Original miniature: an enamel-yellow radial-engined utility biplane.
-## Local -Z is forward, origin at the centre of the cabin. Only four meshes:
-## fixed airframe, spinner, rudder and elevator. No per-rib scene nodes.
+## Local -Z is forward, origin at the centre of the cabin.
+## Only the four windscreen quads use the cutout material.
 const Batch=preload("res://world/batch.gd")
 const GOLD=Color("f6ae22")
 const LEMON=Color("ffd74d")
@@ -15,6 +15,7 @@ const RAY=Vector3.RIGHT
 const UP=Vector3.UP
 const BACK=Vector3.BACK
 var b
+var windscreen:Batch
 var prop
 var rudder
 var elevator
@@ -85,8 +86,8 @@ func cockpit():
 		var k=Vector3(.01*side,.78,-.874)
 		var m=Vector3(.482*side,.257,-.52)
 		var n=Vector3(.357*side,.74,-.45)
-		face(f,a,c,k,Vector3(.24*side,.8,-1.),GLASS,28)
-		face(a,m,n,c,Vector3(side,.36,-.19),GLASS,28)
+		windscreen.quad(f,a,c,k,Vector3(.24*side,.8,-1.).normalized())
+		windscreen.quad(a,m,n,c,Vector3(side,.36,-.19).normalized())
 		face(k,c,n,Vector3(0,.763,-.462),UP,GOLD)
 		for e in [[f,a],[a,c],[c,k],[k,f],[a,m],[m,n],[n,c]]:
 			tube(e[0],e[1],.018,TEAL,-1.,5)
@@ -204,13 +205,18 @@ func gear():
 	tube(Vector3(0,-.076,2.164),Vector3(0,-.395,2.314),.042,DARK)
 	wheel(Vector3(0,-.449,2.32),.127,.047)
 
-func build(parent,material):
+func build(parent,material,windscreen_material):
 	b=Batch.new()
+	windscreen=Batch.new()
+	windscreen.tint=GLASS
 	shell()
 	cockpit()
 	wings()
 	gear()
 	b.attach(parent,material)
+	var glass_node:=windscreen.attach(parent,windscreen_material) as MeshInstance3D
+	glass_node.name="Windscreen"
+	windscreen=null
 	b=Batch.new()
 	for i in 3:
 		var u=UP.rotated(BACK,TAU*i/3.)

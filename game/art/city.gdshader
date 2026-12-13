@@ -469,10 +469,6 @@ void fragment(){
 			col=mix(col,mix(vec3(.055,.083,.100),vec3(.220,.307,.369),smoothstep(-.26,.38,sheen)),pane*bar);
 			rough=mix(.76,.26,pane);
 			EMISSION=vec3(.40,.26,.15)*night*pane*.20;
-		}else if(kind>27.5 && kind<28.5){
-			if(mod(floor(FRAGCOORD.x)+floor(FRAGCOORD.y),2.)<.5) discard;
-			col=mix(col,vec3(.5,.73,.88),.3);
-			rough=.13;
 		}else if(kind>25.5 && kind<27.5){
 			vec2 cell=floor(UV);
 			vec2 local=fract(UV)-.5;

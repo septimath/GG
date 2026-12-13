@@ -161,6 +161,7 @@ static func instances(parent,model,poses):
 	for i in poses.size(): m.set_instance_transform(i,poses[i])
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=m
+	if model and model.get_surface_count(): Batch.preserve_shadow_sides(node,model.surface_get_material(0))
 	# The headless dummy renderer returns identity transforms on readback.
 	if Engine.has_meta(&"ew_census"): node.set_meta(&"source_poses",poses)
 	parent.add_child(node)

@@ -1,5 +1,7 @@
 extends RefCounted
 
+const OPAQUE_CITY:=preload("res://art/city.gdshader")
+
 var st := SurfaceTool.new()
 var count := 0
 var kind := Vector2(4,0)
@@ -75,9 +77,16 @@ func mesh(mat):
 	st.set_material(mat)
 	return st.commit()
 
+# GLES can now share its default depth program for the opaque city.
+# Keep the old shader's two-sided shadow culling when it does.
+static func preserve_shadow_sides(node:GeometryInstance3D,mat:Material):
+	if mat is ShaderMaterial and mat.shader==OPAQUE_CITY:
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+
 func attach(parent,mat):
 	if not count: return null
 	var node = MeshInstance3D.new()
 	node.mesh = mesh(mat)
+	preserve_shadow_sides(node,mat)
 	parent.add_child(node)
 	return node
