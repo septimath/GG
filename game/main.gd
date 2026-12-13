@@ -382,6 +382,7 @@ func configure(key):
 
 func tell(text):
 	ui.note.text=text
+	ui.fit_note()
 	ui.note.visible=true
 	last_message=Time.get_ticks_msec()
 
@@ -788,7 +789,7 @@ func _process(delta):
 	ui.meter.visible=driving and not ui.options.visible
 	ui.flight_meter.visible=plane.active and plane.selected!=2 and not ui.options.visible
 	if ui.flight_meter.visible: ui.flight_meter.sample(plane,lift,yaw)
-	ui.note.position.y=ui.hud.size.y-(115 if ui.hud.size.x<545 else 92)
+	ui.note.position.y=ui.hud.size.y-maxf(ui.note.size.y+16.,115. if ui.hud.size.x<545 else 92.)
 	if driving and cabin: ui.note.hide()
 	if driving: ui.meter.text=drivetrain.meter(speed,ui.settings.model)
 	if plane.active: plane.hud(self)

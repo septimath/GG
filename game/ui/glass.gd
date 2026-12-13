@@ -52,6 +52,22 @@ static func behind(target:Control,radius:=24.,tint:=Color("f2fffbc4")):
 	target.item_rect_changed.connect(sync)
 	target.visibility_changed.connect(sync)
 
+# Small live surfaces share the same scene sample, including the airspeed dial.
+static func instrument(parent:Control,radius:=20.,semicircle:=false)->ColorRect:
+	var glass:=ColorRect.new()
+	glass.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	glass.show_behind_parent=true
+	var mat:=ShaderMaterial.new()
+	mat.shader=preload("res://ui/hud_glass.gdshader")
+	mat.set_shader_parameter("radius",radius)
+	mat.set_shader_parameter("semicircle",semicircle)
+	glass.material=mat
+	parent.add_child(glass)
+	glass.resized.connect(sync_extent.bind(glass))
+	glass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sync_extent(glass)
+	return glass
+
 static func edit(field:LineEdit,pad:=10):
 	field.add_theme_stylebox_override("normal",surface(Color("ffffff8a"),14,pad))
 	field.add_theme_stylebox_override("read_only",surface(Color("edfaff9e"),14,pad))

@@ -61,8 +61,13 @@ func label(parent,title,fs=16,col=PAPER,boxed=false):
 	l.add_theme_font_size_override("font_size",fs)
 	if fs>=22 or col==MINT: l.add_theme_font_override("font",semibold)
 	if boxed:
-		col=Glass.CYAN if col==MINT else Color.WHITE
-		l.add_theme_stylebox_override("normal",Glass.surface(Color("102e3ec2"),17,11,5))
+		col=PAPER
+		l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		var rim:=Glass.surface(Color("ffffff07"),20,10,5)
+		rim.content_margin_left=14
+		rim.content_margin_right=14
+		l.add_theme_stylebox_override("normal",rim)
+		Glass.instrument(l)
 	l.add_theme_color_override("font_color",col)
 	parent.add_child(l)
 	return l
@@ -76,9 +81,10 @@ func button(parent,title,action,primary=false):
 	b.add_theme_font_size_override("font_size",17 if primary else 15)
 	var floating:bool=parent in [map_screen,hud,zoom_box]
 	if primary or floating: b.add_theme_font_override("font",semibold)
+	if floating: Glass.instrument(b)
 	for state in ["normal","hover","pressed","focus"]:
-		var bg=Color("09736aef") if primary else (Color("f4fffcdb") if floating else CARD)
-		if state=="hover": bg=bg.lightened(.15) if primary else Color("ffffffe0")
+		var bg=Color("09736aef") if primary else (Color("f4fffc14") if floating else CARD)
+		if state=="hover": bg=bg.lightened(.15) if primary else Color("ffffff4f" if floating else "ffffffe0")
 		if state=="pressed": bg=bg.darkened(.10)
 		b.add_theme_stylebox_override(state,Glass.surface(bg,18 if primary or floating else 14,8,4 if primary or floating else 2))
 		b.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",BG if primary else PAPER)
@@ -195,6 +201,8 @@ func setup(game):
 	status=label(hud,"EarthWalk",15,Color.WHITE,true)
 	note=label(hud,"",15,MINT,true)
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	# The engine reflows wrapped text a frame after the available width changes.
+	note.minimum_size_changed.connect(func(): note.size.y=maxf(40.,note.get_combined_minimum_size().y))
 	stats=label(hud,"",14,Color.WHITE,true)
 	stats.hide()
 	dot=label(hud,"+",22,Color.WHITE)
@@ -413,6 +421,13 @@ func update_map_actions():
 	resume_button.visible=root.map_paused
 	banner.visible=map_screen.size.x>840 and not root.map_paused
 
+func fit_note():
+	var font:Font=note.get_theme_font("font")
+	var width:=font.get_multiline_string_size(note.text,HORIZONTAL_ALIGNMENT_LEFT,-1,note.get_theme_font_size("font_size")).x
+	var span:=minf(hud.size.x-32.,minf(645.,ceilf(width)+34.))
+	note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER if root.plane.active else HORIZONTAL_ALIGNMENT_LEFT
+	rect(note,roundf((hud.size.x-span)*.5) if root.plane.active else 16.,hud.size.y-94.,span,40.)
+
 func layout():
 	var size=get_viewport().get_visible_rect().size
 	var w=size.x
@@ -436,9 +451,11 @@ func layout():
 	update_map_actions()
 	rect(resume_button,16 if small else 383,22,140,47)
 	rect(banner,383,22,300,42)
-	rect(status,16,15,200,40)
+	status.clip_text=w<520
+	status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS if w<520 else TextServer.OVERRUN_NO_TRIMMING
+	rect(status,16,15,w-140 if w<480 else 200,42)
 	rect(stats,16,66,294,100)
-	rect(note,16,h-94,minf(w-32,645),42)
+	fit_note()
 	rect(dot,w*.5-7,h*.5-15,18,32)
 	panel.text="F2 · Меню" if w<480 else "Настройки   F2"
 	rect(panel,w-112 if w<480 else w-178,15,96 if w<480 else 162,42)
