@@ -48,7 +48,7 @@ static func tree(mat,variant,far=false):
 	var rng=RandomNumberGenerator.new()
 	rng.seed=234+variant
 	var wood=Color("68503d") if variant!=1 else Color("c3bead")
-	if far: b.box(Vector3(0,.265,0),Vector3(.026,.53,.026),wood)
+	if far: taper(b,Vector3.ZERO,Vector3.UP*.68,.016,.005,wood)
 	else:
 		limb(b,Vector3.ZERO,Vector3.UP*.48,.018,.009,wood)
 		limb(b,Vector3.UP*.48,Vector3(.018,.75,0),.009,.003,wood)
@@ -63,8 +63,11 @@ static func tree(mat,variant,far=false):
 			var fork=Vector3.UP*(h+.13)+out*(.08 if variant==1 else .13)
 			var tip=fork+out*.071+Vector3.UP*.13
 			if far:
-				taper(b,Vector3.UP*h,fork,.009,.005,wood)
-				taper(b,fork,tip,.005,.001,wood)
+				var wing=Vector3(-out.z,0,out.x)
+				b.tint=wood
+				b.kind=Vector2(4,0)
+				var root=Vector3.UP*h
+				b.quad(root-wing*.011,root+wing*.011,tip+wing*.001,tip-wing*.001,out)
 			else:
 				limb(b,Vector3.UP*h,fork,.008-j*.00047,.0037,wood)
 				taper(b,fork,tip,.0043,.0011,wood)
@@ -72,6 +75,10 @@ static func tree(mat,variant,far=false):
 				var top=tip+Vector3.UP*(.053+.051*absf(sin(a)))+out*.022
 				taper(b,tip,top,.0015,.00039,wood)
 				taper(b,tip,top-out*.063,.0011,.00028,wood)
+	if not far:
+		for j in 5:
+			var d=Vector3.RIGHT.rotated(Vector3.UP,j*TAU/5.+.02)
+			taper(b,d*.006+Vector3.UP*.067,d*.038-Vector3.UP*.004,.012,.004,wood.darkened(.22))
 	var amount=2 if far else 8
 	for j in amount:
 		var a=j*2.4+rng.randf_range(-.22,.22)
@@ -154,6 +161,8 @@ static func instances(parent,model,poses):
 	for i in poses.size(): m.set_instance_transform(i,poses[i])
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=m
+	# The headless dummy renderer returns identity transforms on readback.
+	if Engine.has_meta(&"ew_census"): node.set_meta(&"source_poses",poses)
 	parent.add_child(node)
 	return node
 
@@ -265,3 +274,53 @@ static func bus(_mat):
 	material.shader=preload("res://art/vehicle_finish.gdshader")
 	material.set_shader_parameter(&"size_xz",Vector2(1.27,5.33))
 	return b.mesh(material)
+
+# One surface for the second line of trees. Bent taper, six unlocked
+# branch forks, inner sprays and a windward crown. Small branches stay in winter.
+static func avenue_tree(mat):
+	var b=Batch.new()
+	var wood=Color("776456")
+	var leaf=Color("598042")
+	var elbow=Vector3(.012,.32,-.015)
+	var trunk=Vector3(-.018,.61,.009)
+	limb(b,Vector3(0,-.012,0),elbow,.019,.012,wood)
+	taper(b,elbow,trunk,.012,.006,wood)
+	taper(b,trunk,Vector3(.021,.923,.016),.006,.001,wood)
+	for i in 7:
+		var d=Vector3.RIGHT.rotated(Vector3.UP,2.4*i)
+		var base=elbow.lerp(trunk,i*.132)
+		var fork=base+d*(.105+.026*sin(i*4.1))+Vector3.UP*(.096+.012*i)
+		var tip=fork+d*(.095-.009*i)+Vector3.UP*(.132+.03*sin(i))
+		taper(b,base,fork,.007,.004,wood)
+		taper(b,fork,tip,.004,.001,wood)
+		taper(b,fork,tip-d.rotated(Vector3.UP,.72)*.102+Vector3.UP*.049,.0036,.0006,wood)
+		var center=tip-d*.073
+		for side in 2:
+			var x=d.rotated(Vector3.UP,.58+side*1.46)*(.18+.031*cos(i))
+			var y=Vector3.UP.rotated(x.normalized(),.53-side*.81)*(.189+.021*i/7.)
+			b.kind=Vector2(7,1)
+			b.tint=leaf.darkened(.20-.041*i)
+			b.quad(center-x+y,center+x+y,center+x-y,center-x-y,x.cross(y).normalized())
+	return b.mesh(mat)
+
+static func hedge(mat):
+	var b=Batch.new()
+	# Sloping shoulders, shaded base and a broken, clipped top.
+	for side in [-1.,1.]:
+		var a=Vector3(-.504,.04,.38*side)
+		var d=Vector3(-.504,.89,.305*side)
+		b.kind=Vector2(8,0)
+		b.tint=Color("456037")
+		b.quad(a,a+Vector3.RIGHT*1.008,d+Vector3.RIGHT*1.008,d,Vector3.BACK*side)
+		var end=Vector3(.5*side,0,0)
+		b.quad(end+Vector3(0,.04,-.38),end+Vector3(0,.04,.38),end+Vector3(0,.89,.31),end+Vector3(0,.89,-.31),Vector3.RIGHT*side)
+	b.tint=Color("63804c")
+	b.quad(Vector3(-.505,.892,-.31),Vector3(.505,.892,-.31),Vector3(.505,.892,.31),Vector3(-.505,.892,.31),Vector3.UP)
+	for i in 5:
+		var p=Vector3(-.41+.203*i,.78,.073*sin(i*8.))
+		var x=Vector3(.18,0,.07)
+		var y=Vector3(0,.204,.21)
+		b.kind=Vector2(7,0)
+		b.tint=Color("64824a")
+		b.quad(p-x+y,p+x+y,p+x-y,p-x-y,Vector3.UP)
+	return b.mesh(mat)

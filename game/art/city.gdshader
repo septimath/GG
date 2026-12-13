@@ -8,6 +8,7 @@ uniform sampler2D asphalt_nor_gl : hint_normal, filter_linear_mipmap, repeat_ena
 uniform sampler2D asphalt_rough : filter_linear_mipmap, repeat_enable;
 uniform sampler2D concrete_diff : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D concrete_rough : filter_linear_mipmap, repeat_enable;
+uniform sampler2D shade_map : hint_default_black, filter_linear_mipmap, repeat_disable;
 uniform bool grass;
 uniform bool asphalt;
 uniform bool concrete;
@@ -479,8 +480,17 @@ void fragment(){
 	}
 	if(kind<.5 && season>1.5 && season<2.5) col*=vec3(1.12,.93,.80);
 	if(kind<1.5 || (kind>9.5 && kind<10.5) || (kind>17.5 && kind<18.5)){
-		col*=1.-wetness*.21;
-		rough=mix(rough,.29,wetness);
+		vec2 shade_uv=(uv+vec2(3136.,1216.))/4096.;
+		float ao=texture(shade_map,shade_uv).r;
+		vec2 gate=smoothstep(vec2(.0),vec2(.014),min(shade_uv,1.-shade_uv));
+		col*=1.-gate.x*gate.y*ao*(kind<.5?.43:.26);
+		if(wetness>.01){
+			float water=smoothstep(.15,.69,texture(concrete_diff,uv*.019).g+.18*sin(uv.y*.51));
+			float sheen=pow(1.-max(0.,dot(VIEW,NORMAL)),3.);
+			col*=1.-wetness*(.22+.29*water);
+			col+=mix(vec3(.095,.17,.235),vec3(.047,.053,.076),night)*wetness*sheen*(.25+water);
+			rough=mix(rough,.36-.26*water,wetness);
+		}
 	}
 	ALBEDO=mix(col,snow_tint,clamp(cover,0.,1.));
 	ROUGHNESS=clamp(rough,.11,1.);

@@ -216,7 +216,9 @@ with (OUT/'city.bin').open('wb') as out:
         index[f'{i},{j}']=[out.tell(),len(packed),len(raw)]
         out.write(packed)
 assert len(index)>1500 and mapped>0
-(OUT/'index.json').write_text(json.dumps(dict(cells=index,rings=rings,scale=S),separators=(',',':')))
+from district_layers import bake as bake_district
+layers=bake_district(OUT,chunks,project)
+(OUT/'index.json').write_text(json.dumps(dict(cells=index,rings=rings,scale=S,district=layers),separators=(',',':')))
 palette=['dce5df','9fcaaa','70b7cb','b0bcb7','f8faf6','fffdf5']
 raster.putpalette(bytes.fromhex(''.join(palette)))
 raster.convert('RGB').resize((2048,2688),Image.Resampling.LANCZOS).save(OUT/'atlas.bin',format='JPEG',quality=90)

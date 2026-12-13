@@ -36,7 +36,8 @@ func tuft()->ArrayMesh:
 			var base=root+u*rng.randf_range(.004,.059)-Vector3.UP*.021
 			var across=Vector3(-u.z,0,u.x)*rng.randf_range(.011,.022)
 			var tip=base+Vector3.UP*rng.randf_range(.142,.206)+u*rng.randf_range(.023,.095)
-			var tint=Color("739745").lerp(Color("a9b760"),rng.randf())
+			var tint=Color("547a31").lerp(Color("abb96a"),rng.randf())
+			if i==1 and root.z>.1: tint=Color("c6b373")
 			for v in [base-across,base+across,tip]:
 				st.set_normal(Vector3.UP)
 				st.set_color(tint if v==tip else Color("31441f"))
@@ -128,7 +129,7 @@ func plant(city,key:Vector2i)->Array[int]:
 			var p=origin+(Vector2(x,z)+jitter)*(TILE/steps)
 			if blocked(p,boxes,walls) or city.district.clearance(p) or city.OtradnoyeSouth.clearance(p): continue
 			var angle=((seed_>>16)&255)*(TAU/256.)
-			var h=.81+((seed_>>24)&255)*.00196
+			var h=(.67+((seed_>>24)&255)*.0025)*(1.+.26*sin(.38*p.x+.45*p.y))
 			var frame=Basis(Vector3.UP,angle).scaled(Vector3(1,h,1))
 			var slot=poses.size()
 			owners.append(Vector3i(key.x,key.y,group.size()))

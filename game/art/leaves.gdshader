@@ -7,19 +7,29 @@ varying float variation;
 void vertex(){
 	vec3 root=MODEL_MATRIX[3].xyz;
 	variation=fract(sin(dot(root.xz,vec2(.343,.723)))*313.2);
-	if(UV2.x>6.5){
+	if(UV2.x>6.5 && UV2.x<7.5){
 		float wind=sin(TIME*1.62+root.x*.23+root.z*.16);
 		VERTEX.xz+=vec2(.008,.004)*VERTEX.y*VERTEX.y*wind;
 	}
 }
 void fragment(){
 	vec3 color=COLOR.rgb;
-	if (UV2.x>6.5){
+	if(UV2.x>7.5){
+		vec3 wp=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+		vec3 cluster=texture(canopy,.15+.7*fract(wp.xy*vec2(.94,1.24)+wp.z*vec2(.61,.23))).rgb;
+		color*=.67+cluster.r*.68;
+		if(season>1.5 && season<2.5) color*=vec3(1.44,.86,.56);
+		if(season>2.5) color*=vec3(.74,.61,.56);
+		if(!FRONT_FACING) NORMAL=-NORMAL;
+		color=mix(color,vec3(.84,.89,.94),snow*smoothstep(.2,.83,dot(NORMAL,VIEW_MATRIX[1].xyz)+cluster.r*.31));
+	}else if (UV2.x>6.5){
 		// UV2.y marks evergreen silhouettes, not an arbitrary global tint.
 		if(season>=3. && UV2.y<1.5) discard;
 		vec3 pattern=texture(canopy,UV).rgb;
 		if(pattern.g<.42) discard;
-		color*=.35+1.09*pattern.r;
+		float relief=1.-min(1.,dot(UV-.5,UV-.5)*3.75);
+		color*=(.36+1.02*pattern.r)*(.85+.23*relief);
+		color*=mix(vec3(.69,.81,.82),vec3(1.15,1.09,.93),smoothstep(.1,.9,1.-UV.y));
 		color*=mix(vec3(.76,.93,.86),vec3(1.16,1.03,.84),variation);
 		if(season<.5) color*=vec3(1.05,1.16,.94);
 		if(season>1.5 && season<2.5 && UV2.y<1.5){
@@ -27,12 +37,16 @@ void fragment(){
 		}
 		color=mix(color,vec3(.87,.9,.91),snow*smoothstep(.34,.72,pattern.r));
 		if(!FRONT_FACING) NORMAL=-NORMAL;
-		NORMAL=normalize(NORMAL*.24+VIEW_MATRIX[1].xyz*.76);
+		vec3 rounded=NORMAL*.18+VIEW_MATRIX[1].xyz*.72;
+		rounded.xy+=vec2(UV.x-.5,.5-UV.y)*.41;
+		NORMAL=normalize(rounded);
+		EMISSION=color*(.054+.044*pattern.r);
 	}else{
 		if(!FRONT_FACING) NORMAL=-NORMAL;
 		vec3 wp=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
 		float bark=texture(canopy,fract(wp.xy*vec2(.8,.23)+wp.z*.32)).r;
-		color*=.75+bark*.39;
+		float ridge=sin((wp.x+wp.z)*97.+bark*5.+sin(wp.y*4.1));
+		color*=(.64+bark*.59)*(.955+.073*ridge);
 		if(COLOR.r>.44){
 			// Pale birch bark, with narrow broken lenticels.
 			float scar=sin(wp.y*77.+3.*sin(wp.y*20.)+wp.x*3.);

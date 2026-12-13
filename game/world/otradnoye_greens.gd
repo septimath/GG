@@ -60,11 +60,15 @@ var cache={}
 var crowns=[]
 var remote_crowns=[]
 var shrub_mesh
+var hedge_mesh
+var avenue_mesh
 
 func setup(mat,distant):
 	remote_crowns=distant
 	for variety in 2: crowns.append(Models.infill_tree(mat,variety))
 	shrub_mesh=Models.infill_shrub(mat)
+	hedge_mesh=Models.hedge(mat)
+	avenue_mesh=Models.avenue_tree(mat)
 
 func zones_for(id:Vector2i)->Array:
 	var lo=id*256
@@ -182,6 +186,10 @@ func open(p:Vector2,roads:Array,masks:Array,devices:Array,district,air_strips:Ar
 
 func quality_changed(entry,quality:int)->void:
 	if entry.far: return
+	for group in entry.get("extra_plants",[]):
+		var mm:MultiMesh=group[0].multimesh
+		mm.visible_instance_count=group[1][mini(quality,2)]
+		if group[2]=="grove": mm.mesh=avenue_mesh if entry.near and quality>0 else remote_crowns[0]
 	for row in entry.get("infill",[]):
 		row[0].multimesh.mesh=remote_crowns[row[1]] if quality==0 or not entry.near else crowns[row[1]]
 
@@ -207,3 +215,78 @@ func populate(id:Vector2i,entry,source,district,local,quality:int)->void:
 		grove.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if k==2: grove.visibility_range_end=110.
 		elif not entry.far: entry.get_or_add("infill",[]).append([grove,k])
+
+const Schools=preload("res://world/schools.gd")
+
+func reserved(p:Vector2,entry,district,air_strips:Array)->bool:
+	if district.clearance(p) or South.clearance(p) or Schools.clearance(p) or FlightPads.clear_trees(air_strips,p): return true
+	if entry.far: return false
+	if Fixtures.hit(entry.solids,p): return true
+	for mask in entry.paving:
+		var delta:Vector2=p-mask[0]
+		if delta.length_squared()>(mask[1].length_squared()+200.): continue
+		var edge:Vector2=delta.rotated(mask[2]).abs()-mask[1]
+		if edge.x<1. and edge.y<1.: return true
+	return false
+
+# Distances to roads, entrances, playing fields and buildings were checked
+# against the whole map during baking. Recheck the hand-built scene features.
+func extend_groves(id,entry,source,district,layer,quality,air_strips,poses):
+	if not layer.has("plants") and not layer.has("hedges"): return
+	var groups=[[[],[],[]],[[],[],[]]]
+	var infill:Array=cache.get(id,[])
+	for row in layer.get("plants",[]):
+		var p:=Vector2(row[0],row[1])
+		var h:float=row[2]
+		var low:=h<3.
+		var seed_:=absi(hash(p))
+		if entry.far and (low or seed_%5>=2): continue
+		if reserved(p,entry,district,air_strips): continue
+		var near:=false
+		for other in infill:
+			if p.distance_squared_to(other[0])<8.:
+				near=true
+				break
+		if near: continue
+		var width:float=(1.35 if low else .78)+float((seed_>>8)%100)*.004
+		var basis=Basis(Vector3.UP,float(seed_%628)*.01).scaled(Vector3(h*width,h,h*(width+.06)))
+		var pose:=Transform3D(basis,source.point(p))
+		var chance:=(seed_>>16)%100
+		var tier:=0 if chance<32 else (1 if chance<77 else 2)
+		if entry.far:
+			# Merge the far ring with existing draws.
+			poses[(seed_>>9)%2][tier].append(pose)
+		else:
+			groups[int(low)][tier].append(pose)
+			if not low: Fixtures.put(entry.solids,p,maxf(.31,h*.021))
+	if entry.far: return
+	for k in 2:
+		var combined=[]
+		var prefix=[]
+		for tier in groups[k]:
+			combined.append_array(tier)
+			prefix.append(combined.size())
+		if combined.is_empty(): continue
+		var node=Models.instances(entry.node,shrub_mesh if k==1 else avenue_mesh,combined)
+		var kind:="understory" if k==1 else "grove"
+		node.set_meta(&"plant_group",kind)
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.multimesh.visible_instance_count=prefix[mini(quality,2)]
+		if k==1:
+			node.visibility_range_end=145.
+			node.visibility_range_end_margin=12.
+		entry.get_or_add("extra_plants",[]).append([node,prefix,kind])
+	var hedge=[]
+	for row in layer.get("hedges",[]):
+		var a:=Vector2(row[0],row[1])
+		var b:=Vector2(row[2],row[3])
+		if reserved(a,entry,district,air_strips) or reserved(b,entry,district,air_strips): continue
+		var base:Vector3=source.point(a)
+		var tip:Vector3=source.point(b)
+		var slope:=Basis(tip-base,Vector3.UP,(tip-base).cross(Vector3.UP).normalized())
+		hedge.append(Transform3D(slope,(base+tip)*.5))
+	if not hedge.is_empty():
+		var node=Models.instances(entry.node,hedge_mesh,hedge)
+		node.set_meta(&"plant_group","hedge")
+		node.visibility_range_end=210.
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

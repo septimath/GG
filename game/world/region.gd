@@ -8,12 +8,18 @@ var rings = []
 var cells: Dictionary
 var scale_m: float
 var stream: FileAccess
+var layer_stream: FileAccess
+var layers: Dictionary
 var atlas: Texture2D
 
 func read():
 	var root = JSON.parse_string(FileAccess.get_file_as_string("res://data/index.json"))
 	if not root: return false
 	cells = root.cells
+	layers = root.get("district", {})
+	if not layers.is_empty():
+		layer_stream = FileAccess.open("res://data/district.bin", FileAccess.READ)
+		if not layer_stream: return false
 	scale_m = root.scale
 	for part in root.rings:
 		var polygon = []
@@ -62,6 +68,16 @@ func cell(id):
 	stream.seek(int(r[0]))
 	var block = stream.get_buffer(int(r[1])).decompress(int(r[2]), FileAccess.COMPRESSION_DEFLATE)
 	return JSON.parse_string(block.get_string_from_utf8())
+
+# Optional companion stream. Old five-array cells and projects remain readable.
+func district_data(id: Vector2i) -> Dictionary:
+	if not layer_stream: return {}
+	var r=layers.get("%d,%d"%[id.x,id.y])
+	if r==null: return {}
+	layer_stream.seek(int(r[0]))
+	var block=layer_stream.get_buffer(int(r[1])).decompress(int(r[2]), FileAccess.COMPRESSION_DEFLATE)
+	var parsed=JSON.parse_string(block.get_string_from_utf8())
+	return parsed if parsed is Dictionary else {"failed":true}
 
 # Same diagonal and interpolant as the terrain triangles.
 func altitude(p: Vector2) -> float:

@@ -23,11 +23,15 @@ def bake(out):
         cx,cy=256+r*math.cos(a),256+r*math.sin(a)
         shade=rnd.randint(85,164)+int((256-cy)*.14)
         draw.line((256,268,cx,cy),(48,154,35),2)
-        for j in range(80):
+        for j in range(69):
             theta=rnd.random()*math.tau
             d=math.sqrt(rnd.random())*rnd.uniform(27,57)
             u=cx+math.cos(theta)*d
             v=cy+math.sin(theta)*d
             value=shade+rnd.randrange(-39,48)
-            draw.ellipse((u-4,v-3,u+4,v+4),(value,248,value))
+            # Offset sprays break up the previous solid, circular outline.
+            w, h = rnd.uniform(2.6, 5.3), rnd.uniform(1.5, 3.6)
+            draw.ellipse((u-w,v-h,u+w,v+h),(value,248,value))
+            draw.line((u, v, u+math.cos(theta)*6.5, v+math.sin(theta)*6.5),
+                      (value+21, 233, value), 2)
     leaf.save(out/'crown.bin',format='JPEG',quality=93,subsampling=0)

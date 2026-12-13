@@ -54,6 +54,8 @@ func setup(source):
 	lowrise.setup(region)
 	seams.setup(region)
 	mat.shader=preload("res://art/city.gdshader")
+	var shade=region.texture("shade")
+	if shade: mat.set_shader_parameter("shade_map",shade)
 	for name_ in ["asphalt","grass","concrete"]:
 		var complete=true
 		for suffix in ["_diff","_rough","_nor_gl"]:
@@ -153,7 +155,8 @@ func pump():
 		var id=queue.pop_front()
 		var distant=(Vector2(id)*256+Vector2(128,128)).distance_squared_to(anchor)>FULL_DISTANCE*FULL_DISTANCE
 		var data=region.cell(id)
-		if data==null:
+		var layer:Dictionary=region.district_data(id)
+		if data==null or layer.has("failed"):
 			failure=true
 			continue
 		if loaded.has(id): loaded[id].node.queue_free()
@@ -255,6 +258,7 @@ func pump():
 			Schools.scene_trees(id,poses,region,entry.solids)
 			district.greens(id,data[2])
 		green.populate(id,entry,region,district,data[2],quality)
+		green.extend_groves(id,entry,region,district,layer,quality,air_strips,poses)
 		for row in data[2]:
 			if row[2]<0 and (district.clearance(Vector2(row[0],row[1])) or OtradnoyeSouth.clearance(Vector2(row[0],row[1])) or Schools.clearance(Vector2(row[0],row[1])) or FlightPads.clear_trees(air_strips,Vector2(row[0],row[1]))): continue
 			var h=absf(row[2])
