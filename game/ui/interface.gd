@@ -11,6 +11,7 @@ signal online_join_requested(nick: String, code: String)
 signal online_leave_requested()
 var session_menu=preload("res://ui/session_menu.gd").new()
 var mode_switch:Button
+var resume_button:Button
 var roster:Label
 var online_code=""
 var online_players:Array=[]
@@ -176,6 +177,7 @@ func setup(game):
 		button(zoom_box,s,zoom_map.bind(s))
 	banner=label(map_screen,"  Карта СВАО    /    Выбор места старта  ",15,PAPER,true)
 	mode_switch=button(map_screen,"Режимы",open_modes)
+	resume_button=button(map_screen,"В игру   ·   M",root.resume_from_map,true)
 	add_child(session_menu)
 	session_menu.setup(self)
 	session_menu.hide()
@@ -264,6 +266,7 @@ func setup(game):
 
 func open_modes():
 	if root.active: root.show_map()
+	root.discard_walk()
 	map_screen.hide()
 	session_menu.show()
 	session_menu.show_landing()
@@ -354,15 +357,14 @@ func walk(key):
 
 func start_mall(route):
 	atlas.choose(6)
-	root.mall.requested=route
-	submit()
+	submit(route)
 
-func submit():
+func submit(route:=""):
 	if not lat.text.is_valid_float() or not lon.text.is_valid_float() or absf(lat.text.to_float())>85:
 		info.text="Проверьте широту и долготу"
 		return
 	var pos=root.region.project(lon.text.to_float(),lat.text.to_float())
-	if pick(pos): root.enter(pos)
+	if pick(pos): root.enter(pos,route)
 
 func choice(v,key,title,items,index):
 	var row=HBoxContainer.new()
@@ -390,6 +392,10 @@ func save_color(reset):
 	root.city.paint(selected,"" if reset else color.color.to_html(false))
 	hud.get_node("Facade").hide()
 
+func update_map_actions():
+	resume_button.visible=root.map_paused
+	banner.visible=map_screen.size.x>840 and not root.map_paused
+
 func layout():
 	var size=get_viewport().get_visible_rect().size
 	var w=size.x
@@ -408,7 +414,8 @@ func layout():
 		rect(atlas,354,0,w-354,h)
 	rect(zoom_box,w-85,22,62,145)
 	rect(mode_switch,w-135,171,112,39)
-	banner.visible=w>840
+	update_map_actions()
+	rect(resume_button,16 if small else 376,22,140,47)
 	rect(banner,380,22,300,42)
 	rect(status,16,15,200,40)
 	rect(stats,16,66,294,100)

@@ -207,6 +207,17 @@ func run():
 			g.fly()
 			g.vehicle()
 			if not require(g.driving,"car spawn"):return
+			var parked_at:Vector2=g.p
+			var loaded_cell=g.city.loaded.values()[0].node
+			var previous_start:int=g.started
+			g.show_map()
+			g.ui.atlas.choose(6)
+			await process_frame
+			if not require(not g.active and g.map_paused and g.ui.resume_button.is_visible_in_tree(),"map pauses current trip"):return
+			g.ui.resume_button.pressed.emit()
+			if not require(g.active and g.driving and g.p==parked_at and g.started==previous_start
+				and is_instance_valid(loaded_cell) and not loaded_cell.is_queued_for_deletion(),
+				"resume keeps vehicle, location and loaded cells even after a map selection"):return
 			g.reset_car()
 			g.vehicle()
 			g.remove_car()

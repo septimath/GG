@@ -27,6 +27,8 @@ var drivetrain=preload("res://world/driving.gd").new()
 var lamp=SpotLight3D.new()
 var audio=AudioStreamPlayer.new()
 var active=false
+var map_paused:=false
+var recapture_mouse:=false
 var flying=false
 var driving=false
 var third=false
@@ -123,9 +125,7 @@ func _ready():
 			ui.aircraft_picker.select(craft)
 			plane.quick_start(self,craft)
 		elif fragment in ["#mall","#foodcourt"]:
-			mall.requested=fragment
-			ui.atlas.choose(6)
-			ui.submit()
+			ui.start_mall(fragment)
 		elif fragment=="#greenpark-35":
 			var street:Vector2=region.project(37.625335,55.853471)
 			if ui.pick(street):
@@ -217,7 +217,9 @@ func release():
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	if active: tell("Щёлкните, чтобы продолжить  ·  F2  настройки")
 
-func enter(pos):
+func enter(pos,route:=""):
+	discard_walk()
+	mall.requested=route
 	plane.pilot_fall.cancel()
 	p=pos
 	lift=0.
@@ -248,7 +250,9 @@ func enter(pos):
 	frame_time=0
 	ui.hud.show()
 	ui.map_screen.hide()
+	ui.atlas.dragging=false
 	ui.options.hide()
+	ui.panel.show()
 	ui.transport_picker.dismiss()
 	refresh()
 	camera()
@@ -262,25 +266,55 @@ func refresh():
 	city.update_area(p)
 
 func show_map():
+	if not active: return
+	# Freeze simulation and the 3D pass, but keep the scene and network alive.
+	map_paused=true
+	active=false
+	recapture_mouse=Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+	release()
+	if audio.playing: audio.stream_paused=true
+	get_viewport().disable_3d=true
 	ui.transport_picker.dismiss()
+	ui.options.hide()
+	ui.panel.show()
+	ui.hud.get_node("Facade").hide()
+	ui.hud.hide()
+	ui.map_screen.show()
+	ui.update_map_actions()
+	ui.pick(p)
+	ui.atlas.center=p.clamp(-region.HALF,region.HALF)
+	ui.atlas.queue_redraw()
+	print("EW MAP ",region.geo(p))
+
+func resume_from_map():
+	if not map_paused or not ui.map_screen.visible: return
+	map_paused=false
+	ui.atlas.dragging=false
+	ui.map_screen.hide()
+	ui.hud.show()
+	get_viewport().disable_3d=false
+	audio.stream_paused=false
+	frame_time=0
+	active=true
+	if recapture_mouse: Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+	print("EW RESUME ",p)
+
+# Only an explicit new destination or a return to the mode picker ends a walk.
+func discard_walk():
+	if not map_paused: return
+	map_paused=false
+	get_viewport().disable_3d=false
+	audio.stream_paused=false
+	ui.update_map_actions()
 	mall.close(self)
 	lawn.hide()
 	contacts.hide()
 	contacts.last_cell=Vector2i.MAX
 	plane.stop(self)
-	active=false
 	remove_car()
-	release()
 	avatar.hide()
 	traffic.clear()
 	city.reset()
-	ui.hud.hide()
-	ui.hud.get_node("Facade").hide()
-	ui.map_screen.show()
-	ui.pick(p)
-	ui.atlas.center=p
-	ui.atlas.queue_redraw()
-	print("EW MAP ",region.geo(p))
 
 func menu(on):
 	print("EW SETTINGS MENU ",on)
@@ -506,6 +540,10 @@ func axis(plus,minus):
 	return float(held(plus))-float(held(minus))
 
 func _input(e):
+	if map_paused and e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_M:
+		resume_from_map()
+		get_viewport().set_input_as_handled()
+		return
 	if not active: return
 	if e is InputEventKey and e.pressed and not e.echo:
 		var k=e.physical_keycode
@@ -533,7 +571,10 @@ func _input(e):
 			configure("quality")
 			tell("Графика   ·   "+ui.quality.get_item_text(preset))
 			return
-		if k==KEY_M: show_map();return
+		if k==KEY_M:
+			show_map()
+			get_viewport().set_input_as_handled()
+			return
 		if k==KEY_F3:
 			ui.stats.visible=not ui.stats.visible
 			get_viewport().set_input_as_handled()
