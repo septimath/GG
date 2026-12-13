@@ -2,7 +2,7 @@ extends CanvasLayer
 const Atlas=preload("res://ui/atlas.gd")
 const Glass=preload("res://ui/glass.gd")
 const BG=Color.WHITE
-const CARD=Color("ffffff80")
+const CARD=Color("ffffff70")
 const MINT=Glass.ACCENT
 const MUTED=Glass.MUTED
 const PAPER=Glass.INK
@@ -83,7 +83,7 @@ func button(parent,title,action,primary=false):
 	if primary or floating: b.add_theme_font_override("font",semibold)
 	if floating: Glass.instrument(b)
 	for state in ["normal","hover","pressed","focus"]:
-		var bg=Color("09736aef") if primary else (Color("f4fffc14") if floating else CARD)
+		var bg=Color("2c3238dc") if primary else (Color("ffffff0a") if floating else CARD)
 		if state=="hover": bg=bg.lightened(.15) if primary else Color("ffffff4f" if floating else "ffffffe0")
 		if state=="pressed": bg=bg.darkened(.10)
 		b.add_theme_stylebox_override(state,Glass.surface(bg,18 if primary or floating else 14,8,4 if primary or floating else 2))
@@ -94,7 +94,7 @@ func button(parent,title,action,primary=false):
 
 func column(scroll):
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	Glass.behind(scroll,26.,Color("f0fffbab"))
+	Glass.behind(scroll,26.,Color("ffffff90"))
 	scroll.add_theme_stylebox_override("panel",Glass.surface(Color("ffffff0c"),26,19,9))
 	var v=VBoxContainer.new()
 	v.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -110,7 +110,7 @@ func setup(game):
 	semibold.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("weight"):650.}
 	typeface.set_stylebox("scroll","VScrollBar",StyleBoxEmpty.new())
 	for state in ["grabber","grabber_highlight","grabber_pressed"]:
-		var grab:=Glass.surface(Color("27576f45"),4,3)
+		var grab:=Glass.surface(Color("242a3045"),4,3)
 		grab.set_border_width_all(0)
 		typeface.set_stylebox(state,"VScrollBar",grab)
 	for screen in [session_menu,map_screen,hud]: screen.theme=typeface
@@ -394,11 +394,11 @@ func choice(v,key,title,items,index):
 	sel.select(index)
 	sel.focus_mode=Control.FOCUS_NONE
 	for state in ["normal","hover","focus","pressed"]:
-		sel.add_theme_stylebox_override(state,style(CARD if state=="normal" else Color("f2fffaff"),14,7))
+		sel.add_theme_stylebox_override(state,style(CARD if state=="normal" else Color("ffffffef"),14,7))
 		sel.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",PAPER)
 	sel.add_theme_constant_override("modulate_arrow",1)
 	var popup:=sel.get_popup()
-	popup.add_theme_stylebox_override("panel",style(Color("edfff9f9"),16,10))
+	popup.add_theme_stylebox_override("panel",style(Color("fafafaf9"),16,10))
 	popup.add_theme_stylebox_override("hover",Glass.surface(Color("ffffffcf"),10,6))
 	popup.add_theme_color_override("font_color",PAPER)
 	popup.add_theme_color_override("font_hover_color",MINT)

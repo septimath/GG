@@ -39,10 +39,9 @@ void fragment() {
 	float shine=clamp(.5-.33*n.x-.42*n.y,0.,1.);
 	vec2 uv=SCREEN_UV-n*SCREEN_PIXEL_SIZE*(edge*10.);
 	vec3 under=frost(uv,SCREEN_PIXEL_SIZE*(4.2-3.3*edge));
-	vec3 tint=mix(vec3(.60,.891,1.),vec3(.714,1.,.805),smoothstep(.14,1.2,UV.x+UV.y*.33));
 	float glaze=smoothstep(.0,.96,1.-UV.y+.12*sin(UV.x*4.));
-	vec3 col=mix(under,mix(tint,vec3(1.),.2+.52*glaze),.68+.1*glaze);
-	col+=vec3(.08,.105,.105)*edge+vec3(.14)*shine*edge*edge;
+	vec3 col=mix(under,vec3(1.),.48+.14*glaze);
+	col+=vec3(.105)*edge+vec3(.14)*shine*edge*edge;
 	col=mix(col,vec3(1.),(.43+.54*shine)*(1.-smoothstep(.4,1.5,abs(d+1.))));
 	COLOR=vec4(col,1.-smoothstep(-.90,.15,d));
 }

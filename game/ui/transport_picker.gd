@@ -20,7 +20,7 @@ var count:=0
 
 func setup(interface_ui) -> void:
 	ui=interface_ui
-	color=Color("0f304259")
+	color=Color("17191d48")
 	mouse_filter=Control.MOUSE_FILTER_STOP
 	add_child(card)
 	stack=ui.column(card)
@@ -76,7 +76,7 @@ func redraw_rows() -> void:
 		row.text="%02d   %s   /   %s"%[i+1,names[i],notes[i]]
 		row.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		var chosen:=i==selection
-		var bg:Color=Color("076d61e5") if chosen else ui.CARD
+		var bg:Color=Color("292e34da") if chosen else ui.CARD
 		for state in ["normal","hover","pressed","focus"]:
 			row.add_theme_stylebox_override(state,ui.style(bg if state=="normal" else bg.lightened(.12),0,7))
 			row.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",ui.BG if chosen else ui.PAPER)

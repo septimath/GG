@@ -3,9 +3,7 @@ extends Control
 const FONT=preload("res://ui/golos/GolosText.ttf")
 const Glass=preload("res://ui/glass.gd")
 const INK=Glass.INK
-const DIM=Color("305365")
-const MINT=Color("006b53")
-const BLUE=Color("03577d")
+const DIM=Color("2b2d30")
 const ORIGIN=Vector2(90,91)
 const PANEL_SIZE=Vector2(344,92)
 var bold:=FontVariation.new()
@@ -57,15 +55,15 @@ func caption(x:float,y:float,value:String,fs:int,tint:Color,heavy:=false,centere
 	if centered: x-=face.get_string_size(value,0,-1,fs).x*.5
 	draw_string(face,Vector2(x,y).round(),value,0,-1,fs,tint)
 
-func readout(y:float,label:String,value:String,tint:=INK):
+func readout(y:float,label:String,value:String):
 	caption(200,y,label,13,DIM)
-	caption(331-bold.get_string_size(value,0,-1,14).x,y,value,14,tint,true)
+	caption(331-bold.get_string_size(value,0,-1,14).x,y,value,14,INK,true)
 
 func _draw():
 	draw_arc(ORIGIN,84,PI,TAU,90,Color("ffffffcc"),5.,true)
-	draw_arc(ORIGIN,84,PI,TAU,90,Color("40869166"),3.,true)
+	draw_arc(ORIGIN,84,PI,TAU,90,Color("22252946"),3.,true)
 	var angle:=PI+PI*clampf(float(kmh)/limit,0.,1.)
-	if kmh>0: draw_arc(ORIGIN,84,PI,angle,64,Color("00a882"),4.,true)
+	if kmh>0: draw_arc(ORIGIN,84,PI,angle,64,Color("333639"),4.,true)
 	for i in 31:
 		var dir:=Vector2.from_angle(PI+PI*i/30.)
 		var major:=i%5==0
@@ -78,15 +76,15 @@ func _draw():
 	var tail:=ORIGIN+needle*37
 	var edge:=needle.orthogonal()*2.5
 	draw_line(tail,tip,Color("ffffffcf"),5.,true)
-	draw_colored_polygon(PackedVector2Array([tail-edge,tail+edge,tip]),BLUE)
-	draw_line(tail,tip,BLUE,1.6,true)
+	draw_colored_polygon(PackedVector2Array([tail-edge,tail+edge,tip]),INK)
+	draw_line(tail,tip,INK,1.6,true)
 	draw_circle(tip,3.4,Color.WHITE,true,-1,true)
-	draw_circle(tip,2.25,MINT,true,-1,true)
+	draw_circle(tip,2.25,INK,true,-1,true)
 	caption(90,72,str(kmh),25,INK,true,true)
-	caption(90,86,"км/ч",12,MINT,true,true)
+	caption(90,86,"км/ч",12,INK,true,true)
 
 	var rate:="%+.1f м/с"%climb if absf(climb)<100. else "%+d м/с"%roundi(climb)
 	readout(22,"Высота","%d м"%altitude)
-	readout(42,"Верт. ск.",rate,MINT if climb>=0. else BLUE)
+	readout(42,"Верт. ск.",rate)
 	readout(62,"Курс","%03d°"%course)
-	readout(82,status,"%d%%"%power,MINT if status=="Форсаж" else INK)
+	readout(82,status,"%d%%"%power)

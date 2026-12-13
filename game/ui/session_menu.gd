@@ -3,8 +3,8 @@ extends Control
 const Glass=preload("res://ui/glass.gd")
 const INK=Glass.INK
 const PAPER=Color("ffffff52")
-const SECONDARY=Color("f4fffb9c")
-const PRIMARY=Color("08756ded")
+const SECONDARY=Color("ffffff8c")
+const PRIMARY=Color("33474be5")
 const BROWN=Color("9b2949")
 var sheet:ColorRect
 var subtitle:Label
@@ -42,7 +42,7 @@ func setup(owner_ui) -> void:
 	sky.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(sky)
 	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	sheet=Glass.pane(self,34.,Color("f7fffc78"))
+	sheet=Glass.pane(self,34.,Color("ffffff61"))
 	add_child(scroller)
 	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	scroller.follow_focus=true
@@ -147,7 +147,7 @@ func tile(friends:bool,caption:String,help:String,routine:Callable) -> void:
 	focus.set_border_width_all(2)
 	b.add_theme_stylebox_override("focus",focus)
 	pair.add_child(b)
-	var glass:=Glass.pane(b,30.,Color("eefee85b") if friends else Color("effaff65"))
+	var glass:=Glass.pane(b,30.,Color("ffffff50"))
 	glass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var content:=Control.new()
 	content.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -167,8 +167,8 @@ func draw_tile(b:Control,friends:bool,caption:String,help:String) -> void:
 	var small:=b.size.y<160.
 	var pad:=20. if small else 29.
 	var center:=Vector2(pad+24,pad+21)
-	var ink:=Color("087255") if friends else Color("186792")
-	var glow:=Color("cdffceef") if friends else Color("cef8fff0")
+	var ink:=Glass.INK
+	var glow:=Color("ffffff85")
 	b.draw_circle(center,25,glow,true,-1,true)
 	b.draw_circle(center,25,Color("ffffffdd"),false,1.3,true)
 	var person:=center+Vector2(-4 if friends else 0,-5)
@@ -211,7 +211,7 @@ func action(parent:Control,value:String,routine:Callable,fill:Color) -> Button:
 			decoration.shadow_offset=Vector2(0,3)
 		b.add_theme_stylebox_override(state,decoration)
 		b.add_theme_color_override("font_"+state+"_color" if state!="normal" else "font_color",Color.WHITE if fill==PRIMARY else INK)
-	b.add_theme_color_override("font_disabled_color",Color("516e7c"))
+	b.add_theme_color_override("font_disabled_color",Color("545b60"))
 	b.pressed.connect(routine)
 	parent.add_child(b)
 	return b

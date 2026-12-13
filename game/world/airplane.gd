@@ -44,7 +44,6 @@ var impact=false
 var wall_impact:=false
 var impact_point:=Vector2.ZERO
 var crash_fx:Node3D
-var briefing=""
 var road_landing:Dictionary={}
 var road_phase=0 # 1: fly to entry, 2: descend along road, 3: ground rollout
 var road_elapsed=0.
@@ -168,7 +167,7 @@ func start_road_approach(g):
 		g.tell("Самолёт уже на земле")
 		return
 	if road_phase in [1,2]:
-		g.tell("Заход на дорогу  ·  W — отменить")
+		g.tell("Заход на дорогу")
 		return
 	road_landing=road_plan(g)
 	if road_landing.is_empty():
@@ -180,7 +179,7 @@ func start_road_approach(g):
 	road_entry_ready=false
 	assistance=0
 	throttle=.22
-	g.tell("Быстрая посадка ×3  ·  W или X — отменить")
+	g.tell("Быстрая посадка ×3")
 	print("EW ROAD approach ",road_landing.p)
 
 func cancel_road(g,message:String):
@@ -233,7 +232,7 @@ func route_to_road(g,dt:float,jet:bool):
 			target_speed=14. if jet else 12.
 		if remain<ROAD_ENTRY+15. and remain>ROAD_ENTRY-28. and absf(cross)<12. and absf(angle_difference(g.yaw,road_heading))<.5 and absf(position.y-entry_y)<19.:
 			road_phase=2
-			g.tell("Посадка ×3  ·  W или X — отменить")
+			g.tell("Посадка ×3")
 	else:
 		var corrected=d*21.-d.orthogonal()*clampf(cross,-20.,20.)*.72
 		aim_heading=atan2(-corrected.x,-corrected.y)
@@ -332,7 +331,7 @@ func board(g,returning:=true):
 		g.pitch=0.
 		g.lift=0.
 		g.vertical=0.
-		g.tell("E  ·  Выйти из кабины")
+		g.ui.note.hide()
 		print("EW PLANE on parked ",g.p)
 
 func exit_here(g):
@@ -349,7 +348,7 @@ func exit_here(g):
 		# Preserve the actual altitude as well as XZ when switching to free flight.
 		g.flying=true
 		g.lift=maxf(0.,position.y-g.region.altitude(here))
-		g.tell("Свободный полёт   ·   F перейти к ходьбе")
+		g.tell("Свободный полёт")
 		return
 	parked=true
 	speed=0.
@@ -373,7 +372,7 @@ func exit_here(g):
 		break
 	g.helipad=deck
 	if not deck.is_empty(): g.lift=deck.asl-g.region.altitude(g.p)
-	g.tell("E  ·  Снова сесть в кабину")
+	g.ui.note.hide()
 
 func stop(g):
 	cabin.hide_panel()
@@ -429,13 +428,7 @@ func reset(g,approach=false):
 	floor_y=get_floor(g,g.p)
 	position=Vector3(g.p.x,floor_y+g.lift,g.p.y)
 	basis=attitude
-	if approach:
-		briefing="Посадка  ·  W — прервать"
-	elif helicopter:
-		briefing=launch_name+"  ·  W/S высота  ·  Стрелки вверх и вниз — ход  ·  A/D поворот\nZ/C вбок  ·  Пробел тормоз  ·  L к площадке  ·  E выход"
-	else:
-		briefing=launch_name+"  ·  W — взлёт  ·  Вниз: нос вверх  ·  Вверх: нос вниз  ·  A/D крен  ·  E выход"
-	if selected==1 and not approach: briefing+="  ·  Shift — форсаж"
+	g.ui.note.hide()
 	print("EW PLANE ", "approach" if approach else "ready")
 
 func landing_roof(q:Vector2)->Dictionary:
@@ -478,9 +471,6 @@ func key(g,k):
 		KEY_F,KEY_G: g.tell("E — выйти из кабины")
 
 func tick(g,dt):
-	if not briefing.is_empty():
-		g.tell(briefing)
-		briefing=""
 	var power=g.axis(KEY_W,KEY_S)
 	var pitch_input:float=g.axis(KEY_DOWN,KEY_UP)
 	if selected==0: pitch_input+=g.axis(KEY_SPACE,KEY_SHIFT)
@@ -506,7 +496,7 @@ func tick(g,dt):
 			if selected!=2 and crash_in_air(g,position):
 				return
 			reset(g)
-			briefing="Возврат к месту старта   ·   W — взлёт"
+			g.tell("Возврат к месту старта")
 			break
 	var visual_turn=clampf(yaw_rate*.34+turn*.45,-1.,1.) if selected==2 else (turn if not grounded else roll_input)
 	models[selected].animate(dt,travel_speed(),throttle,visual_turn,-speed/HELI_MAX if selected==2 else pitch_input)
@@ -582,7 +572,6 @@ func fixed_wing_step(g,dt,power,pitch_input,roll_input,turn,boost_requested):
 		if speed>=rotation_speed and throttle>.56:
 			grounded=false
 			assistance=1
-			g.tell("A/D — бочка  ·  Пробел — петля  ·  X — горизонт  ·  L — посадка"+("  ·  Shift — форсаж" if jet else ""))
 			print("EW PLANE airborne")
 	var sink=0.
 	if not grounded:
@@ -647,7 +636,7 @@ func fixed_wing_step(g,dt,power,pitch_input,roll_input,turn,boost_requested):
 		throttle=0.
 		next_y=floor_y
 		rates=Vector3.ZERO
-		g.tell("Мягкая посадка   ·   W — взлететь   ·   R — к старту   ·   E — выйти")
+		g.tell("Мягкая посадка")
 		if road_touchdown:
 			road_phase=3
 			print("EW ROAD landed ",target)
@@ -718,7 +707,7 @@ func helicopter_step(g,dt,power,pitch_input,roll_input,turn):
 			impact=true
 			return
 		if not grounded:
-			g.tell("Вертолёт сел  ·  W — взлететь  ·  E — выйти")
+			g.tell("Вертолёт сел")
 			print("EW HELI landed")
 		y=floor_y
 		grounded=true

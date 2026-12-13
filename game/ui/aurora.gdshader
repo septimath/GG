@@ -45,5 +45,5 @@ void fragment() {
 	col=rim(col,slope+.083+.048*sin(9.*p.x),vec3(.62,1.,.76),.42);
 	// Faint dither prevents visible gradient bands in 8-bit web canvases.
 	float grain=fract(52.982*fract(dot(FRAGCOORD.xy,vec2(.06711,.00584))));
-	COLOR=vec4(col+(grain-.5)*.008,1.);
+	COLOR=vec4(mix(col,vec3(.978,.985,.992),.53)+(grain-.5)*.008,1.);
 }

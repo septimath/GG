@@ -1,10 +1,9 @@
 extends RefCounted
 
-const INK=Color("103349")
-const MUTED=Color("365e70")
-const ACCENT=Color("086d62")
+const INK=Color("191c20")
+const MUTED=Color("42484d")
+const ACCENT=Color("333e43")
 const LIGHT=Color("ffffff85")
-const CYAN=Color("cff6ff")
 
 static func surface(fill:Color,radius:int,pad:int,shadow:=0)->StyleBoxFlat:
 	var s:=StyleBoxFlat.new()
@@ -12,9 +11,9 @@ static func surface(fill:Color,radius:int,pad:int,shadow:=0)->StyleBoxFlat:
 	s.set_corner_radius_all(radius)
 	s.set_content_margin_all(pad)
 	s.set_border_width_all(1)
-	s.border_color=Color("ffffff93") if fill.get_luminance()>.4 else Color("f5faff54")
+	s.border_color=Color("ffffff93") if fill.get_luminance()>.4 else Color("ffffff54")
 	if shadow:
-		s.shadow_color=Color("114c6924")
+		s.shadow_color=Color("15222e24")
 		s.shadow_size=shadow
 		s.shadow_offset=Vector2(0,shadow*.57)
 	return s
@@ -40,7 +39,7 @@ static func sync_extent(body:ColorRect):
 	body.material.set_shader_parameter("extent",body.size)
 
 # Keep glass outside ScrollContainer clipping and below its interactive content.
-static func behind(target:Control,radius:=24.,tint:=Color("f2fffbc4")):
+static func behind(target:Control,radius:=24.,tint:=Color("ffffffa1")):
 	var parent:Control=target.get_parent()
 	var backing:=pane(parent,radius,tint,4.1)
 	parent.move_child(backing,target.get_index())
@@ -70,14 +69,14 @@ static func instrument(parent:Control,radius:=20.,semicircle:=false)->ColorRect:
 
 static func edit(field:LineEdit,pad:=10):
 	field.add_theme_stylebox_override("normal",surface(Color("ffffff8a"),14,pad))
-	field.add_theme_stylebox_override("read_only",surface(Color("edfaff9e"),14,pad))
+	field.add_theme_stylebox_override("read_only",surface(Color("ffffff78"),14,pad))
 	var focus:=surface(Color.TRANSPARENT,14,pad)
 	focus.draw_center=false
 	focus.set_border_width_all(2)
-	focus.border_color=Color("20a598cf")
+	focus.border_color=Color("333b42bf")
 	field.add_theme_stylebox_override("focus",focus)
 	field.add_theme_color_override("font_color",INK)
 	field.add_theme_color_override("font_uneditable_color",INK)
-	field.add_theme_color_override("font_placeholder_color",Color("4b6b7b"))
+	field.add_theme_color_override("font_placeholder_color",Color("535b62"))
 	field.add_theme_color_override("caret_color",INK)
-	field.add_theme_color_override("selection_color",Color("7fe0ce93"))
+	field.add_theme_color_override("selection_color",Color("b3c1c993"))

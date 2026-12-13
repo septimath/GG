@@ -4,7 +4,7 @@ render_mode unshaded;
 uniform sampler2D behind : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform vec2 extent=vec2(400.,220.);
 uniform float radius=28.;
-uniform vec4 tint : source_color=vec4(.95,.98,1.,.4);
+uniform vec4 tint : source_color=vec4(1.,1.,1.,.34);
 uniform float frost=3.8;
 uniform float hover=0.;
 
@@ -26,9 +26,9 @@ void fragment() {
 	glass=mix(glass,tint.rgb,tint.a+.075*hover);
 	float reflectance=.5+.5*dot(normal,vec2(-.615,-.788));
 	float sheen=pow(max(0.,1.-abs(UV.x-UV.y*.58-.15-.03*sin(TIME*.64))),5.);
-	glass+=vec3(.052,.05,.065)*sheen+vec3(.022,.045,.06)*edge;
+	glass+=vec3(.055)*sheen+vec3(.045)*edge;
 	glass=mix(glass,vec3(1.),(.06+.14*reflectance)*edge+.09*(1.-UV.y));
-	glass+=vec3(.07,.065,.085)*fresnel*reflectance;
+	glass+=vec3(.075)*fresnel*reflectance;
 	float specular=1.-smoothstep(.45,1.6,abs(d+1.1));
 	glass=mix(glass,vec3(1.),specular*(.26+.68*reflectance));
 	COLOR=vec4(glass,1.-smoothstep(-.85,.15,d));
