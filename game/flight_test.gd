@@ -160,6 +160,48 @@ func verify_boost(g,a):
 	print("EW JET BOOST OK ",roundi(top*3.6)," km/h, ",traversed.size()," streamed cells")
 	return true
 
+func verify_helicopter(g,a):
+	# High above the test strip. Exercise the full input path, diagonal limit,
+	# hover braking and independent lateral/yaw commands at several rates.
+	for dt in [1./120.,1./60.,.05,.085]:
+		g.p=a.launch
+		a.grounded=false
+		g.yaw=0.
+		g.lift=230.
+		a.position=Vector3(g.p.x,a.get_floor(g,g.p)+g.lift,g.p.y)
+		a.attitude=Basis.IDENTITY
+		a.speed=0.
+		a.lateral_speed=0.
+		key(KEY_UP,true)
+		for i in ceili(4./dt): a.tick(g,dt)
+		if not check(absf(a.speed*3.6-150.)<.01 and not a.impact and g.p.y<a.launch.y-85.,"150 km/h forward at dt "+str(dt)): return false
+		key(KEY_E,true)
+		var peak=0.
+		for i in ceili(1.3/dt):
+			a.tick(g,dt)
+			peak=maxf(peak,a.travel_speed())
+		if not check(peak*3.6<150.01 and a.lateral_speed>10. and absf(g.yaw)<.001,"diagonal speed cap and independent strafe"): return false
+		key(KEY_E,false)
+		key(KEY_UP,false)
+		key(KEY_SPACE,true)
+		for i in ceili(1.35/dt): a.tick(g,dt)
+		key(KEY_SPACE,false)
+		var here:Vector2=g.p
+		var altitude:float=a.position.y
+		key(KEY_A,true)
+		for i in ceili(.65/dt): a.tick(g,dt)
+		key(KEY_A,false)
+		if not check(g.yaw>.86 and a.travel_speed()<.001 and g.p==here and absf(altitude-a.position.y)<.001,"stationary hover and yaw"): return false
+		key(KEY_DOWN,true)
+		for i in ceili(2./dt): a.tick(g,dt)
+		key(KEY_DOWN,false)
+		if not check(a.speed<0. and a.speed>=-18.01,"controlled reverse"): return false
+		press(KEY_X)
+		for i in ceili(1./dt): a.tick(g,dt)
+		if not check(a.travel_speed()<.001 and a.yaw_rate==0. and not a.hover_brake,"X returns to hover"): return false
+	print("EW HELI CONTROL OK 150 km/h, 4 frame rates")
+	return true
+
 func run():
 	var g=load("res://main.tscn").instantiate()
 	root.add_child(g)
@@ -236,12 +278,17 @@ func run():
 		press(KEY_L)
 		if not check(a.road_phase==1,"restart road approach"): return
 		var road:Vector2=a.road_landing.p
+		var elapsed=0.
 		for i in 3000:
 			var before:Vector2=g.p
 			a.step(g,.02,0.,0.,0.,0.)
+			elapsed+=.02
 			if not check(not a.impact and before.distance_to(g.p)<6.,"continuous road approach "+str([kind,g.p,g.lift])): return
 			if a.grounded and a.speed<.01: break
 		if not check(a.grounded and a.speed<.01 and g.lift<.01 and a.road_phase==3 and g.p.distance_to(road)<31. and g.p.distance_to(a.launch)>40.,"road touchdown away from original pad"): return
+		var baseline:float=[30.52,26.66][kind]
+		print("EW ROAD TIME ",kind," ",snappedf(elapsed,.01)," seconds")
+		if not check(absf(elapsed*3.-baseline)<1.5,"road assistance timing including rollout"): return
 	a.select(g,2)
 	if not check(await start(g) and a.selected==2 and g.p.distance_to(roof.p)<.01 and a.launch_name==roof.name,"nearest rooftop from original walking origin"): return
 	if not check(absf(a.position.y-(roof.asl+a.HUBS[2]))<.02 and g.lift<.01,"roof is absolute surface, not terrain + roof"): return
@@ -249,6 +296,10 @@ func run():
 		a.step(g,.02,1.,0.,0.,0.)
 		if not check(not a.impact,"vertical ascent clearance"): return
 	if not check(not a.grounded and g.p.distance_to(roof.p)<.01 and g.lift>15.,"vertical liftoff"): return
+	if not verify_helicopter(g,a): return
+	a.reset(g)
+	if not check(await start(g),"return to rooftop after controls test"): return
+	for i in 150: a.step(g,.02,1.,0.,0.,0.)
 	for i in 160:
 		a.step(g,.02,0.,-1.,.3,0.)
 	if not check(not a.impact and g.p.distance_to(roof.p)>20.,"helicopter steers and flies forward"): return

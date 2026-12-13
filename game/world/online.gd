@@ -101,7 +101,7 @@ func local_sample(now:float) -> Dictionary:
 			mode="air"
 			model=int(game.plane.selected)
 			direction=game.plane.attitude.get_euler()
-			speed=absf(game.plane.speed)
+			speed=game.plane.travel_speed()
 			air=not game.plane.grounded
 			boost=game.plane.boost>.28
 		elif game.driving:

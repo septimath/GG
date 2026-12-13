@@ -716,6 +716,8 @@ func _process(delta):
 				ui.stats.text+="\nТангаж  %+.1f°    ·    Над землёй  %.1f м"%[rad_to_deg(asin(clampf(-plane.attitude.z.y,-1.,1.))),lift]
 				if plane.selected==1:
 					ui.stats.text+="\nСкорость  %d км/ч   ·   Форсаж  %d%%"%[roundi(plane.speed*3.6),roundi(plane.boost*100.)]
+				elif plane.selected==2:
+					ui.stats.text+="\nСкорость  %d км/ч   ·   Вертикаль  %+.1f м/с"%[roundi(plane.travel_speed()*3.6),plane.vertical_speed]
 			print("EW STATS ",ui.stats.text.replace("\n"," "))
 
 # Same fixed view for CI and local profiling. Wall time excludes load and warm-up.

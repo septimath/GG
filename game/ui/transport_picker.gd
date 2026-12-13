@@ -3,7 +3,7 @@ extends ColorRect
 const CARS=["Седан", "Внедорожник", "Спорткар", "Пикап"]
 const CAR_NOTES=["Городской", "Для неровных улиц", "Нитро на Shift", "С открытым кузовом"]
 const AIR=["Кукурузник", "Су-27 · игровой", "Вертолёт"]
-const AIR_NOTES=["Лёгкий биплан", "Форсаж на Shift", "Вертикальный взлёт"]
+const AIR_NOTES=["Лёгкий биплан", "Форсаж на Shift", "Зависание · 150 км/ч"]
 
 var ui
 var card:=ScrollContainer.new()

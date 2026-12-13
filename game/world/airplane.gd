@@ -49,6 +49,15 @@ var road_entry_ready=false
 const ROAD_RADIUS=590.
 const ROAD_ROLLOUT=31.
 const ROAD_ENTRY=165.
+# Only the road pilot and its rollout clock run faster. Keep the exact
+# substeps (including terrain, deck contact and both wingtip probes).
+const ROAD_TIME_SCALE=3
+const HELI_MAX=150./3.6
+const HELI_REVERSE=18.
+const HELI_LATERAL=16.
+var lateral_speed:=0.
+var yaw_rate:=0.
+var hover_brake:=false
 
 
 func _ready():
@@ -168,7 +177,7 @@ func start_road_approach(g):
 	road_entry_ready=false
 	assistance=0
 	throttle=.22
-	g.tell("Заход на ближайшую свободную дорогу  ·  W — отменить")
+	g.tell("Быстрая посадка ×3  ·  W или X — отменить")
 	print("EW ROAD approach ",road_landing.p)
 
 func cancel_road(g,message:String):
@@ -221,7 +230,7 @@ func route_to_road(g,dt:float,jet:bool):
 			target_speed=14. if jet else 12.
 		if remain<ROAD_ENTRY+15. and remain>ROAD_ENTRY-28. and absf(cross)<12. and absf(angle_difference(g.yaw,road_heading))<.5 and absf(position.y-entry_y)<19.:
 			road_phase=2
-			g.tell("Финальный заход  ·  W — отменить")
+			g.tell("Посадка ×3  ·  W или X — отменить")
 	else:
 		var corrected=d*21.-d.orthogonal()*clampf(cross,-20.,20.)*.72
 		aim_heading=atan2(-corrected.x,-corrected.y)
@@ -341,6 +350,9 @@ func reset(g,approach=false):
 	g.lift=15. if approach and helicopter else (6. if approach else 0.)
 	g.vertical=0.
 	vertical_speed=0.
+	lateral_speed=0.
+	yaw_rate=0.
+	hover_brake=false
 	relocate(g)
 	speed=(11. if selected==1 else 9.) if approach and not helicopter else 0.
 	throttle=.18 if approach and not helicopter else 0.
@@ -364,7 +376,7 @@ func reset(g,approach=false):
 	if approach:
 		briefing="Посадка  ·  W — прервать"
 	elif helicopter:
-		briefing=launch_name+"  ·  W/S — высота  ·  Вверх/Вниз — ход  ·  A/D — поворот  ·  L — посадка  ·  B — выход"
+		briefing=launch_name+"  ·  W/S высота  ·  ↑↓ ход  ·  A/D поворот\nQ/E вбок  ·  Пробел тормоз  ·  L к площадке  ·  B выход"
 	else:
 		briefing=launch_name+"  ·  W — взлёт  ·  Вниз: нос вверх  ·  Вверх: нос вниз  ·  A/D крен  ·  B выход"
 	if selected==1 and not approach: briefing+="  ·  Shift — форсаж"
@@ -397,6 +409,11 @@ func key(g,k):
 			else: start_road_approach(g)
 		KEY_X:
 			if not grounded:
+				if selected==2:
+					hover_brake=true
+					assistance=0
+					g.tell("Торможение до зависания")
+					return
 				if road_phase in [1,2]: cancel_road(g,"Заход отменён. Ручное управление")
 				assistance=0
 				attitude=Basis(Vector3.UP,g.yaw)
@@ -416,7 +433,15 @@ func tick(g,dt):
 	var boost_requested:bool=selected==1 and g.held(KEY_SHIFT) and power>=0.
 	var roll_input=g.axis(KEY_A,KEY_D)
 	var turn=g.axis(KEY_Q,KEY_E)
-	if selected==2: turn=clampf(turn+g.axis(KEY_LEFT,KEY_RIGHT),-1.,1.)
+	if selected==2:
+		roll_input=clampf(roll_input+g.axis(KEY_LEFT,KEY_RIGHT),-1.,1.)
+		# A touchscreen has W/S and +/- in place of the arrow cluster.
+		if not g.ui.touch.is_empty() and (g.ui.touch[KEY_W].button_pressed or g.ui.touch[KEY_S].button_pressed or g.ui.touch[KEY_SPACE].button_pressed or g.ui.touch[KEY_SHIFT].button_pressed):
+			pitch_input=clampf(pitch_input-power,-1.,1.)
+			power=g.axis(KEY_SPACE,KEY_SHIFT)
+		elif g.held(KEY_SPACE):
+			hover_brake=true
+			assistance=0
 	# Small steps bound ground penetration even with a slow software renderer.
 	var n=maxi(1,ceili(dt/minf(.025,3.0/maxf(120.,speed+4.))))
 	for i in n:
@@ -427,8 +452,8 @@ func tick(g,dt):
 			reset(g)
 			briefing="Возврат к месту старта   ·   W — взлёт"
 			break
-	var visual_turn=clampf(turn+roll_input,-1.,1.) if selected==2 else (turn if not grounded else roll_input)
-	models[selected].animate(dt,absf(speed),throttle,visual_turn,pitch_input)
+	var visual_turn=clampf(yaw_rate*.34+turn*.45,-1.,1.) if selected==2 else (turn if not grounded else roll_input)
+	models[selected].animate(dt,travel_speed(),throttle,visual_turn,-speed/HELI_MAX if selected==2 else pitch_input)
 	if selected==1: models[selected].set_afterburner(boost)
 	g.cam.fov=lerpf(g.cam.fov,BASE_FOV+10.*boost,1.-exp(-dt*3.8))
 
@@ -465,6 +490,12 @@ func step(g,dt,power,pitch_input,roll_input,turn,boost_requested=false):
 	if selected==2:
 		helicopter_step(g,dt,power,pitch_input,roll_input,turn)
 		return
+	var fast:bool=road_phase!=0 and power<=0. and (road_phase!=3 or speed>0.)
+	for i in (ROAD_TIME_SCALE if fast else 1):
+		fixed_wing_step(g,dt,power,pitch_input,roll_input,turn,boost_requested)
+		if impact or road_phase==0 or (grounded and speed==0.): break
+
+func fixed_wing_step(g,dt,power,pitch_input,roll_input,turn,boost_requested):
 	var jet=selected==1
 	var boosting:bool=jet and boost_requested and not grounded and g.lift>12. and assistance!=2 and road_phase==0
 	boost=move_toward(boost,1. if boosting else 0.,dt*(2.7 if boosting else 4.))
@@ -590,25 +621,43 @@ func step(g,dt,power,pitch_input,roll_input,turn,boost_requested=false):
 		following=following*Basis(Vector3.RIGHT,asin(clampf(-attitude.z.y,-1.,1.))*.65)*Basis(Vector3.BACK,attitude.x.y*.19)
 	chase=chase.slerp(following,1.-exp(-dt*5.5))
 
+func travel_speed() -> float:
+	return Vector2(speed,lateral_speed).length() if selected==2 else absf(speed)
+
 func helicopter_step(g,dt,power,pitch_input,roll_input,turn):
 	if assistance==2 and power>0: assistance=0
-	if assistance==2: power=-.48
-	var yaw_input=clampf(roll_input+turn,-1.,1.)
-	g.yaw+=yaw_input*dt*1.38
+	# A/D yaw and Q/E sideways are independent. Both are body-relative,
+	# so yawing in a hover cannot push the aircraft out of a rooftop circle.
+	if assistance==2:
+		power=-clampf(g.lift*.13,.13,.54)
+		roll_input=0.
+	if hover_brake:
+		power=0.
+		roll_input=0.
+	var yaw_limit=lerpf(2.12,1.20,travel_speed()/HELI_MAX)
+	yaw_rate=move_toward(yaw_rate,0. if grounded else roll_input*yaw_limit,dt*(13. if roll_input==0. else 9.6))
+	g.yaw=wrapf(g.yaw+yaw_rate*dt,-PI,PI)
 	var level=Basis(Vector3.UP,g.yaw)
-	var desired_speed=0. if grounded or assistance==2 else -pitch_input*14.
-	speed=move_toward(speed,desired_speed,dt*11.)
-	if grounded and power<=0.: speed=0.
-	var next=g.p-Vector2(level.z.x,level.z.z)*speed*dt
+	var velocity=Vector2(speed,lateral_speed)
+	var stick=Vector2(-pitch_input*(HELI_MAX if pitch_input<0. else HELI_REVERSE),-turn*HELI_LATERAL)
+	if grounded or assistance==2 or hover_brake: stick=Vector2.ZERO
+	var brake=velocity.dot(stick)<=0. or stick.length_squared()<velocity.length_squared()
+	var accel=34. if hover_brake else (21. if brake else 13.5)
+	velocity=velocity.move_toward(stick.limit_length(HELI_MAX),dt*accel)
+	speed=velocity.x
+	lateral_speed=velocity.y
+	var next=g.p+Vector2(lateral_speed,-speed).rotated(-g.yaw)*dt
 	var roof=landing_roof(next)
 	floor_y=float(roof.asl if not roof.is_empty() else g.region.altitude(next))+HUBS[2]
-	vertical_speed=move_toward(vertical_speed,power*7.3,dt*15.)
+	vertical_speed=move_toward(vertical_speed,power*(10. if power>0. else 8.),dt*(32. if power==0. else 19.))
+	if hover_brake and velocity==Vector2.ZERO and vertical_speed==0. and yaw_rate==0.: hover_brake=false
 	var y=minf(position.y+vertical_speed*dt,floor_y+LIMIT)
+	if y>=floor_y+LIMIT: vertical_speed=0.
 	if y<=floor_y+0.00002 and vertical_speed<=0.:
 		if roof.is_empty():
 			impact=true
 			return
-		if vertical_speed < -6.1 or absf(speed)>4.:
+		if vertical_speed < -6.1 or velocity.length()>4.:
 			impact=true
 			return
 		if not grounded:
@@ -618,6 +667,9 @@ func helicopter_step(g,dt,power,pitch_input,roll_input,turn):
 		grounded=true
 		assistance=0
 		vertical_speed=0.
+		speed=0.
+		lateral_speed=0.
+		yaw_rate=0.
 	else:
 		if grounded: print("EW HELI airborne")
 		grounded=false
@@ -630,14 +682,16 @@ func helicopter_step(g,dt,power,pitch_input,roll_input,turn):
 			if wall and g.region.altitude(q)+maxf(1.,wall[3])>y-.55:
 				impact=true
 				return
-	throttle=move_toward(throttle,0. if grounded else .52+maxf(0.,power)*.36,dt*1.3)
+	throttle=move_toward(throttle,0. if grounded else .48+maxf(0.,power)*.31+.18*travel_speed()/HELI_MAX,dt*1.6)
 	g.p=next
 	g.lift=y-floor_y
 	position=Vector3(next.x,y,next.y)
-	attitude=attitude.slerp(level*Basis(Vector3.RIGHT,-speed*.015)*Basis(Vector3.BACK,yaw_input*.14 if not grounded else 0.),1.-exp(-dt*6.))
+	var bank=clampf(yaw_rate*(.025+.14*absf(speed)/HELI_MAX)-.14*lateral_speed/HELI_LATERAL,-.28,.28)
+	var tilt=-.24*speed/HELI_MAX
+	attitude=attitude.slerp(level*Basis(Vector3.RIGHT,tilt)*Basis(Vector3.BACK,bank),1.-exp(-dt*9.))
 	basis=attitude
 	orbit=move_toward(orbit,0.,dt*.8)
-	chase=chase.slerp(Basis(Vector3.UP,g.yaw+orbit),1.-exp(-dt*5.5))
+	chase=chase.slerp(Basis(Vector3.UP,g.yaw+orbit),1.-exp(-dt*8.))
 
 func camera(g):
 	g.sky.flakes.position=position+Vector3.UP*10.
@@ -653,10 +707,20 @@ func camera(g):
 
 func hud(g):
 	if g.ui.settings.audio and not g.ui.options.visible:
-		g.audio.pitch_scale=.68+.92*throttle+minf(speed,45.)*.012+boost*.28
+		g.audio.pitch_scale=.68+.92*throttle+minf(travel_speed(),45.)*.012+boost*.28
 		if not g.audio.playing: g.audio.play()
 	elif g.audio.playing: g.audio.stop()
 	g.ui.meter.visible=not g.ui.options.visible
-	g.ui.meter.text="  %d км/ч   ·   %d м  "%[roundi(absf(speed)*3.6),roundi(g.lift)]
+	g.ui.meter.text="  %d км/ч   ·   %d м  "%[roundi(travel_speed()*3.6),roundi(g.lift)]
 	if selected==1: g.ui.meter.text+=" ·  "+("ФОРСАЖ  " if boost>.12 else "Shift: форсаж  ")
+	if selected==2:
+		var status="На площадке" if grounded else ("Зависание" if travel_speed()<.2 else "Полёт")
+		if assistance==2: status="Посадка"
+		elif hover_brake: status="Торможение"
+		elif absf(vertical_speed)>.2: status="Вертикаль  %+.1f м/с"%vertical_speed
+		elif absf(lateral_speed)>absf(speed): status="Сдвиг влево" if lateral_speed<0. else "Сдвиг вправо"
+		elif speed<-.2: status="Назад"
+		g.ui.meter.text+=" ·  "+status+"  "
+	elif road_phase>0 and speed>0.:
+		g.ui.meter.text+=" ·  "+["","Заход ×3","Снижение ×3","Пробег ×3"][road_phase]+"  "
 	g.ui.note.position.y=g.ui.hud.size.y-134
