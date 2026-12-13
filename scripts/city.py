@@ -8,6 +8,7 @@ from scipy.ndimage import map_coordinates
 from shapely.geometry import box, shape
 import shapely
 from shapely import affinity
+from atlas_tiles import AtlasTiles
 
 SRC = Path('site/world')
 OUT = Path('game/data')
@@ -142,6 +143,7 @@ def tile(p):
     size = S/16384
     if not district.intersects(box(x-650,y-650,x+size+650,y+size+650)): return
     layers = mapbox_vector_tile.decode(p.read_bytes(), default_options={'y_coord_down':True})
+    atlas_tiles.add(layers, x, y, size, WIDTHS)
     for key in ['landcover','water','building','transportation','poi']:
         if key not in layers: continue
         layer=layers[key]
@@ -194,7 +196,9 @@ mask=ImageDraw.Draw(scatter)
 heights()
 from foliage import bake
 bake(OUT)
+atlas_tiles=AtlasTiles(OUT)
 for p in sorted((SRC/'vector/14').glob('*/*.pbf')): tile(p)
+atlas_tiles.finish()
 place_fixtures()
 mapped=sum(len(c[2]) for c in chunks.values())
 # Additional vegetation is deterministic scenery, not a tree survey.

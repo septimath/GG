@@ -12,6 +12,87 @@ var center=Vector2.ZERO
 var pin=Vector2.ZERO
 var dragging=false
 var anchor=Vector2.ZERO
+var detail:FileAccess
+var tiles:Array=[]
+var span:=0.
+var cache:Dictionary={}
+
+func _ready():
+	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	visibility_changed.connect(release_tiles)
+	if not FileAccess.file_exists("res://data/atlas_tiles.json"): return
+	var index=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas_tiles.json"))
+	detail=FileAccess.open("res://data/atlas_tiles.bin",FileAccess.READ)
+	if detail and index:
+		tiles=index.tiles
+		span=index.span
+
+func release_tiles():
+	if not is_visible_in_tree():
+		cache.clear()
+		dragging=false
+
+func load_tile(entry:Array) -> Texture2D:
+	detail.seek(int(entry[0]))
+	var img:=Image.new()
+	if img.load_webp_from_buffer(detail.get_buffer(int(entry[1])))!=OK: return null
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+func draw_detail(view:Rect2) -> Array:
+	# The overview stays underneath during panning and while tiles decode.
+	var visible_tiles:Dictionary={}
+	var streets:Array=[]
+	var budget:=4
+	var more:=false
+	var level:=1 if zoom>.35 else 0
+	var divisions:=level+1
+	var side:=span/divisions
+	if zoom>=.10:
+		for tile in tiles:
+			var origin:=Vector2(tile[0],tile[1])
+			if not view.intersects(Rect2(origin,Vector2.ONE*span)): continue
+			if zoom>.25: streets.append_array(tile[3])
+			for i in divisions*divisions:
+				var corner:=origin+Vector2(i%divisions,floori(float(i)/divisions))*side
+				if not view.intersects(Rect2(corner,Vector2.ONE*side)): continue
+				var entry:Array=tile[2][level][i]
+				var id:=int(entry[0])
+				if not cache.has(id):
+					if budget<=0:
+						more=true
+						continue
+					cache[id]=load_tile(entry)
+					budget-=1
+				visible_tiles[id]=cache[id]
+				var a:Vector2=screen(corner).round()
+				var b:Vector2=screen(corner+Vector2.ONE*side).round()
+				if cache[id]: draw_texture_rect(cache[id],Rect2(a,b-a),false)
+	cache=visible_tiles
+	if more: queue_redraw.call_deferred()
+	return streets
+
+func draw_streets(streets:Array,occupied:Array):
+	var font:=preload("res://ui/golos/GolosText.ttf")
+	var used:Dictionary={}
+	for street in streets:
+		var label:String=street[1]
+		if used.has(label) or street[0]*zoom<60.: continue
+		var pt:Vector2=screen(Vector2(street[2],street[3]))
+		if not Rect2(Vector2.ZERO,size).has_point(pt): continue
+		var width:=font.get_string_size(label,0,-1,14).x
+		if width>street[0]*zoom*1.3: continue
+		var transform:=Transform2D(street[4],pt)
+		var bounds:Rect2=transform*Rect2(-width*.5-6,-12,width+12,24)
+		if not Rect2(Vector2.ZERO,size).encloses(bounds): continue
+		if occupied.any(func(r):return r.intersects(bounds)): continue
+		occupied.append(bounds)
+		used[label]=true
+		draw_set_transform_matrix(transform)
+		var start:=Vector2(-width*.5,5)
+		draw_string_outline(font,start,label,0,-1,14,4,Color("ffffffed"))
+		draw_string(font,start,label,0,-1,14,Color("3e5761"))
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 func choose(i):
 	pin=region.project(SPOTS[i][0],SPOTS[i][1])
@@ -50,6 +131,7 @@ func _draw():
 	if not region: return
 	draw_rect(Rect2(Vector2.ZERO,size),Color("c9d9d5"))
 	draw_texture_rect(region.atlas,Rect2(screen(-region.HALF),region.HALF*2*zoom),false)
+	var streets:=draw_detail(Rect2(center-size*.5/zoom,size/zoom))
 	for part in region.rings:
 		for ring in part:
 			var line=PackedVector2Array()
@@ -57,9 +139,11 @@ func _draw():
 			draw_polyline(line,Color("ffffff99"),5,true)
 			draw_polyline(line,ACCENT,2,true)
 	var font=preload("res://ui/golos/GolosText.ttf")
-	var occupied=[]
+	var occupied=[Rect2(screen(pin)-Vector2(41,41),Vector2(82,82)),Rect2(size.x-142,0,142,217),
+		Rect2(0,0,340 if size.x>486 else 166,72),Rect2(0,size.y-80,130,80)]
 	for i in (SPOTS.size() if zoom>.42 else 5):
 		var pt=screen(region.project(SPOTS[i][0],SPOTS[i][1]))
+		if not Rect2(Vector2.ZERO,size).has_point(pt): continue
 		if pt.distance_to(screen(pin))<60: continue
 		draw_circle(pt,5,Color.WHITE)
 		draw_circle(pt,3,ACCENT)
@@ -71,6 +155,7 @@ func _draw():
 		occupied.append(bounds)
 		draw_string_outline(font,pt+Vector2(10,5),NAMES[i],0,-1,15,4,Color.WHITE)
 		draw_string(font,pt+Vector2(10,5),NAMES[i],0,-1,15,ACCENT)
+	draw_streets(streets,occupied)
 	var p=screen(pin)
 	draw_circle(p,38,Color("11756033"),true,-1,true)
 	draw_circle(p,38,ACCENT,false,1,true)
