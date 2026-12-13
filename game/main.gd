@@ -1,6 +1,7 @@
 extends Node3D
 
 const Models=preload("res://art/models.gd")
+var contacts=preload("res://world/ground_contact.gd").new()
 var lawn=preload("res://world/lawn.gd").new()
 var mall=preload("res://world/fort_walk.gd").new()
 var city=preload("res://world/city.gd").new()
@@ -52,7 +53,7 @@ func _ready():
 		err.text="Не удалось прочитать карту. Перезагрузите страницу."
 		add_child(err)
 		return
-	for node in [sky,city,lawn,mall,traffic,cam,avatar,car,ui,audio,plane]: add_child(node)
+	for node in [sky,city,lawn,mall,traffic,contacts,cam,avatar,car,ui,audio,plane]: add_child(node)
 	city.setup(region)
 	traffic.setup(self)
 	mall.setup(self)
@@ -258,6 +259,8 @@ func show_map():
 	ui.transport_picker.dismiss()
 	mall.close(self)
 	lawn.hide()
+	contacts.hide()
+	contacts.last_cell=Vector2i.MAX
 	plane.stop(self)
 	active=false
 	remove_car()
@@ -694,6 +697,7 @@ func _process(delta):
 		if mall.active: mall.animate(dt,self)
 		else: traffic.tick(p,dt)
 	camera()
+	contacts.update(self)
 	lawn.follow(city,cam.position,not mall.active and ready_ms>=0 and ui.settings.season==1 and not plane.active and lift<10.)
 	ui.guide.update_path()
 	ui.meter.visible=driving and not ui.options.visible

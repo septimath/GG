@@ -179,14 +179,25 @@ func place(a):
 	if a.kind and game.city.obstacle(a.pos):
 		a.pos=old
 		a.t=1.
-	a.node.position=game.region.point(a.pos,.16 if not a.kind else .085)
+	var width:float=DividedRoad.WIDTH if route[3] else route[2]
+	a.node.position=game.region.point(a.pos,.05+width*.009)
 	var facing=atan2(-dir.x,-dir.y)
 	if a.kind:
 		var distance=a.pos.distance_to(old)
 		a.gait=fposmod(a.gait+distance*TAU/(1.39*a.node.scale.y),TAU)
 		Models.Person.drive(a.node,a.gait,1. if distance>.00001 else 0.)
 		a.node.rotation.y=lerp_angle(a.node.rotation.y,facing,.29) if distance>0. else facing
-	else: a.node.rotation.y=facing
+	else:
+		var pitch:=0.
+		var roll:=0.
+		if a.pos.distance_squared_to(game.p)<130.*130.:
+			var side=Vector2(-dir.y,dir.x)
+			var half_axle:=3. if a.bus else 1.4
+			var dz:float=game.region.altitude(a.pos+dir*half_axle)-game.region.altitude(a.pos-dir*half_axle)
+			var dx:float=game.region.altitude(a.pos+side)-game.region.altitude(a.pos-side)
+			pitch=atan2(dz,half_axle*2.)
+			roll=atan2(dx,2.)
+		a.node.rotation=Vector3(pitch,facing,roll)
 
 func at_stop(a,dir,dt):
 	if a.dwell>0.:
