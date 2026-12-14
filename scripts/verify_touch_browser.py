@@ -15,6 +15,10 @@ W, H = 844, 390
 U = min(W / 375, H / 350)
 LEFT = (76 * U, H - 83 * U)
 RIGHT = (W - LEFT[0], LEFT[1])
+HIT_H = max(44, 40 * U)
+ACTION_Y = LEFT[1] - 69 * U - HIT_H / 2
+ACTION_OFFSET = 33 * U
+VIEW = re.compile(r"view=(-?[0-9.]+),(-?[0-9.]+)")
 STAT = re.compile(r"мс\s+(\d+\.\d+)\s+(\d+\.\d+)\s+·\s+([\d.]+) м")
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -57,6 +61,10 @@ def verify(pw, url):
     def stats():
         return [m for line in lines if line.startswith("EW STATS") and (m := STAT.search(line))]
 
+    def views():
+        return [tuple(map(float, m.groups())) for line in lines
+                if line.startswith("EW STATS") and (m := VIEW.search(line))]
+
     def touch(kind, points=()):
         cdp.send("Input.dispatchTouchEvent", {
             "type": kind,
@@ -74,11 +82,12 @@ def verify(pw, url):
         page.keyboard.press("F3")  # read diagnostics; gameplay input below is touch only
         origin = until(lambda: stats()[-1] if stats() else None, "walking diagnostics")
         initial = tuple(map(float, origin.groups()[:2]))
+        initial_yaw = views()[-1][0]
         touch("touchStart", [(1, LEFT), (2, RIGHT)])
         touch("touchMove", [(1, (LEFT[0], LEFT[1] + 45 * U)),
                             (2, (RIGHT[0] + 40 * U, RIGHT[1]))])
-        until(lambda: stats() and math.dist(initial, tuple(map(float, stats()[-1].groups()[:2]))) > .000008,
-              "simultaneous walking and look sticks")
+        until(lambda: stats() and math.dist(initial, tuple(map(float, stats()[-1].groups()[:2]))) > .000008
+              and abs(views()[-1][0] - initial_yaw) > .06, "simultaneous walking and look sticks")
         touch("touchEnd")
         page.wait_for_timeout(300)
         if target := os.environ.get("TOUCH_WALK_SCREENSHOT"):
@@ -87,13 +96,35 @@ def verify(pw, url):
             page.screenshot(path=target)
             page.keyboard.press("F3")
 
-        tap(W / 2 - 94 * U, 87 * U)
+        tap(W / 2 - 68 * U, 58 * U + HIT_H / 2)
         log("EW MAP (")
         tap(438, 43)
         log("EW RESUME")
 
+        # Free flight puts altitude under the right thumb, near its stick.
+        extra_row = ACTION_Y - HIT_H - 4 * U
+        tap(LEFT[0], extra_row)
+        log("EW FLY true")
+        lines.clear()
+        altitude = float(until(lambda: stats()[-1] if stats() else None, "free flight start").group(3))
+        touch("touchStart", [(1, LEFT), (2, (RIGHT[0] + ACTION_OFFSET, ACTION_Y))])
+        until(lambda: stats() and float(stats()[-1].group(3)) > altitude + 3, "right-thumb ascent")
+        touch("touchEnd")
+        page.wait_for_timeout(850)
+        high = float(stats()[-1].group(3))
+        touch("touchStart", [(2, (RIGHT[0] - ACTION_OFFSET, ACTION_Y))])
+        until(lambda: stats() and float(stats()[-1].group(3)) < high - 2, "right-thumb descent")
+        touch("touchEnd")
+        if target := os.environ.get("TOUCH_FREE_SCREENSHOT"):
+            page.keyboard.press("F3")
+            page.wait_for_timeout(150)
+            page.screenshot(path=target, timeout=45000)
+            page.keyboard.press("F3")
+        tap(LEFT[0] + ACTION_OFFSET, ACTION_Y)
+        log("EW FLY false")
+
         # Select a car through the touch picker, then drive using the left stick.
-        tap((10 + 37) * U, H - 169 * U)
+        tap(LEFT[0] - ACTION_OFFSET, ACTION_Y)
         log("EW TRANSPORT PICKER car")
         page.wait_for_timeout(300)
         if target := os.environ.get("TOUCH_PICKER_SCREENSHOT"):
@@ -123,7 +154,7 @@ def verify(pw, url):
 
         def took_off():
             values=stats()
-            return values and float(values[-1].group(3)) > start_height + 2
+            return values and float(values[-1].group(3)) > start_height + 2 and abs(views()[-1][0]) > .12
 
         until(took_off, "take-off with gas, inverted elevator and separate camera swipe", 70000)
         touch("touchEnd")
@@ -132,7 +163,7 @@ def verify(pw, url):
             page.wait_for_timeout(150)
             page.screenshot(path=target)
         assert not errors,errors
-        print("EW TOUCH OK: walk, simultaneous sticks, map, driving and aircraft take-off")
+        print("EW TOUCH OK: walk and look, map, right-thumb ascent/descent, driving, take-off and independent aircraft camera")
     finally:
         browser.close()
 

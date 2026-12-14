@@ -839,7 +839,10 @@ func _process(delta):
 					ui.stats.text+="\nСкорость  %d км/ч   ·   Форсаж  %d%%"%[roundi(plane.speed*3.6),roundi(plane.boost*100.)]
 				elif plane.selected==2:
 					ui.stats.text+="\nСкорость  %d км/ч   ·   Вертикаль  %+.1f м/с"%[roundi(plane.travel_speed()*3.6),plane.vertical_speed]
-			print("EW STATS ",ui.stats.text.replace("\n"," "))
+			# Diagnostics only while the F3 overlay is open. Camera-relative
+			# yaw in aircraft is deliberately separate from flight attitude.
+			var debug_look:Vector2=plane.touch_look if plane.active else Vector2(yaw,pitch)
+			print("EW STATS ",ui.stats.text.replace("\n"," ")," view=%.3f,%.3f"%[debug_look.x,debug_look.y])
 
 # Same fixed view for CI and local profiling. Wall time excludes load and warm-up.
 func benchmark(spot: int = 11):

@@ -4,9 +4,12 @@ const FONT=preload("res://ui/golos/GolosText.ttf")
 const NONE=-1
 const STICK=56.
 const INK=Color("f9fbfa")
-const PANEL=Color("172a37ac")
 const LINE=Color("eff7f78c")
 const HIGHLIGHT=Color("bce5dfdd")
+const BUTTON_IDLE=Color("10202a38")
+const BUTTON_EDGE=Color("eff7f74a")
+const LABEL_SHADOW=Color("0b151ad9")
+const STICK_IDLE=Color("172a377a")
 var game
 var enabled:=false
 var mode:=0 # 1 walk, 2 free flight, 3 car, 4 plane, 5 jet, 6 helicopter, 7 FORT
@@ -58,10 +61,10 @@ func fit(w:float,h:float):
 	size=Vector2(w,h)
 	unit=clampf(minf(w/375.,h/350.),.71,1.65)
 	for style:StyleBoxFlat in [idle_style,pressed_style]:
-		style.bg_color=HIGHLIGHT if style==pressed_style else PANEL
-		style.border_color=LINE
+		style.bg_color=HIGHLIGHT if style==pressed_style else BUTTON_IDLE
+		style.border_color=LINE if style==pressed_style else BUTTON_EDGE
 		style.set_border_width_all(1)
-		style.set_corner_radius_all(roundi(13.*unit))
+		style.set_corner_radius_all(roundi(11.*unit))
 	clear()
 	place()
 
@@ -69,23 +72,28 @@ func action_button(key:int,title:String,r:Rect2,hold:=false):
 	buttons.append({"key":key,"title":title,"rect":r,"hold":hold})
 
 func place():
+	# Same stick centers, diameter, hit range and response as before.
 	anchors=[Vector2(76.,-83.)*unit+Vector2(0,size.y),Vector2(-76.,-83.)*unit+size]
 	buttons.clear()
-	var top:Array=[["Карта",KEY_M],["Камера",KEY_V],["Сесть" if mode in [1,2] else ("Вход" if mode==7 else "Выйти"),KEY_E]]
+	var top:Array=[["Карта",KEY_M],["Вид",KEY_V],["Сесть" if mode in [1,2] else ("Вход" if mode==7 else "Выйти"),KEY_E]]
 	if mode==7: top.append(["FORT",KEY_J])
-	var w:=minf((size.x-20.*unit-5.*unit*(top.size()-1))/top.size(),89.*unit)
+	var hit_h:=maxf(44.,40.*unit)
+	var gap:=4.*unit
+	var w:=minf((size.x-16.*unit-gap*(top.size()-1))/top.size(),maxf(50.,64.*unit))
 	for i in top.size():
-		var x:float=(size.x-(w*top.size()+5.*unit*(top.size()-1)))*.5+i*(w+5.*unit)
-		action_button(top[i][1],top[i][0],Rect2(x,65.*unit,w,44.*unit))
+		var x:float=(size.x-(w*top.size()+gap*(top.size()-1)))*.5+i*(w+gap)
+		action_button(top[i][1],top[i][0],Rect2(x,58.*unit,w,hit_h))
 	var left:Array=[]
 	var right:Array=[]
 	match mode:
 		1:
-			left=[["Авто",KEY_G],["Авиа",KEY_B]]
-			right=[["Прыжок",KEY_SPACE],["Бег",KEY_SHIFT,true],["Полёт",KEY_F]]
+			left=[["Авто",KEY_G],["Авиа",KEY_B],["Полёт",KEY_F]]
+			right=[["Прыжок",KEY_SPACE],["Бег",KEY_SHIFT,true]]
 		2:
-			left=[["Вверх",KEY_SPACE,true],["Вниз",KEY_SHIFT,true]]
-			right=[["Ускор.",KEY_CTRL,true],["На землю",KEY_F]]
+			left=[["Ускор.",KEY_CTRL,true],["На землю",KEY_F]]
+			# Keep the left thumb on movement. Both altitude buttons sit
+			# just above the right stick, not across the screen.
+			right=[["Выше",KEY_SPACE,true],["Ниже",KEY_SHIFT,true]]
 		3:
 			left=[["Фары",KEY_H],["Сброс",KEY_R]]
 			right=[["Дрифт",KEY_SPACE,true]]
@@ -101,14 +109,16 @@ func place():
 			right=[["Бег",KEY_SHIFT,true]]
 	for i in 2:
 		var group:Array=left if i==0 else right
-		var bw:=74.*unit
-		var gap:=5.*unit
+		var bw:=maxf(48.,62.*unit)
 		for j in group.size():
-			var side_x:=10.*unit+float(j%2)*(bw+gap)
-			var x:=side_x if i==0 else size.x-side_x-bw
-			var y:=maxf(115.*unit,size.y-(191.+floorf(j/2.)*48.)*unit)
+			var row:=floori(float(j)*.5)
+			var count:=mini(2,group.size()-row*2)
+			var start:float=clampf(anchors[i].x-(count*bw+(count-1)*gap)*.5,5.*unit,size.x-(count*bw+(count-1)*gap)-5.*unit)
+			var column: int=j%2 if i==0 else count-1-j%2
+			var x:=start+column*(bw+gap)
+			var y:float=anchors[i].y-(STICK+13.)*unit-hit_h-float(row)*(hit_h+gap)
 			var b:Array=group[j]
-			action_button(b[1],b[0],Rect2(x,y,bw,44.*unit),b.size()==3)
+			action_button(b[1],b[0],Rect2(x,y,bw,hit_h),b.size()==3)
 	queue_redraw()
 
 func clear():
@@ -156,7 +166,7 @@ func consume(event:InputEvent) -> bool:
 					stick_id[i]=id
 					stick(i,point)
 					return true
-			if mode in [4,5,6] and point.y>=115.*unit and look_id==NONE:
+			if mode in [4,5,6] and point.y>=54.*unit and look_id==NONE:
 				look_id=id
 				coach=false
 				queue_redraw()
@@ -196,7 +206,7 @@ func _draw():
 	if not enabled: return
 	for i in 2:
 		var pt:Vector2=anchors[i]
-		draw_circle(pt,STICK*unit,PANEL,true,-1.,true)
+		draw_circle(pt,STICK*unit,STICK_IDLE,true,-1.,true)
 		draw_circle(pt,STICK*unit,LINE,false,1.2*unit,true)
 		draw_arc(pt,(STICK-8.)*unit,0.,TAU,52,Color("f0fcf936"),1.*unit,true)
 		for j in 4:
@@ -211,7 +221,12 @@ func _draw():
 	for i in buttons.size():
 		var b:=buttons[i]
 		var pressed:=pressed_ids.has(i)
-		draw_style_box(pressed_style if pressed else idle_style,b.rect)
-		centered(b.rect.get_center(),b.title,roundi(12.5*unit),Color("142833") if pressed else INK)
+		var hit:Rect2=b.rect
+		var face_size:=Vector2(hit.size.x-7.*unit,clampf(29.*unit,25.,34.))
+		var face:=Rect2(hit.get_center()-face_size*.5,face_size)
+		draw_style_box(pressed_style if pressed else idle_style,face)
+		var fs:=clampi(roundi(11.5*unit),11,14)
+		if not pressed: centered(face.get_center()+Vector2(0,1),b.title,fs,LABEL_SHADOW)
+		centered(face.get_center(),b.title,fs,Color("142833") if pressed else INK)
 	if coach and mode in [4,5,6]:
-		centered(Vector2(size.x*.5,125.*unit),"Свайп по сцене — обзор",roundi(12.*unit),INK)
+		centered(Vector2(size.x*.5,111.*unit),"Свайп по сцене — обзор",roundi(11.*unit),INK)
