@@ -1,12 +1,13 @@
 extends Node3D
 
+const Region=preload("res://world/region.gd")
 const Models=preload("res://art/models.gd")
 const Walks=preload("res://world/walks.gd")
 var contacts=preload("res://world/ground_contact.gd").new()
 var lawn=preload("res://world/lawn.gd").new()
 var mall=preload("res://world/fort_walk.gd").new()
 var city=preload("res://world/city.gd").new()
-var region=preload("res://world/region.gd").new()
+var region=Region.new()
 var sky=preload("res://world/sky.gd").new()
 var traffic=preload("res://world/mobility.gd").new()
 var ui=preload("res://ui/interface.gd").new()
@@ -160,6 +161,14 @@ func _ready():
 		elif fragment=="#parkcorner":
 			ui.atlas.choose(ui.atlas.NAMES.find("Сквер · Санникова / Хачатуряна"))
 			ui.submit()
+		elif city.SchoolSurveys.P.has(fragment.trim_prefix("#")):
+			var campus:Dictionary=city.SchoolSurveys.P[fragment.trim_prefix("#")]
+			if ui.pick(campus.view):
+				enter(campus.view)
+				var direction:Vector2=p.direction_to(campus.look)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.15
+				camera()
 		elif fragment in ["#school950-otradnaya","#school956-zapovednaya","#school950-otradnaya1a"]:
 			var school=city.School950Otradnaya if fragment=="#school950-otradnaya" else city.School956Zapovednaya
 			if fragment=="#school950-otradnaya1a": school=city.School950Otradnaya1A
@@ -183,6 +192,16 @@ func _ready():
 				else:
 					yaw=deg_to_rad(93.26)
 					pitch=.42
+				camera()
+		elif fragment=="#malevich-air":
+			var photo:Vector2=Vector2(-1298.,1532.)
+			if ui.pick(photo):
+				enter(photo)
+				var direction:Vector2=p.direction_to(city.Malevich.LOOK)
+				yaw=atan2(-direction.x,-direction.y)-.21
+				pitch=-.78
+				flying=true
+				lift=575.
 				camera()
 		elif fragment in ["#malevich","#malevich-wide"]:
 			var wide:bool=fragment=="#malevich-wide"
@@ -352,6 +371,10 @@ func menu(on):
 	if on: release()
 	elif not ui.touch_control.enabled: tell("Щёлкните по улице для управления мышью")
 
+func hypot_photo_range(radius:float)->float:
+	# Photo modes also see the outer horizontal ring from the flight ceiling.
+	return Vector2(radius+450.,Region.FLIGHT_CEILING_AGL+25.).length()
+
 func configure(key):
 	var s=ui.settings
 	if key=="aircraft":
@@ -364,6 +387,7 @@ func configure(key):
 	city.radius=ui.DRAW_METERS[clampi(s.distance,0,ui.DRAW_METERS.size()-1)]
 	city.names=s.labels==1
 	cam.far=city.radius+450
+	if city.radius>=4000: cam.far=hypot_photo_range(city.radius)
 	get_viewport().scaling_3d_scale=[.54,.80,1.,1.][s.quality]
 	get_viewport().msaa_3d=Viewport.MSAA_4X if s.quality==3 else Viewport.MSAA_DISABLED
 	if key in ["hour","light"]: sky.clock=float(s.hour)
@@ -714,7 +738,7 @@ func walk(dt):
 				mall.enter(self,door)
 				return
 		if (region.contains(q) or not region.contains(p)) and (flying or not city.obstacle(q)): p=q
-	if flying: lift=clampf(lift+axis(KEY_SPACE,KEY_SHIFT)*dt*(35 if boost else 12),0.,800.)
+	if flying: lift=clampf(lift+axis(KEY_SPACE,KEY_SHIFT)*dt*(35 if boost else 12),0.,Region.FLIGHT_CEILING_AGL)
 	else:
 		vertical=maxf(-70.,vertical-9.8*dt)
 		lift=maxf(0.,lift+vertical*dt)

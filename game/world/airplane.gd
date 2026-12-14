@@ -7,7 +7,7 @@ const SPANS=[3.34,5.9,5.2]
 const NAMES=["Биплан", "Реактивный самолёт", "Вертолёт"]
 const Pads=preload("res://world/flight_pads.gd")
 const AirPack=preload("res://art/aircraft_pack.gd")
-const LIMIT=640.
+const Region=preload("res://world/region.gd")
 # Tuned for this fictional game map, not real aircraft performance.
 const JET_CRUISE=120.
 const JET_BOOST=285.
@@ -627,12 +627,13 @@ func fixed_wing_step(g,dt,power,pitch_input,roll_input,turn,boost_requested):
 		if absf(offset.cross(road_landing.dir))<road_landing.width*.5 and absf(offset.dot(road_landing.dir))<ROAD_ROLLOUT+5.:
 			floor_y=g.region.altitude(target)+.05+road_landing.width*.009+HUBS[selected]
 	var next_y=floor_y if grounded else position.y+(vel.y-sink)*dt
-	if next_y-floor_y>LIMIT:
-		next_y=floor_y+LIMIT
+	var ceiling:float=g.region.altitude(target)+Region.FLIGHT_CEILING_AGL
+	if next_y>ceiling:
+		next_y=ceiling
 		if vel.y>0.:
 			attitude=Basis(Vector3.UP,g.yaw)
 			rates=Vector3.ZERO
-			g.tell("Верхняя граница полёта")
+			if position.y<ceiling-.65: g.tell("Верхняя граница полёта · 2 км")
 	if not grounded and next_y<=floor_y:
 		var road_touchdown=false
 		if road_phase==2:
@@ -710,8 +711,9 @@ func helicopter_step(g,dt,power,pitch_input,roll_input,turn):
 	floor_y=float(roof.asl if not roof.is_empty() else g.region.altitude(next))+HUBS[2]
 	vertical_speed=move_toward(vertical_speed,power*(10. if power>0. else 8.),dt*(32. if power==0. else 19.))
 	if hover_brake and velocity==Vector2.ZERO and vertical_speed==0. and yaw_rate==0.: hover_brake=false
-	var y=minf(position.y+vertical_speed*dt,floor_y+LIMIT)
-	if y>=floor_y+LIMIT: vertical_speed=0.
+	var ceiling:float=g.region.altitude(next)+Region.FLIGHT_CEILING_AGL
+	var y=minf(position.y+vertical_speed*dt,ceiling)
+	if y>=ceiling: vertical_speed=minf(0.,vertical_speed)
 	if y<=floor_y+0.00002 and vertical_speed<=0.:
 		if roof.is_empty():
 			impact=true

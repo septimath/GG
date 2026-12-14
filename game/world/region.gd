@@ -2,6 +2,7 @@ extends RefCounted
 
 const CENTER = Vector2(37.62, 55.87)
 const HALF = Vector2(8192, 10752)
+const FLIGHT_CEILING_AGL=2000.
 const FALLBACK_Y=154.
 const DEM_BLEND=1792.
 var rings = []

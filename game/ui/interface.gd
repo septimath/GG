@@ -1,5 +1,5 @@
 extends CanvasLayer
-const DRAW_METERS=[320,490,700,1000,2000,4000]
+const DRAW_METERS=[320,490,700,1000,2000,4000,8000]
 const Atlas=preload("res://ui/atlas.gd")
 const Glass=preload("res://ui/glass.gd")
 const BG=Color.WHITE
@@ -288,7 +288,7 @@ func setup(game):
 	button(menu,"Карта" if phone else "Карта   ·   M",root.show_map)
 	label(menu,"ИЗОБРАЖЕНИЕ   /   1   2   3   4",13,MINT)
 	quality=choice(menu,"quality","Графика",["Эконом","Баланс","Высокая","Ультра"],1)
-	choice(menu,"distance","Дальность",["320 м","490 м","700 м","1 км","2 км","4 км · Фото"],3)
+	choice(menu,"distance","Дальность",["320 м","490 м","700 м","1 км","2 км","4 км · Фото","8 км · Фото"],3)
 	choice(menu,"light","Ход времени",["Фиксированное","Сутки · 12 мин"],0)
 	var hours=[]
 	for h in 24: hours.append("%02d:00"%h)

@@ -445,20 +445,25 @@ void fragment(){
 			// Avg. warm bronze rather than a bright yellow block. Distance
 			// is continuous across the geometry LOD swap and camera zoom.
 			float far_mix=smoothstep(.10,.33,max(aa.x,aa.y));
-			float skyline=smoothstep(300.,950.,length(VERTEX));
-			vec3 gold_average=COLOR.rgb*vec3(.93,.72,.48);
-			col=mix(col,gold_average*(.87+.13*seam),far_mix*.65);
-			col=mix(col,gold_average*(.85+.15*seam),skyline*.52);
-			rough=mix(mix(mix(.64,.41,ridge*detail),.23,pane),.76,skyline*.85);
-			METALLIC=.13*(1.-frame)*(1.-skyline*.82);
-			EMISSION=vec3(.47,.34,.17)*pane*night*step(.89,hash(cell+54.))*.68;
+			float skyline=smoothstep(205.,510.,length(VERTEX));
+			float base_luma=dot(COLOR.rgb,vec3(.2126,.7152,.0722));
+			// Matte bronze at skyline scale, never the orange reflectance of
+			// a front-lit metal plate. Keep enough window pattern to read.
+			vec3 bronze=mix(vec3(base_luma)*vec3(1.02,.98,.87),COLOR.rgb,.17)*.72;
+			vec3 softened=bronze*(.87+.13*seam)*(1.-pane*.16*(1.-far_mix));
+			col=mix(col,softened,max(skyline*.94,far_mix*.69));
+			rough=mix(mix(mix(.64,.41,ridge*detail),.23,pane),.92,skyline);
+			SPECULAR=mix(.5,.035,skyline);
+			METALLIC=.13*(1.-frame)*(1.-skyline);
+			EMISSION=vec3(.47,.34,.17)*pane*night*step(.89,hash(cell+54.))*.68*(1.-skyline*.65);
 		}else if(kind>23.5 && kind<24.5){
 			vec2 aa=clamp(fwidth(UV)*.65,vec2(.004),vec2(.30));
 			float seams=inset(fract(UV)-.5,vec2(.491,.481),aa);
-			float skyline=smoothstep(300.,950.,length(VERTEX));
-			col*=mix(1.,.73,skyline)*(.87+.13*seams);
-			rough=mix(.56,.78,skyline);
-			METALLIC=.12*(1.-skyline*.82);
+			float skyline=smoothstep(205.,510.,length(VERTEX));
+			col*=mix(1.,.65,skyline)*(.87+.13*seams);
+			rough=mix(.56,.88,skyline);
+			SPECULAR=mix(.5,.045,skyline);
+			METALLIC=.12*(1.-skyline);
 		}else if(kind>24.5 && kind<25.5){
 			vec2 p=fract(UV)-.5;
 			vec2 aa=clamp(fwidth(UV)*.68,vec2(.004),vec2(.3));
