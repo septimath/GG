@@ -29,6 +29,8 @@ var lamp=SpotLight3D.new()
 var audio=AudioStreamPlayer.new()
 var active=false
 var map_paused:=false
+var photo_loading:=false
+var photo_count:=-1
 var recapture_mouse:=false
 var flying=false
 var driving=false
@@ -193,6 +195,19 @@ func _ready():
 					yaw=deg_to_rad(93.26)
 					pitch=.42
 				camera()
+		elif fragment in ["#sannikova-p44-air","#dekabristov-p44-air","#kargopolskaya-p3"]:
+			var sann:bool=fragment=="#sannikova-p44-air"
+			var p3:bool=fragment=="#kargopolskaya-p3"
+			var viewpoint:=Vector2(-1536.,691.) if p3 else (Vector2(-1697.,982.) if sann else Vector2(-1110.,625.))
+			if ui.pick(viewpoint):
+				enter(viewpoint)
+				var look:=Vector2(-1585.,650.) if p3 else (Vector2(-1686.,1052.) if sann else Vector2(-1223.,570.))
+				var direction:Vector2=p.direction_to(look)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=-.40 if sann else -.24
+				flying=true
+				lift=53. if p3 else 66.
+				camera()
 		elif fragment=="#malevich-air":
 			var photo:Vector2=Vector2(-1298.,1532.)
 			if ui.pick(photo):
@@ -313,6 +328,7 @@ func refresh():
 
 func show_map():
 	if not active: return
+	set_photo_loading(false)
 	# Freeze simulation and the 3D pass, but keep the scene and network alive.
 	map_paused=true
 	active=false
@@ -363,6 +379,7 @@ func discard_walk():
 	city.reset()
 
 func menu(on):
+	if on: set_photo_loading(false)
 	print("EW SETTINGS MENU ",on)
 	if ui.guide.visible: ui.guide.toggle()
 	ui.options.visible=on
@@ -628,6 +645,7 @@ func _input(e):
 		command(e.physical_keycode)
 
 func command(k:int):
+	if photo_loading and k not in [KEY_F2,KEY_M]: return
 	if ui.transport_picker.visible:
 		ui.transport_picker.key(k)
 		get_viewport().set_input_as_handled()
@@ -694,6 +712,7 @@ func command(k:int):
 				if not flying and lift<=.01: vertical=5.3
 
 func touch_look(relative:Vector2):
+	if photo_loading: return
 	if plane.active:
 		plane.look_touch(relative)
 	else:
@@ -701,7 +720,7 @@ func touch_look(relative:Vector2):
 		pitch=clampf(pitch-relative.y*.0055,-1.42,1.42)
 
 func _unhandled_input(e):
-	if plane.active: return
+	if plane.active or photo_loading: return
 	if not active or ui.guide.visible or ui.options.visible or ui.transport_picker.visible or ui.hud.get_node("Facade").visible: return
 	if e is InputEventMouseButton and e.pressed and e.button_index==1 and not DisplayServer.is_touchscreen_available():
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
@@ -818,6 +837,20 @@ func camera():
 		cam.rotation.y+=.166*t
 	cam.position.y=maxf(cam.position.y,region.altitude(Vector2(cam.position.x,cam.position.z))+.48)
 
+func set_photo_loading(on:bool):
+	if photo_loading==on: return
+	photo_loading=on
+	photo_count=-1
+	get_viewport().disable_3d=on
+	if on:
+		ui.note.hide()
+		frames.clear()
+		frame_time=0
+		print("EW PHOTO PREPARE 8KM")
+	else:
+		last_stats=0
+		frame_time=0
+
 func _process(delta):
 	ui.animate_glass(delta)
 	ui.touch_control.sync()
@@ -831,7 +864,20 @@ func _process(delta):
 		city.district.gp_jets.set_shader_parameter("night",sky.night)
 	if not mall.active:
 		city.update_area(p,plane.stream_lead())
-		city.pump()
+		var preload_photo:bool=city.radius==8000 and ready_ms>=0 and not online.connected and not ui.options.visible and not city.failure and (photo_loading or city.queue.size()>700)
+		set_photo_loading(preload_photo)
+		city.pump(9800 if photo_loading else 4200)
+		if photo_loading:
+			if city.queue.is_empty() or city.failure:
+				set_photo_loading(false)
+				if not city.failure: print("EW PHOTO READY ",city.loaded.size())
+			else:
+				var percent:=roundi(100.*city.loaded.size()/maxi(1,city.loaded.size()+city.queue.size()))
+				if photo_count!=percent:
+					photo_count=percent
+					ui.status.text="Фоторежим · 8 км · Загрузка %d%%"%percent
+				return
+	elif photo_loading: set_photo_loading(false)
 	if ready_ms<0 and city.near_ready(p):
 		safe_spawn()
 		frames.clear()

@@ -161,11 +161,11 @@ func apply_quality(p):
 			pair[0].multimesh.visible_instance_count=pair[2][mini(quality,2)]
 		update_lod(id,p)
 
-func pump():
+func pump(budget_us:=4200):
 	if queue.is_empty(): return
 	var start=Time.get_ticks_usec()
 	clear_bins()
-	while queue.size() and Time.get_ticks_usec()-start<4200:
+	while queue.size() and Time.get_ticks_usec()-start<budget_us:
 		var id=queue.pop_front()
 		var distant=(Vector2(id)*256+Vector2(128,128)).distance_squared_to(anchor)>FULL_DISTANCE*FULL_DISTANCE
 		var data=region.cell(id)
@@ -411,7 +411,7 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 				facades.sannikova(b,entry,pts,key,h,edits)
 				return
 			tint=facades.shade(metadata,tint)
-	if series!=0: tint=SannikovaPanels.MILK if series==44 else SannikovaPanels.WARM
+	if series!=0: tint=SannikovaPanels.WARM if series==30 else SannikovaPanels.MILK
 	if not paint_key.is_empty(): key=paint_key
 	if distant: tint=OtradnoyePalette.wall(key,tint,edits)
 	if edits.has(key): tint=Color(edits[key])
@@ -443,7 +443,8 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 			var n=(up.cross(d-a)).normalized()
 			var width=p.distance_to(q)
 			if series!=0:
-				SannikovaPanels.face(b,a,d,n,ring,base,h,tint,series,distant)
+				if SannikovaPanels.internal_edge(poly,p,q): continue
+				SannikovaPanels.face(b,a,d,n,ring,base,h,tint,series,distant,SannikovaPanels.finish(poly),SannikovaPanels.current_entry(poly,i),region)
 				continue
 			if estate>=0:
 				Korsakova.facade(b,a,d,n,up,base,estate,tint,ring,region,distant)

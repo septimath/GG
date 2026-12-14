@@ -54,6 +54,9 @@ timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_flight_
 grep -q 'EW FLIGHT PADS OK' build/flight-pads-test.log
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_malevich.gd" 2>&1 | tee build/malevich-test.log
 grep -q 'EW MALEVICH OK' build/malevich-test.log
+timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_p44.gd" 2>&1 | tee build/p44-test.log
+grep -q 'EW P44 OK' build/p44-test.log
+if grep -q 'ERROR:' build/p44-test.log; then exit 1; fi
 timeout 60 "$godot" --headless --path game --script "$PWD/scripts/verify_photo_distance.gd" 2>&1 | tee build/photo-distance-test.log
 grep -q 'EW PHOTO DISTANCE OK' build/photo-distance-test.log
 if grep -q 'ERROR:' build/photo-distance-test.log; then exit 1; fi

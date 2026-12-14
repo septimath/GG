@@ -478,7 +478,88 @@ void fragment(){
 			col=mix(col,mix(vec3(.055,.083,.100),vec3(.220,.307,.369),smoothstep(-.26,.38,sheen)),pane*bar);
 			rough=mix(.76,.26,pane);
 			EMISSION=vec3(.40,.26,.15)*night*pane*.20;
-		}else if(kind>25.5 && kind<27.5){
+		}else if(kind>28.5 && kind<29.5){
+			float variant=mod(floor(UV2.y+.5),8.);
+			vec2 q=fract(UV)-.5;
+			vec2 aa=clamp(fwidth(UV)*.65,vec2(.003),vec2(.29));
+			float seed=hash(floor(UV)+floor(pos.xz*.025));
+			if(variant<.5){
+				vec3 wall=col;
+				vec2 p=q-vec2(0.,.02);
+				if(UV2.y>31.5) col=mix(col,vec3(.747,.395,.242),inset(p,vec2(.294,.206),aa)*.85);
+				p.x=abs(p.x)-.325;
+				float frame=inset(p,vec2(.137,.21),aa);
+				float pane=inset(p,vec2(.115,.175),aa)*smoothstep(.015-aa.x,.023+aa.x,abs(p.x));
+				col=mix(col,wall*1.05,frame);
+				col=mix(col,vec3(.104,.149,.168)*(.66+.54*seed),pane);
+				EMISSION=vec3(.82,.55,.34)*night*pane*step(.78,seed)*.72;
+			}else if(variant<1.5){
+				col*=.91+.09*inset(q,vec2(.485),aa);
+			}else{
+				float rib=1.-smoothstep(.016,.09,aa.x);
+				col*=1.-.105*rib*(.5+.5*cos(UV.x*112.));
+				vec2 p=q-vec2(0.,.19);
+				float frame=inset(p,vec2(.493,.224),aa);
+				float pane=inset(p,vec2(.48,.201),aa)*smoothstep(.03-aa.x,.09+aa.x,abs(fract((p.x+.5)*4.)-.5));
+				float sy=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).y;
+				vec3 glass=mix(vec3(.040,.072,.094),vec3(.26,.342,.383),smoothstep(-.26,.71,sy))*(.62+.45*seed);
+				col=mix(col,vec3(.710,.729,.705),frame*(seed>.13?1.:.625));
+				col=mix(col,glass,pane);
+				rough=mix(.83,.28,pane);
+				SPECULAR=mix(.23,.36,pane);
+			}
+	}else if(kind>27.5 && kind<28.5){
+			// P-44: white tile piers and horizontal floor panels over blue
+			// infill. Keep the pane modules and muted average at skyline scale.
+			vec2 q=fract(UV)-.5;
+			vec2 cell=floor(UV);
+			vec2 aa=clamp(fwidth(UV)*.64,vec2(.0018),vec2(.26));
+			float style=mod(floor(UV2.y+.5),8.);
+			float seed=hash(cell+floor(pos.xz*.034));
+			bool stair=abs(style-2.)<.25;
+			bool bay=abs(style-1.)<.25;
+			bool plinth=abs(style-4.)<.25;
+			bool blank=abs(style-5.)<.25;
+			vec3 milk=col;
+			vec3 tint=UV2.y<7.5?mix(col,vec3(.158,.412,.620),.88):(UV2.y>23.5?mix(col,vec3(.387,.285,.244),.91):(UV2.y>15.5?mix(col,vec3(.315,.177,.132),.92):col*vec3(.72,.76,.795)));
+			float tile_seams=inset(fract(UV*vec2(4.,9.))-.5,vec2(.486,.482),clamp(aa*vec2(4.,9.),vec2(.025),vec2(.45)));
+			col*=.967+.033*tile_seams;
+			if(!stair && !blank){
+				float block=inset(q+vec2(0.,.043),vec2(bay?.451:.388,.381),aa);
+				col=mix(col,tint,block*(plinth?.36:.94));
+				float floor_belt=inset(q+vec2(0.,.409),vec2(.491,.047),aa);
+				col=mix(col,milk*1.06,floor_belt*.87);
+			}
+			if(stair){
+				float strips=inset(vec2(abs(q.x)-.263,q.y),vec2(.042,.500),aa);
+				col=mix(col,tint,strips*.92);
+			}
+			if(!blank){
+				vec2 g=q-vec2(stair?0.:.035,plinth?.065:.043);
+				vec2 wh=vec2(bay?.338:.302,bay?.207:.193);
+				if(stair){
+					g.y=fract(UV.y*2.)-.455;
+					wh=vec2(.168,.155);
+				}
+				float setback=inset(g+vec2(0.,-.014),wh+vec2(.040,.041),aa);
+				float rim=inset(g,wh+vec2(.025,.022),aa);
+				float pane=inset(g,wh-vec2(.021,.018),aa);
+				float split=stair?-.01:(seed>.39?-.097:.018);
+				pane*=smoothstep(.014-aa.x,.023+aa.x,abs(g.x-split));
+				if(!stair && seed>.39) pane*=smoothstep(.010-aa.x,.016+aa.x,abs(g.x-.106));
+				if(!stair && seed>.61) pane*=smoothstep(.009-aa.y,.016+aa.y,abs(g.y-.151));
+				float up=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).y;
+				vec3 glass=mix(vec3(.052,.082,.104),vec3(.291,.392,.442),smoothstep(-.24,.79,up));
+				glass*=.63+seed*.30;
+				if(seed>.71) glass=mix(glass,vec3(.51,.495,.45),.48*smoothstep(.10,.22,g.x));
+				col*=1.-setback*.45;
+				col=mix(col,milk*1.11,rim);
+				col=mix(col,glass,pane);
+				rough=mix(.83,.33,pane);
+				SPECULAR=mix(.24,.31,pane);
+				EMISSION=vec3(1.,.69,.39)*night*step(.75,seed)*pane*.67;
+			}
+	}else if(kind>25.5 && kind<27.5){
 			vec2 cell=floor(UV);
 			vec2 local=fract(UV)-.5;
 			vec2 aa=clamp(fwidth(UV)*.66,vec2(.003),vec2(.26));

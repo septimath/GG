@@ -26,7 +26,7 @@ func verify():
 			var b=Batch.new()
 			var entry:={"walls":[],"solids":{}}
 			var remaining:=Surveys.apply(info.cell,b,entry,source,region,{},far,null)
-			var removed:int=5 if route==Surveys.O11 else (2 if info.has("bridge") else 1)
+			var removed:int=5 if route==Surveys.O11 else (3 if route==Surveys.A42 else (2 if info.has("bridge") else 1))
 			if not check(remaining.size()==source.size()-removed and not entry.walls.is_empty() and b.count>350,route+" replacement geometry"): return
 			if not previous.is_empty() and not check(previous==entry.walls,route+" same collision records"): return
 			previous=entry.walls

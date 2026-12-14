@@ -50,6 +50,10 @@ func verify():
 	ui.settings.distance=3
 	game.configure("distance")
 	if not require(city.radius==1000 and not city.loaded.has(landmark) and not city.loaded.has(outer) and not landmark in city.queue and not outer in city.queue,"return to default unloads outer ring"): return
+	game.set_photo_loading(true)
+	if not require(game.get_viewport().disable_3d,"8 km preparation suspends only 3D rendering"): return
+	game.set_photo_loading(false)
+	if not require(not game.get_viewport().disable_3d,"photo preparation can return to live view"): return
 	if not verify_ceiling(game): return
 	print("EW PHOTO DISTANCE OK ", baseline, " 2 km cells; ", eight_k_count, " 8 km cells; 2 km AGL in four flight modes")
 	quit()
