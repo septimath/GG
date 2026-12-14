@@ -75,6 +75,18 @@ if grep -q 'ERROR:' build/school950-1a-test.log; then exit 1; fi
 timeout 55 "$godot" --headless --path game --script "$PWD/scripts/verify_school_address_pass.gd" 2>&1 | tee build/school-address-pass.log
 grep -q 'EW SCHOOL ADDRESS OK' build/school-address-pass.log
 if grep -q 'ERROR:' build/school-address-pass.log; then exit 1; fi
+timeout 55 "$godot" --headless --path game --script "$PWD/scripts/verify_school_wide.gd" 2>&1 | tee build/school-wide-test.log
+grep -q 'EW WIDE OK' build/school-wide-test.log
+if grep -q 'ERROR:' build/school-wide-test.log; then exit 1; fi
+timeout 55 "$godot" --headless --path game --script "$PWD/scripts/verify_school962_west.gd" 2>&1 | tee build/school962-west-test.log
+grep -q 'EW WEST SCHOOLS OK' build/school962-west-test.log
+if grep -q 'ERROR:' build/school962-west-test.log; then exit 1; fi
+timeout 55 "$godot" --headless --path game --script "$PWD/scripts/verify_school1554_lower.gd" 2>&1 | tee build/school1554-lower-test.log
+grep -q 'EW LOW SCHOOLS OK' build/school1554-lower-test.log
+if grep -q 'ERROR:' build/school1554-lower-test.log; then exit 1; fi
+timeout 55 "$godot" --headless --path game --script "$PWD/scripts/verify_school1554.gd" 2>&1 | tee build/school1554-test.log
+grep -q "EW SCHOOL 1554 OK" build/school1554-test.log
+if grep -q "ERROR:" build/school1554-test.log; then exit 1; fi
 if grep -q 'ERROR:' build/{driving,flight,aircraft-crash,online-scene,vehicle,sky,building-seams,titanic-lod,vdnh,greenpark,khach7,dormition,airframes,flight-pads,malevich}-test.log; then exit 1; fi
 timeout 90 "$godot" --headless --path game --script res://tests/glass.gd 2>&1 | tee build/glass-test.log
 grep -q 'EW GLASS OK' build/glass-test.log

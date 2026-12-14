@@ -1,0 +1,41 @@
+extends SceneTree
+const City=preload("res://world/city.gd")
+const Region=preload("res://world/region.gd")
+const Surveys=preload("res://world/school_1554_pass.gd")
+const Base=preload("res://world/school_address_pass.gd")
+const Batch=preload("res://world/batch.gd")
+func _initialize():
+	verify.call_deferred()
+func check(v:bool,info:String)->bool:
+	if not v:
+		printerr("EW SCHOOL 1554 FAILED ",info)
+		quit(1)
+	return v
+func verify():
+	var region=Region.new()
+	if not check(region.read(),"regional data"): return
+	var city=City.new()
+	root.add_child(city)
+	city.setup(region)
+	for route in Surveys.P:
+		var info:Dictionary=Surveys.P[route]
+		var source:Array=region.cell(info.cell)[0]
+		var matched=source.filter(func(p):return Base.matches(p,info))
+		if not check(matched.size()==1,route+" exact mapped outline"): return
+		var previous:Array=[]
+		for far in [false,true]:
+			var b=Batch.new()
+			var entry:={"walls":[],"solids":{}}
+			var remaining:=Surveys.apply(info.cell,b,entry,source,region,{},far,null)
+			var removed:int=1
+			if not check(remaining.size()==source.size()-removed and not entry.walls.is_empty() and b.count>350,route+" replacement geometry"): return
+			if not previous.is_empty() and not check(previous==entry.walls,route+" same collision records"): return
+			previous=entry.walls
+		city.reset()
+		city.anchor=info.view
+		city.queue=[info.cell]
+		city.pump()
+		if not check(region.contains(info.view) and not city.obstacle(info.view,false),route+" clear look point"): return
+		await process_frame
+	print("EW SCHOOL 1554 OK: ",Surveys.P.size()," campuses, checked matches and LOD")
+	quit()

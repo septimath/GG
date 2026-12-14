@@ -7,7 +7,11 @@ const Alt12=preload("res://world/general_school_alt12.gd")
 const School950Otradnaya1A=preload("res://world/school950_1a.gd")
 const School956Zapovednaya=preload("res://world/school956_zapovednaya.gd")
 const School950Otradnaya=preload("res://world/school950_11a.gd")
+const SchoolWide=preload("res://world/school_wide.gd")
+const SchoolWest=preload("res://world/school962_west.gd")
+const SchoolLower=preload("res://world/school1554_lower.gd")
 const SchoolSurveys=preload("res://world/school_address_pass.gd")
+const School1554=preload("res://world/school_1554_pass.gd")
 const Schools=preload("res://world/schools.gd")
 const StreetSolids=preload("res://world/street_solids.gd")
 const DividedRoad=preload("res://world/khachaturyana_road.gd")
@@ -232,8 +236,16 @@ func pump(budget_us:=4200):
 			polys=School956Zapovednaya.apply(buildings,entry,polys,region,edits,distant,letters)
 		elif id==School950Otradnaya1A.CELL:
 			polys=School950Otradnaya1A.apply(buildings,entry,polys,region,edits,distant,letters)
+		if id==SchoolWide.CELL:
+			polys=SchoolWide.apply(buildings,entry,polys,region,edits,distant,letters)
+		if SchoolWest.CELLS.has(id):
+			polys=SchoolWest.apply(id,buildings,entry,polys,region,edits,distant,letters)
+		if SchoolLower.CELLS.has(id):
+			polys=SchoolLower.apply(id,buildings,entry,polys,region,edits,distant,letters)
 		if SchoolSurveys.PER_CELL.has(id):
 			polys=SchoolSurveys.apply(id,buildings,entry,polys,region,edits,distant,letters)
+		if School1554.PER_CELL.has(id):
+			polys=School1554.apply(id,buildings,entry,polys,region,edits,distant,letters)
 		if id.x in [-6,-5,-4] and id.y in [-3,-2]: polys=Korsakova.remove_overlays(polys)
 		if id.y==5 and id.x in [-6,-7]: polys=Khachaturyana.replace(buildings,entry,polys,region,edits,mat,distant)
 		if GreenPark.is_cell(id): polys=GreenPark.apply(id,buildings,entry,polys,region,edits,distant)

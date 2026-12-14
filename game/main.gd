@@ -163,8 +163,17 @@ func _ready():
 		elif fragment=="#parkcorner":
 			ui.atlas.choose(ui.atlas.NAMES.find("Сквер · Санникова / Хачатуряна"))
 			ui.submit()
-		elif city.SchoolSurveys.P.has(fragment.trim_prefix("#")):
-			var campus:Dictionary=city.SchoolSurveys.P[fragment.trim_prefix("#")]
+		elif fragment=="#school-wide":
+			var campus=city.SchoolWide
+			if ui.pick(campus.VIEW):
+				enter(campus.VIEW)
+				var direction:Vector2=p.direction_to(campus.LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.16
+				camera()
+		elif city.SchoolSurveys.P.has(fragment.trim_prefix("#")) or city.SchoolLower.P.has(fragment.trim_prefix("#")) or city.School1554.P.has(fragment.trim_prefix("#")) or city.SchoolWest.P.has(fragment.trim_prefix("#")):
+			var name_:String=fragment.trim_prefix("#")
+			var campus:Dictionary=city.SchoolSurveys.P.get(name_,city.SchoolLower.P.get(name_,city.School1554.P.get(name_,city.SchoolWest.P.get(name_,{}))))
 			if ui.pick(campus.view):
 				enter(campus.view)
 				var direction:Vector2=p.direction_to(campus.look)
