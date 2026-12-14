@@ -19,6 +19,7 @@ var stick_id:=[NONE,NONE]
 var deflections:=[Vector2.ZERO,Vector2.ZERO]
 var axes:=[Vector2.ZERO,Vector2.ZERO]
 var buttons:Array[Dictionary]=[]
+var toolbar:=Rect2()
 var button_ids:Dictionary={}
 var look_id:=NONE
 var coach:=true
@@ -57,8 +58,9 @@ func sync():
 		place()
 		show()
 
-func fit(w:float,h:float):
+func fit(w:float,h:float,bar:=Rect2()):
 	size=Vector2(w,h)
+	toolbar=bar if bar.has_area() else Rect2(12.,14.,w-24.,44.)
 	unit=clampf(minf(w/375.,h/350.),.71,1.65)
 	for style:StyleBoxFlat in [idle_style,pressed_style]:
 		style.bg_color=HIGHLIGHT if style==pressed_style else BUTTON_IDLE
@@ -79,10 +81,14 @@ func place():
 	if mode==7: top.append(["FORT",KEY_J])
 	var hit_h:=maxf(44.,40.*unit)
 	var gap:=4.*unit
-	var w:=minf((size.x-16.*unit-gap*(top.size()-1))/top.size(),maxf(50.,64.*unit))
-	for i in top.size():
-		var x:float=(size.x-(w*top.size()+gap*(top.size()-1)))*.5+i*(w+gap)
-		action_button(top[i][1],top[i][0],Rect2(x,58.*unit,w,hit_h))
+	var utility_count:=top.size()
+	var utility_gap:=minf(gap,maxf(1.,(toolbar.size.x-44.*utility_count)/maxi(1,utility_count-1)))
+	var w:=minf((toolbar.size.x-utility_gap*(utility_count-1))/utility_count,maxf(50.,64.*unit))
+	var span:=utility_count*w+utility_gap*(utility_count-1)
+	var start_x:=clampf((size.x-span)*.5,toolbar.position.x,toolbar.end.x-span)
+	for i in utility_count:
+		var x:=start_x+i*(w+utility_gap)
+		action_button(top[i][1],top[i][0],Rect2(x,toolbar.get_center().y-hit_h*.5,w,hit_h))
 	var left:Array=[]
 	var right:Array=[]
 	match mode:

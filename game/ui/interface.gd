@@ -547,9 +547,20 @@ func layout():
 	meter.add_theme_font_size_override("font_size",13 if w<520 else 16)
 	rect(meter,(w-minf(w-32.,348.))*.5,68,minf(w-32.,348.),42)
 	flight_meter.fit(w,h,touch_control.enabled)
-	touch_control.fit(w,h)
 	if touch_control.enabled:
 		resume_button.text="Вернуться в игру"
 		panel.text="Настройки"
+		# The utility actions share the first row with Settings. On a narrow
+		# phone the passive status moves below, not the controls.
+		var narrow:bool=w<620.
+		var status_width:=minf(w-32.,270. if narrow else minf(270.,w*.34))
+		status.clip_text=true
+		status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		rect(status,16.,59. if narrow else 15.,status_width,42.)
+		if narrow:
+			stats.position.y=108.
+			roster.position.y=106.
+		var bar_left:float=12. if narrow else status.position.x+status_width+8.
+		touch_control.fit(w,h,Rect2(bar_left,14.,panel.position.x-bar_left-4.,44.))
 		meter.position.y=maxf(113.*touch_control.unit,h-(70. if w>530.*touch_control.unit else 248.)*touch_control.unit)
 	rect(hud.get_node("Facade"),w*.5-110,h*.5-116,220,232)

@@ -96,7 +96,11 @@ def verify(pw, url):
             page.screenshot(path=target)
             page.keyboard.press("F3")
 
-        tap(W / 2 - 68 * U, 58 * U + HIT_H / 2)
+        view_count = sum(line.startswith("EW VIEW ") for line in lines)
+        for i in range(2):
+            tap(W / 2, 36)
+            until(lambda: sum(line.startswith("EW VIEW ") for line in lines) > view_count + i, "top row view button")
+        tap(W / 2 - 68 * U, 36)
         log("EW MAP (")
         tap(438, 43)
         log("EW RESUME")
@@ -139,6 +143,8 @@ def verify(pw, url):
         until(lambda: stats() and math.dist(initial, tuple(map(float, stats()[-1].groups()[:2]))) > .000012,
               "accelerating a car with the left stick")
         touch("touchEnd")
+        tap(W / 2 + 68 * U, 36)
+        log("EW DRIVE false")
 
         lines.clear()
         page.goto(url + "?touch=2#biplane")
