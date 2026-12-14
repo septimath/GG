@@ -60,32 +60,37 @@ assert 'const GODOT_THREADS_ENABLED = false;' in s
 config=json.loads(re.search(r'const GODOT_CONFIG = (.*);',s)[1])
 for name,expected in config['fileSizes'].items():
     assert (site/name).stat().st_size==expected and expected>4000000
+# Inline the exact same texture as the menu so even a cold load requires no
+# extra request before drawing the skyline. Its size follows session_menu.gd.
+skyline_svg=Path('game/ui/landing_skyline.svg').read_bytes()
+# Match Godot's stretched TextureRect when a short viewport caps the height.
+skyline=base64.b64encode(skyline_svg.replace(b'<svg ', b'<svg preserveAspectRatio="none" ', 1)).decode('ascii')
 s=s.replace('</style>','''
 #canvas {touch-action:none}
-#status {visibility:visible;color:#191c20;isolation:isolate;overflow:hidden;
- background:radial-gradient(ellipse at 6% 18%,#beeffc,transparent 52%),
- radial-gradient(ellipse at 92% 74%,#c7fac4,transparent 56%),
- radial-gradient(ellipse at 15% 106%,#a5dbfb,transparent 60%),linear-gradient(130deg,#e3f6ff,#fcfffe 52%,#ecffeb);
- font:16px system-ui,sans-serif;gap:16px;text-align:center}
-#status::before {content:"";position:absolute;z-index:-2;inset:-85% -15% 48%;border-radius:50%;
- border:2px solid #fffc;box-shadow:0 15px 55px #48566022,inset 0 -10px 55px #fff9;transform:rotate(16deg)}
-#status::after {content:"";position:absolute;z-index:-1;box-sizing:border-box;width:min(450px,92vw);height:min(270px,88vh);
- background:linear-gradient(145deg,#fff9,#fff3);border:1px solid #fffe;border-radius:30px;
- box-shadow:0 14px 34px #14141412,inset 0 1px 0 #fffb}
+#status {visibility:visible;color:#191c20;isolation:isolate;overflow:hidden;box-sizing:border-box;
+ background:#eff1ea url("data:image/svg+xml;base64,SKYLINE_DATA") center bottom /
+ 100% min(23.0005vw,41vh) no-repeat;
+ font:16px system-ui,sans-serif;text-align:center;justify-content:center;align-items:center}
+#loading-card {width:min(424px,calc(100vw - 36px));box-sizing:border-box;padding:24px 22px;
+ border-radius:30px;border:1px solid #fffc;background:#ffffff66;
+ display:flex;flex-direction:column;align-items:center;gap:12px}
+#status small {font-size:12px;letter-spacing:.06em;font-weight:700;color:#42484d;
+ border:1px solid #fffc;background:#ffffff73;border-radius:999px;padding:7px 15px}
+#status strong {font-size:clamp(36px,8vw,72px);letter-spacing:-.042em;line-height:1.04}
+#loading-card #phase {font-size:14px;color:#42484d}
+@media (max-height:480px){#loading-card {padding:13px 16px;gap:7px;border-radius:23px}
+ #status strong {font-size:clamp(34px,7vw,54px)}}
 #status-progress {position:static;width:min(324px,72vw);height:7px;border:0;border-radius:10px;overflow:hidden;accent-color:#354146}
 #status-progress::-webkit-progress-bar {background:#ffffffb8}
 #status-progress::-moz-progress-bar {background:#48504e;border-radius:10px}
 #status-progress::-webkit-progress-value {background:#48504e;border-radius:10px}
-#status strong {font-size:clamp(37px,7vw,60px);letter-spacing:-.055em;line-height:1.05}
-#status small {font-size:12px;letter-spacing:.12em;font-weight:650;color:#42484d}
 #status a {color:#333e43}
-#phase {font-size:14px;color:#42484d}
-</style>''').replace('<div id="status">','''<div id="status" role="status">
-<small>МОСКВА &nbsp; / &nbsp; СВАО</small><strong>OTRADES</strong>
+</style>'''.replace('SKYLINE_DATA',skyline)).replace('<div id="status">','''<div id="status" role="status"><div id="loading-card">
+<small>МОСКВА &nbsp; · &nbsp; СВАО</small><strong>OTRADES</strong>
 <div id="phase">Запускаем игру…</div>''')
 s=s.replace('Your browser does not support JavaScript.', 'Для игры нужен JavaScript.')
 s=s.replace('<div id="status-notice"></div>','''<div id="status-notice"></div>
-<div id="help" hidden><a href="./">Повторить</a> &nbsp; <a href="classic.html">Классическая версия</a></div>
+<div id="help" hidden><a href="./">Повторить</a> &nbsp; <a href="classic.html">Классическая версия</a></div></div>
 <script>
 function reportFailure(){
  const phase = document.getElementById('phase');

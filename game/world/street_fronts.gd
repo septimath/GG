@@ -67,7 +67,7 @@ func kit(entry,key,frame,x,y,z):
 		d.props[key]=batch.mesh(city.mat)
 	d.add(entry.kits,key,frame.at(x,y,z),frame.yaw)
 
-func frontage(entry,b,m,i,a,d,normal,ring,base,h,tint,refined):
+func frontage(entry,b,m,i,a,d,normal,ring,base,h,tint,refined,distant:=false):
 	var w:float=a.distance_to(d)
 	if w<1.4: return false
 	var p:=Vector2(a.x,a.z)
@@ -76,7 +76,7 @@ func frontage(entry,b,m,i,a,d,normal,ring,base,h,tint,refined):
 	var n:Vector3=normal
 	if Geometry2D.is_point_in_polygon(mid+Vector2(n.x,n.z)*.15,ring): n=-n
 	var face=F.new(b,Vector3(mid.x,base,mid.y),atan2(n.x,n.z),city.letters)
-	var fine=F.new(entry.detail,face.origin,face.yaw,city.letters)
+	var fine=null if distant else F.new(entry.detail,face.origin,face.yaw,city.letters)
 	var id=m
 	for other in m.get("others",[]):
 		if i in other.edges: id=other
@@ -98,6 +98,7 @@ func frontage(entry,b,m,i,a,d,normal,ring,base,h,tint,refined):
 		var up:Vector3=Vector3.UP*(h-bottom)
 		b.quad(a,d,d+up,a+up,normal,Vector2(0,bottom/pitch),Vector2(bays,levels))
 		face.panel(0,bottom*.5+.354,.047,w,.708-bottom,plinth)
+		if distant: return true
 		face.box(0,h-.044,0,w,.247,.325,tint.lightened(.124))
 		if main_wall:
 			var step:float=w/bays
@@ -117,6 +118,7 @@ func frontage(entry,b,m,i,a,d,normal,ring,base,h,tint,refined):
 					fine.box(-w*.5+.296,level*pitch,.151,.182,.078,.182,DARK)
 				for j in range(2,levels,4):
 					kit(entry,"compressor",fine,step*(.946-bays*.5),j*pitch+.695,1.112 if full else .095)
+	if distant: return false
 	var has_door:=false
 	for door in m.get("doors",[]):
 		if int(door[0])!=i or w<2.5 or h<3.1: continue

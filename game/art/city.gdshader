@@ -442,19 +442,23 @@ void fragment(){
 			col=mix(col,glass,pane*mullion);
 			// At long distance aa is a large fraction of a bay. Bypass the
 			// overlapping softened window/border masks at sub-pixel scales;
-			// the broad warm area, not the dark frames, should dominate.
+			// Avg. warm bronze rather than a bright yellow block. Distance
+			// is continuous across the geometry LOD swap and camera zoom.
 			float far_mix=smoothstep(.10,.33,max(aa.x,aa.y));
-			vec3 gold_average=COLOR.rgb*vec3(1.08,.83,.49);
-			col=mix(col,gold_average*(.89+.11*seam),far_mix*.78);
-			rough=mix(mix(.64,.41,ridge*detail),.23,pane);
-			METALLIC=.13*(1.-frame);
+			float skyline=smoothstep(300.,950.,length(VERTEX));
+			vec3 gold_average=COLOR.rgb*vec3(.93,.72,.48);
+			col=mix(col,gold_average*(.87+.13*seam),far_mix*.65);
+			col=mix(col,gold_average*(.85+.15*seam),skyline*.52);
+			rough=mix(mix(mix(.64,.41,ridge*detail),.23,pane),.76,skyline*.85);
+			METALLIC=.13*(1.-frame)*(1.-skyline*.82);
 			EMISSION=vec3(.47,.34,.17)*pane*night*step(.89,hash(cell+54.))*.68;
 		}else if(kind>23.5 && kind<24.5){
 			vec2 aa=clamp(fwidth(UV)*.65,vec2(.004),vec2(.30));
 			float seams=inset(fract(UV)-.5,vec2(.491,.481),aa);
-			col*=.87+.13*seams;
-			rough=.56;
-			METALLIC=.12;
+			float skyline=smoothstep(300.,950.,length(VERTEX));
+			col*=mix(1.,.73,skyline)*(.87+.13*seams);
+			rough=mix(.56,.78,skyline);
+			METALLIC=.12*(1.-skyline*.82);
 		}else if(kind>24.5 && kind<25.5){
 			vec2 p=fract(UV)-.5;
 			vec2 aa=clamp(fwidth(UV)*.68,vec2(.004),vec2(.3));
@@ -475,10 +479,20 @@ void fragment(){
 			vec2 aa=clamp(fwidth(UV)*.66,vec2(.003),vec2(.26));
 			float seed=hash(cell+vec2(floor(pos.x*.029),floor(pos.z*.027)));
 			bool ribbon=kind>26.5;
-			bool stairs=UV2.y>4.5;
+			bool stairs=abs(UV2.y-5.)<.4 || abs(UV2.y-7.)<.4;
+			bool p44=abs(UV2.y-6.)<.4 || abs(UV2.y-8.)<.4;
+			bool p30=abs(UV2.y-9.)<.4 || abs(UV2.y-10.)<.4;
 			bool solid=abs(UV2.y-4.)<.4 || cell.y<0.;
 			float seam=inset(local,vec2(.493,.488),aa);
 			col*=.76+.24*seam;
+			if(p44){
+				float panel=inset(local+vec2(0.,.033),vec2(.46,.415),aa);
+				col=mix(col,col*vec3(.26,.59,.79),panel*(ribbon?.43:.92));
+			}
+			if(p30 && !ribbon){
+				float panel=inset(local,vec2(.48,.41),aa);
+				col=mix(col,col*vec3(1.02,.87,.54),panel*.48);
+			}
 			if(!ribbon && UV2.y<2.5){
 				if(UV2.y<.5 && local.y<-.31) col*=vec3(.83,.87,.89);
 				if(abs(UV2.y-1.)<.5 && mod(cell.x,6.)<1.) col*=vec3(.69,.79,.84);
@@ -503,6 +517,11 @@ void fragment(){
 					float rib=1.-smoothstep(.01,.069,aa.x);
 					col*=1.-.083*rib*(.5+.5*cos(UV.x*112.));
 					col*=mix(.56,1.,smoothstep(-.5,-.418,local.y));
+				}
+				if(p44 && !ribbon) { wh=vec2(.356,.257); p.y-=.048; }
+				if(ribbon && (p44 || p30)){
+					float ribs=1.-smoothstep(.021,.107,aa.x);
+					col*=1.-step(local.y,-.20)*ribs*.13*(.5+.5*cos(UV.x*120.));
 				}
 				float surround=inset(p,wh,aa);
 				float pane=inset(p,wh-(stairs?vec2(.01,.016):vec2(.021,.02)),aa);

@@ -55,7 +55,7 @@ static func same_ring(a: PackedVector2Array, b: PackedVector2Array) -> bool:
 	return true
 
 static func facade(batch, p: Vector3, q: Vector3, normal: Vector3, up: Vector3,
-		base: float, style: int, tint: Color, ring: PackedVector2Array, region) -> void:
+		base: float, style: int, tint: Color, ring: PackedVector2Array, region, distant:=false) -> void:
 	var origin := datum(style)
 	var tangent := (q - p).normalized()
 	# Canonical east/south UV orientation keeps the step pattern aligned across tile cuts.
@@ -70,7 +70,7 @@ static func facade(batch, p: Vector3, q: Vector3, normal: Vector3, up: Vector3,
 	batch.kind = Vector2(15, style + (3 if width < 15.0 else 0))
 	batch.quad(p, q, q + up, p + up, normal, Vector2(a.dot(axis), bottom), Vector2(d.dot(axis), top))
 
-	if width < 17 or absf(p.z - q.z) < .18: return
+	if distant or width < 17 or absf(p.z - q.z) < .18: return
 	var out := normal
 	var mid := (p + q) * .5
 	if Geometry2D.is_point_in_polygon(Vector2(mid.x, mid.z) + Vector2(out.x, out.z) * .25, ring): out = -out

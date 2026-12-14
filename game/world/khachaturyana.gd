@@ -84,9 +84,9 @@ static func replace(batch, entry, polys, source, edits, material, far:=false) ->
 			if i<3: house.gallery(i)
 		house.east_end()
 		house.west_end()
+		for j in range(remaining.size()-1,-1,-1):
+			if house.kope(remaining[j],entry,edits): remaining.remove_at(j)
 		if not far:
-			for j in range(remaining.size()-1,-1,-1):
-				if house.kope(remaining[j],entry,edits): remaining.remove_at(j)
 			var close=house.fine.attach(entry.node,material)
 			close.visibility_range_end=200
 			close.visibility_range_end_margin=22
@@ -400,7 +400,7 @@ func kope(poly,entry,edits)->bool:
 		var bays=maxi(2,roundi(width/3.6))
 		b.quad(a,d,d+full,a+full,n,Vector2(0,(lo-base)*3.05/KOPE_PITCH),Vector2(bays*3.25,KOPE_LEVELS*3.05))
 		strip(b,p,q,(lo+base)*.5-datum+.52,base-lo+1.04,.12,Color("914738"))
-		if blind:
+		if blind and not distant:
 			var yaw=atan2(out.x,out.y)
 			for field in 4:
 				for rib in 11:
@@ -410,7 +410,7 @@ func kope(poly,entry,edits)->bool:
 				strip(fine,p+out*.085,q+out*.085,base-datum+k*KOPE_PITCH,.063,.065,facade.darkened(.3))
 		strip(b,p,q,top-datum+.84,1.68,.25,facade.darkened(.11))
 		strip(b,p,q,top-datum+1.75,.16,.43,CAP)
-		if width>18.:
+		if width>18. and not distant:
 			# Align repeated balcony instances to the series' pitch, not 3.05 m.
 			var basis=Basis(Vector3.UP,atan2(out.x,out.y))
 			for bay in range(0,bays,5):

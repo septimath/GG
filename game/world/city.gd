@@ -20,6 +20,8 @@ const OtradnoyeNorth=preload("res://world/otradnoye_north.gd")
 const Dormition=preload("res://world/dormition.gd")
 const Vdnh=preload("res://world/vdnh_landmarks.gd")
 const GreenPark=preload("res://world/greenpark.gd")
+const OtradnoyePalette=preload("res://world/otradnoye_far_palette.gd")
+const SannikovaPanels=preload("res://world/sannikova_panels.gd")
 const Malevich=preload("res://world/malevich.gd")
 const FlightPads=preload("res://world/flight_pads.gd")
 const Seams=preload("res://world/building_seams.gd")
@@ -212,15 +214,15 @@ func pump():
 		surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		letters.begin()
 		var buildings=Batch.new()
+		entry.fronts=layer.get("fronts",{})
 		if not distant:
-			entry.fronts=layer.get("fronts",{})
 			entry.kits={}
 			entry.detail=Batch.new()
 			entry.paving=[]
 			FlightPads.clip_grass(air_strips,entry.paving)
 			buildings.paving=entry.paving
 		var polys=data[0]
-		if not distant and id.x in [-6,-5,-4] and id.y in [-3,-2]: polys=Korsakova.remove_overlays(polys)
+		if id.x in [-6,-5,-4] and id.y in [-3,-2]: polys=Korsakova.remove_overlays(polys)
 		if id.y==5 and id.x in [-6,-7]: polys=Khachaturyana.replace(buildings,entry,polys,region,edits,mat,distant)
 		if GreenPark.is_cell(id): polys=GreenPark.apply(id,buildings,entry,polys,region,edits,distant)
 		if id==Malevich.CELL: polys=Malevich.apply(id,buildings,entry,polys,region,edits,distant)
@@ -255,7 +257,7 @@ func pump():
 				kit.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			district.populate(id,entry,data,layer,streets)
 			entry.erase("kits")
-			entry.erase("fronts")
+		entry.erase("fronts")
 		letters.finish(node)
 		index_walls(entry)
 		if entry.balconies.size():
@@ -366,7 +368,9 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 	var base=region.altitude(pts[0] if seam.is_empty() else seam.datum)
 	var landmark=District.identity(pts,h)
 	var estate=Korsakova.palette(pts,h)
-	if not distant and estate>=0:
+	var series:=SannikovaPanels.series(poly)
+	if series!=0: base=region.altitude(SannikovaPanels.datum(poly))
+	if estate>=0:
 		# Keep the roof and window rows aligned across the clipped tall wings.
 		# Separate buildings keep their local datum so a hillside cannot float their entrances.
 		base=region.altitude(Korsakova.datum(estate) if h in [88.,92.] else Korsakova.center(pts))
@@ -388,14 +392,16 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 	if special: tint=Color("dadbdd")
 	if estate>=0: tint=Color("d8dad4")
 	var metadata={}
-	if not distant and h>0. and poly[1]<=.01 and seam.is_empty() and landmark=="" and estate<0 and poly[3].size()==1:
+	if h>0. and poly[1]<=.01 and seam.is_empty() and landmark=="" and estate<0 and series==0 and poly[3].size()==1:
 		metadata=facades.lookup(entry,key,xy)
 		if metadata:
 			if int(metadata.osm)==27505455 and h==8. and entry.has("kits"):
 				facades.sannikova(b,entry,pts,key,h,edits)
 				return
 			tint=facades.shade(metadata,tint)
+	if series!=0: tint=SannikovaPanels.MILK if series==44 else SannikovaPanels.WARM
 	if not paint_key.is_empty(): key=paint_key
+	if distant: tint=OtradnoyePalette.wall(key,tint,edits)
 	if edits.has(key): tint=Color(edits[key])
 	var rings=[]
 	var cursor=0
@@ -424,10 +430,13 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 			var up=Vector3.UP*(top-bottom)
 			var n=(up.cross(d-a)).normalized()
 			var width=p.distance_to(q)
-			if not distant and estate>=0:
-				Korsakova.facade(b,a,d,n,up,base,estate,tint,ring,region)
+			if series!=0:
+				SannikovaPanels.face(b,a,d,n,ring,base,h,tint,series,distant)
 				continue
-			if metadata and facades.frontage(entry,b,metadata,i,a,d,n,ring,base,h,tint,refined): continue
+			if estate>=0:
+				Korsakova.facade(b,a,d,n,up,base,estate,tint,ring,region,distant)
+				continue
+			if metadata and facades.frontage(entry,b,metadata,i,a,d,n,ring,base,h,tint,refined,distant): continue
 			if refined:
 				Lowrise.facade(b,a,d,up,n,p,q,ring,base,h,tint,i==frontage)
 				continue

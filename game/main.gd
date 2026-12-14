@@ -160,6 +160,21 @@ func _ready():
 		elif fragment=="#parkcorner":
 			ui.atlas.choose(ui.atlas.NAMES.find("Сквер · Санникова / Хачатуряна"))
 			ui.submit()
+		elif fragment in ["#sannikova-p44","#kope-wide"]:
+			var kope:bool=fragment=="#kope-wide"
+			var viewpoint:Vector2=Vector2(-1068.,842.) if kope else region.project(37.593659,55.860321)
+			if ui.pick(viewpoint):
+				enter(viewpoint)
+				if kope:
+					var direction:Vector2=p.direction_to(Vector2(-1376.,1389.))
+					yaw=atan2(-direction.x,-direction.y)
+					pitch=-.12
+					flying=true
+					lift=120.
+				else:
+					yaw=deg_to_rad(93.26)
+					pitch=.42
+				camera()
 		elif fragment in ["#malevich","#malevich-wide"]:
 			var wide:bool=fragment=="#malevich-wide"
 			var viewpoint:Vector2=city.Malevich.WIDE if wide else city.Malevich.VIEW
@@ -337,7 +352,7 @@ func configure(key):
 		print("EW SETTINGS aircraft ",s.aircraft)
 		return
 	city.quality=s.quality
-	city.radius=[320,490,700,1000,2000][s.distance]
+	city.radius=ui.DRAW_METERS[clampi(s.distance,0,ui.DRAW_METERS.size()-1)]
 	city.names=s.labels==1
 	cam.far=city.radius+450
 	get_viewport().scaling_3d_scale=[.54,.80,1.,1.][s.quality]

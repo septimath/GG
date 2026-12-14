@@ -54,6 +54,12 @@ timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_flight_
 grep -q 'EW FLIGHT PADS OK' build/flight-pads-test.log
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_malevich.gd" 2>&1 | tee build/malevich-test.log
 grep -q 'EW MALEVICH OK' build/malevich-test.log
+timeout 60 "$godot" --headless --path game --script "$PWD/scripts/verify_photo_distance.gd" 2>&1 | tee build/photo-distance-test.log
+grep -q 'EW PHOTO DISTANCE OK' build/photo-distance-test.log
+if grep -q 'ERROR:' build/photo-distance-test.log; then exit 1; fi
+timeout 65 "$godot" --headless --path game --script "$PWD/scripts/verify_otradnoye_palette.gd" 2>&1 | tee build/otradnoye-palette-test.log
+grep -q 'EW OTRADNOYE PALETTE OK' build/otradnoye-palette-test.log
+if grep -q 'ERROR:' build/otradnoye-palette-test.log; then exit 1; fi
 if grep -q 'ERROR:' build/{driving,flight,aircraft-crash,online-scene,vehicle,sky,building-seams,titanic-lod,vdnh,greenpark,khach7,dormition,airframes,flight-pads,malevich}-test.log; then exit 1; fi
 timeout 90 "$godot" --headless --path game --script res://tests/glass.gd 2>&1 | tee build/glass-test.log
 grep -q 'EW GLASS OK' build/glass-test.log
