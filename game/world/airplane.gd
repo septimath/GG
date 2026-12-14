@@ -486,15 +486,19 @@ func tick(g,dt):
 	var turn:=float(g.held(KEY_Z) or g.held(KEY_Q))-float(g.held(KEY_C))
 	var move:Vector2=g.ui.touch_control.axes[0]
 	var control:Vector2=g.ui.touch_control.axes[1]
-	power=clampf(power-move.y,-1.,1.)
-	pitch_input=clampf(pitch_input+control.y,-1.,1.)
-	roll_input=clampf(roll_input-control.x,-1.,1.)
 	turn=clampf(turn-move.x,-1.,1.)
 	if selected==2:
+		# The only mobile stick flies horizontally; W/S (including the
+		# mobile altitude buttons) remain independent vertical commands.
+		pitch_input=clampf(pitch_input+move.y,-1.,1.)
 		roll_input=clampf(roll_input+g.axis(KEY_LEFT,KEY_RIGHT),-1.,1.)
 		if g.held(KEY_SPACE):
 			hover_brake=true
 			assistance=0
+	else:
+		power=clampf(power-move.y,-1.,1.)
+		pitch_input=clampf(pitch_input+control.y,-1.,1.)
+		roll_input=clampf(roll_input-control.x,-1.,1.)
 	# Boost is a held command, but must respect combined reverse thrust.
 	boost_requested=boost_requested and power>=0.
 	# Small steps bound ground penetration even with a slow software renderer.

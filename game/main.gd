@@ -645,6 +645,13 @@ func command(k:int):
 				last_jump=now
 				if not flying and lift<=.01: vertical=5.3
 
+func touch_look(relative:Vector2):
+	if plane.active:
+		plane.look_touch(relative)
+	else:
+		yaw=wrapf(yaw-relative.x*.0055,-PI,PI)
+		pitch=clampf(pitch-relative.y*.0055,-1.42,1.42)
+
 func _unhandled_input(e):
 	if plane.active: return
 	if not active or ui.guide.visible or ui.options.visible or ui.transport_picker.visible or ui.hud.get_node("Facade").visible: return
@@ -790,9 +797,8 @@ func _process(delta):
 		var before=p
 		if plane.active: plane.tick(self,dt)
 		else:
-			var look:Vector2=ui.touch_control.axes[1]
-			yaw+=(axis(KEY_LEFT,KEY_RIGHT)-look.x)*dt*1.6
-			pitch=clampf(pitch+(axis(KEY_UP,KEY_DOWN)-look.y)*dt,-1.42,1.42)
+			yaw+=axis(KEY_LEFT,KEY_RIGHT)*dt*1.6
+			pitch=clampf(pitch+axis(KEY_UP,KEY_DOWN)*dt,-1.42,1.42)
 			if driving: drive(dt)
 			else: walk(dt)
 		pose(before,dt)

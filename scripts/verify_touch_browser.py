@@ -18,6 +18,7 @@ RIGHT = (W - LEFT[0], LEFT[1])
 HIT_H = max(44, 40 * U)
 ACTION_Y = LEFT[1] - 69 * U - HIT_H / 2
 ACTION_OFFSET = 33 * U
+RIGHT_ACTION_Y = RIGHT[1] + 8 * U
 VIEW = re.compile(r"view=(-?[0-9.]+),(-?[0-9.]+)")
 STAT = re.compile(r"мс\s+(\d+\.\d+)\s+(\d+\.\d+)\s+·\s+([\d.]+) м")
 
@@ -83,11 +84,14 @@ def verify(pw, url):
         origin = until(lambda: stats()[-1] if stats() else None, "walking diagnostics")
         initial = tuple(map(float, origin.groups()[:2]))
         initial_yaw = views()[-1][0]
-        touch("touchStart", [(1, LEFT), (2, RIGHT)])
+        # Start in the former right stick's area, below the button hitboxes.
+        # A drag there must be a camera gesture, not a second walking stick.
+        swipe_start = (RIGHT[0], RIGHT[1] + 44 * U)
+        touch("touchStart", [(1, LEFT), (2, swipe_start)])
         touch("touchMove", [(1, (LEFT[0], LEFT[1] + 45 * U)),
-                            (2, (RIGHT[0] + 40 * U, RIGHT[1]))])
+                            (2, (swipe_start[0] - 45 * U, swipe_start[1]))])
         until(lambda: stats() and math.dist(initial, tuple(map(float, stats()[-1].groups()[:2]))) > .000008
-              and abs(views()[-1][0] - initial_yaw) > .06, "simultaneous walking and look sticks")
+              and abs(views()[-1][0] - initial_yaw) > .06, "simultaneous walking and camera swipe")
         touch("touchEnd")
         page.wait_for_timeout(300)
         if target := os.environ.get("TOUCH_WALK_SCREENSHOT"):
@@ -95,6 +99,11 @@ def verify(pw, url):
             page.wait_for_timeout(150)
             page.screenshot(path=target)
             page.keyboard.press("F3")
+
+        lines.clear()
+        standing = float(until(lambda: stats()[-1] if stats() else None, "jump baseline").group(3))
+        tap(RIGHT[0] + ACTION_OFFSET, RIGHT_ACTION_Y)
+        until(lambda: stats() and float(stats()[-1].group(3)) > standing + .3, "right-thumb jump")
 
         view_count = sum(line.startswith("EW VIEW ") for line in lines)
         for i in range(2):
@@ -111,12 +120,12 @@ def verify(pw, url):
         log("EW FLY true")
         lines.clear()
         altitude = float(until(lambda: stats()[-1] if stats() else None, "free flight start").group(3))
-        touch("touchStart", [(1, LEFT), (2, (RIGHT[0] + ACTION_OFFSET, ACTION_Y))])
+        touch("touchStart", [(1, LEFT), (2, (RIGHT[0] + ACTION_OFFSET, RIGHT_ACTION_Y))])
         until(lambda: stats() and float(stats()[-1].group(3)) > altitude + 3, "right-thumb ascent")
         touch("touchEnd")
         page.wait_for_timeout(850)
         high = float(stats()[-1].group(3))
-        touch("touchStart", [(2, (RIGHT[0] - ACTION_OFFSET, ACTION_Y))])
+        touch("touchStart", [(2, (RIGHT[0] - ACTION_OFFSET, RIGHT_ACTION_Y))])
         until(lambda: stats() and float(stats()[-1].group(3)) < high - 2, "right-thumb descent")
         touch("touchEnd")
         if target := os.environ.get("TOUCH_FREE_SCREENSHOT"):
@@ -124,7 +133,7 @@ def verify(pw, url):
             page.wait_for_timeout(150)
             page.screenshot(path=target, timeout=45000)
             page.keyboard.press("F3")
-        tap(LEFT[0] + ACTION_OFFSET, ACTION_Y)
+        tap(LEFT[0], ACTION_Y)
         log("EW FLY false")
 
         # Select a car through the touch picker, then drive using the left stick.
@@ -168,8 +177,34 @@ def verify(pw, url):
             page.keyboard.press("F3")
             page.wait_for_timeout(150)
             page.screenshot(path=target)
+        lines.clear()
+        page.goto(url + "?touch=3#helicopter")
+        log("EW PLANE on")
+        page.keyboard.press("F3")
+        low = float(until(lambda: stats()[-1] if stats() else None, "helicopter baseline").group(3))
+        touch("touchStart", [(7, (RIGHT[0] + ACTION_OFFSET, RIGHT_ACTION_Y))])
+        log("EW HELI airborne")
+        until(lambda: stats() and float(stats()[-1].group(3)) > low + 3, "helicopter ascent on button")
+        touch("touchEnd")
+        page.wait_for_timeout(900)
+        airborne = stats()[-1]
+        high = float(airborne.group(3))
+        initial = tuple(map(float, airborne.groups()[:2]))
+        touch("touchStart", [(8, LEFT), (9, (W * .52, H * .4))])
+        touch("touchMove", [(8, (LEFT[0], LEFT[1] - 37 * U)),
+                            (9, (W * .52 + 45, H * .4 + 10))])
+        until(lambda: stats() and math.dist(initial, tuple(map(float, stats()[-1].groups()[:2]))) > .000006
+              and abs(views()[-1][0]) > .10, "helicopter horizontal stick and separate camera")
+        touch("touchEnd")
+        touch("touchStart", [(7, (RIGHT[0] - ACTION_OFFSET, RIGHT_ACTION_Y))])
+        until(lambda: stats() and float(stats()[-1].group(3)) < high - 1, "helicopter descent on button")
+        touch("touchEnd")
+        if target := os.environ.get("TOUCH_HELI_SCREENSHOT"):
+            page.keyboard.press("F3")
+            page.wait_for_timeout(150)
+            page.screenshot(path=target)
         assert not errors,errors
-        print("EW TOUCH OK: walk and look, map, right-thumb ascent/descent, driving, take-off and independent aircraft camera")
+        print("EW TOUCH OK: universal swipes, jump, map, right-thumb altitude, driving, fixed-wing and helicopter")
     finally:
         browser.close()
 

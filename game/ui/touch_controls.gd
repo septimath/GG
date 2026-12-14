@@ -73,6 +73,9 @@ func fit(w:float,h:float,bar:=Rect2()):
 func action_button(key:int,title:String,r:Rect2,hold:=false):
 	buttons.append({"key":key,"title":title,"rect":r,"hold":hold})
 
+func stick_count() -> int:
+	return 2 if mode in [4,5] else 1
+
 func place():
 	# Same stick centers, diameter, hit range and response as before.
 	anchors=[Vector2(76.,-83.)*unit+Vector2(0,size.y),Vector2(-76.,-83.)*unit+size]
@@ -96,10 +99,8 @@ func place():
 			left=[["Авто",KEY_G],["Авиа",KEY_B],["Полёт",KEY_F]]
 			right=[["Прыжок",KEY_SPACE],["Бег",KEY_SHIFT,true]]
 		2:
-			left=[["Ускор.",KEY_CTRL,true],["На землю",KEY_F]]
-			# Keep the left thumb on movement. Both altitude buttons sit
-			# just above the right stick, not across the screen.
-			right=[["Выше",KEY_SPACE,true],["Ниже",KEY_SHIFT,true]]
+			left=[["На землю",KEY_F]]
+			right=[["Выше",KEY_SPACE,true],["Ниже",KEY_SHIFT,true],["Ускор.",KEY_CTRL,true]]
 		3:
 			left=[["Фары",KEY_H],["Сброс",KEY_R]]
 			right=[["Дрифт",KEY_SPACE,true]]
@@ -110,7 +111,7 @@ func place():
 			if mode==5: right.append(["Форсаж",KEY_SHIFT,true])
 		6:
 			left=[["Посадка",KEY_L],["Висеть",KEY_X]]
-			right=[["Влево",KEY_Z,true],["Вправо",KEY_C,true]]
+			right=[["Выше",KEY_W,true],["Ниже",KEY_S,true],["Влево",KEY_A,true],["Вправо",KEY_D,true]]
 		7:
 			right=[["Бег",KEY_SHIFT,true]]
 	for i in 2:
@@ -122,7 +123,9 @@ func place():
 			var start:float=clampf(anchors[i].x-(count*bw+(count-1)*gap)*.5,5.*unit,size.x-(count*bw+(count-1)*gap)-5.*unit)
 			var column: int=j%2 if i==0 else count-1-j%2
 			var x:=start+column*(bw+gap)
-			var y:float=anchors[i].y-(STICK+13.)*unit-hit_h-float(row)*(hit_h+gap)
+			# Replace the right stick with actions in the same thumb zone.
+			var offset:=-(STICK+13.)*unit-hit_h if i<stick_count() else 8.*unit-hit_h*.5
+			var y:float=anchors[i].y+offset-float(row)*(hit_h+gap)
 			var b:Array=group[j]
 			action_button(b[1],b[0],Rect2(x,y,bw,hit_h),b.size()==3)
 	queue_redraw()
@@ -162,17 +165,20 @@ func consume(event:InputEvent) -> bool:
 	var point:Vector2=from_viewport*event.position
 	if event is InputEventScreenTouch:
 		if event.pressed and not event.canceled:
+			# Native Settings must reach its own Control.
+			if game.ui.panel.get_rect().has_point(point): return false
 			for i in buttons.size():
 				if buttons[i].rect.has_point(point):
 					button_ids[id]=i
 					queue_redraw()
 					return true
-			for i in 2:
-				if stick_id[i]==NONE and point.distance_to(anchors[i])<=(STICK+12.)*unit:
-					stick_id[i]=id
-					stick(i,point)
+			for i in stick_count():
+				if point.distance_to(anchors[i])<=(STICK+12.)*unit:
+					if stick_id[i]==NONE:
+						stick_id[i]=id
+						stick(i,point)
 					return true
-			if mode in [4,5,6] and point.y>=54.*unit and look_id==NONE:
+			if look_id==NONE:
 				look_id=id
 				coach=false
 				queue_redraw()
@@ -200,7 +206,7 @@ func consume(event:InputEvent) -> bool:
 			return true
 		if button_ids.has(id): return true
 		if look_id==id:
-			game.plane.look_touch(from_viewport.basis_xform(event.relative)/unit)
+			game.touch_look(from_viewport.basis_xform(event.relative)/unit)
 			return true
 	return false
 
@@ -210,7 +216,7 @@ func centered(pos:Vector2,title:String,fs:int,color:Color):
 
 func _draw():
 	if not enabled: return
-	for i in 2:
+	for i in stick_count():
 		var pt:Vector2=anchors[i]
 		draw_circle(pt,STICK*unit,STICK_IDLE,true,-1.,true)
 		draw_circle(pt,STICK*unit,LINE,false,1.2*unit,true)
@@ -221,7 +227,7 @@ func _draw():
 		var knob:Vector2=pt+deflections[i]*STICK*.62*unit
 		draw_circle(knob,22.*unit,HIGHLIGHT if stick_id[i]!=NONE else Color("d1e5e6c9"),true,-1.,true)
 		draw_circle(knob,22.*unit,INK,false,1.15*unit,true)
-		var labels=["Ход","Обзор"] if mode in [1,2,7] else (["Руль · газ","Обзор"] if mode==3 else (["Высота · сдвиг","Ход · курс"] if mode==6 else ["Тяга · курс","Нос · крен"]))
+		var labels=["Ход","Обзор"] if mode in [1,2,7] else (["Руль · газ","Обзор"] if mode==3 else (["Ход · сдвиг",""] if mode==6 else ["Тяга · курс","Нос · крен"]))
 		centered(pt+Vector2(0.,68.)*unit,labels[i],roundi(11.*unit),INK)
 	var pressed_ids:=button_ids.values()
 	for i in buttons.size():
@@ -234,5 +240,5 @@ func _draw():
 		var fs:=clampi(roundi(11.5*unit),11,14)
 		if not pressed: centered(face.get_center()+Vector2(0,1),b.title,fs,LABEL_SHADOW)
 		centered(face.get_center(),b.title,fs,Color("142833") if pressed else INK)
-	if coach and mode in [4,5,6]:
+	if coach:
 		centered(Vector2(size.x*.5,111.*unit),"Свайп по сцене — обзор",roundi(11.*unit),INK)
