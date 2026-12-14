@@ -4,6 +4,9 @@ const Models=preload("res://art/models.gd")
 const PALETTE=["d4c8b5","b88067","e0d5bd","c1c3bd","b8b2a8","c6cccd","c8b79b","d6b99c"]
 const FortNeighbors=preload("res://world/fort_neighbors.gd")
 const Alt12=preload("res://world/general_school_alt12.gd")
+const School950Otradnaya1A=preload("res://world/school950_1a.gd")
+const School956Zapovednaya=preload("res://world/school956_zapovednaya.gd")
+const School950Otradnaya=preload("res://world/school950_11a.gd")
 const Schools=preload("res://world/schools.gd")
 const StreetSolids=preload("res://world/street_solids.gd")
 const DividedRoad=preload("res://world/khachaturyana_road.gd")
@@ -222,6 +225,12 @@ func pump():
 			FlightPads.clip_grass(air_strips,entry.paving)
 			buildings.paving=entry.paving
 		var polys=data[0]
+		if id==School950Otradnaya.CELL:
+			polys=School950Otradnaya.apply(buildings,entry,polys,region,edits,distant,letters)
+		elif id==School956Zapovednaya.CELL:
+			polys=School956Zapovednaya.apply(buildings,entry,polys,region,edits,distant,letters)
+		elif id==School950Otradnaya1A.CELL:
+			polys=School950Otradnaya1A.apply(buildings,entry,polys,region,edits,distant,letters)
 		if id.x in [-6,-5,-4] and id.y in [-3,-2]: polys=Korsakova.remove_overlays(polys)
 		if id.y==5 and id.x in [-6,-7]: polys=Khachaturyana.replace(buildings,entry,polys,region,edits,mat,distant)
 		if GreenPark.is_cell(id): polys=GreenPark.apply(id,buildings,entry,polys,region,edits,distant)

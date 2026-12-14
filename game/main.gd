@@ -160,6 +160,15 @@ func _ready():
 		elif fragment=="#parkcorner":
 			ui.atlas.choose(ui.atlas.NAMES.find("Сквер · Санникова / Хачатуряна"))
 			ui.submit()
+		elif fragment in ["#school950-otradnaya","#school956-zapovednaya","#school950-otradnaya1a"]:
+			var school=city.School950Otradnaya if fragment=="#school950-otradnaya" else city.School956Zapovednaya
+			if fragment=="#school950-otradnaya1a": school=city.School950Otradnaya1A
+			if ui.pick(school.VIEW):
+				enter(school.VIEW)
+				var direction:Vector2=p.direction_to(school.LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.16
+				camera()
 		elif fragment in ["#sannikova-p44","#kope-wide"]:
 			var kope:bool=fragment=="#kope-wide"
 			var viewpoint:Vector2=Vector2(-1068.,842.) if kope else region.project(37.593659,55.860321)
