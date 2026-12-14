@@ -111,7 +111,7 @@ func place():
 			if mode==5: right.append(["Форсаж",KEY_SHIFT,true])
 		6:
 			left=[["Посадка",KEY_L],["Висеть",KEY_X]]
-			right=[["Выше",KEY_W,true],["Ниже",KEY_S,true],["Влево",KEY_A,true],["Вправо",KEY_D,true]]
+			right=[["Выше",KEY_W,true],["Ниже",KEY_S,true],["Вправо",KEY_D,true],["Влево",KEY_A,true]]
 		7:
 			right=[["Бег",KEY_SHIFT,true]]
 	for i in 2:
