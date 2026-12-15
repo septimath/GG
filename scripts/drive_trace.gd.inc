@@ -92,6 +92,9 @@ func _bench_step():
 			if _bench_diag=="nohud": ui.hud.hide()
 			if _bench_diag=="noshadow": sky.sun.shadow_enabled=false
 			if _bench_diag=="noleaves":
+				for child in city.get_children():
+					if child is MultiMeshInstance3D and child.multimesh.mesh.surface_get_material(0)==city.leaves:
+						child.hide()
 				for e in city.loaded.values():
 					for child in e.node.get_children():
 						if child is MultiMeshInstance3D and child.multimesh.mesh.surface_get_material(0)==city.leaves:

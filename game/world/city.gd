@@ -74,6 +74,7 @@ var radius=490
 var edits={}
 var names=true
 var failure=false
+var glass_prepared:=false
 
 func setup(source):
 	region=source
@@ -109,6 +110,23 @@ func setup(source):
 	balcony=Models.balcony(mat)
 	if FileAccess.file_exists("user://colors.json"):
 		edits=JSON.parse_string(FileAccess.get_file_as_string("user://colors.json"))
+
+# The first bus shelter used to compile two fallback programs mid-flight.
+# Submit the real instanced glass pipeline once during loading, with a fully
+# transparent sample. No extra mesh, texture or draw survives that frame.
+func prepare_glass(camera:Camera3D):
+	if glass_prepared or not OS.has_feature("web"): return
+	glass_prepared=true
+	var material:=ShaderMaterial.new()
+	material.shader=preload("res://art/windscreen.gdshader")
+	material.set_shader_parameter(&"shelter",true)
+	material.set_shader_parameter(&"shelter_tint",Color.TRANSPARENT)
+	var panel:=QuadMesh.new()
+	panel.material=material
+	panel.size=Vector2(.02,.02)
+	var sample=Models.instances(camera,panel,[Transform3D(Basis.IDENTITY,Vector3.FORWARD)])
+	sample.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	RenderingServer.frame_post_draw.connect(sample.queue_free,CONNECT_ONE_SHOT)
 
 func _exit_tree():
 	cancel_build()

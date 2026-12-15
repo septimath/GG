@@ -325,6 +325,7 @@ func enter(pos,route:=""):
 	ui.transport_picker.dismiss()
 	refresh()
 	camera()
+	city.prepare_glass(cam)
 	if not ui.touch_control.enabled:
 		tell("WASD ходьба  ·  E транспорт  ·  G авто  ·  B авиация  ·  F полёт  ·  V вид  ·  M карта  ·  F2 меню")
 	print("EW ENTER ",p)
