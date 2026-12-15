@@ -2,13 +2,16 @@
 (()=>{
   "use strict";
   let token="", seq=0, timer, events=[], snapshot=null, hit="", lastGood=0;
+  // Keep pending vehicle frames independent of the latest player sample.
+  // A frame remains pending until the request that carried it succeeds.
+  const extras=new Map();
   const push=event=>{if(events.length>=100)events.shift();events.push(event);};
   const announce=(phase,message)=>push({type:"status",phase,message});
   const send=(route,body)=>fetch("/__ew_lan/"+route,{method:"POST",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(6500),
     headers:{"content-type":"application/json"},body:JSON.stringify(body)}).then(r=>r.json());
   function close(silent) {
     const old=token;
-    ++seq;token="";snapshot=null;hit="";clearTimeout(timer);
+    ++seq;token="";snapshot=null;extras.clear();hit="";clearTimeout(timer);
     if(old)navigator.sendBeacon("/__ew_lan/leave",JSON.stringify({token:old}));
     if(!silent){events=[];announce("idle");}
   }
@@ -16,12 +19,16 @@
     if(seq!==epoch||!token)return;
     const now=performance.now();
     try {
-      const pending=hit;
-      const answer=await send("step",{token,state:snapshot,hit:pending});
+      const pending=hit, batch=[...extras.entries()], actor=snapshot;
+      const answer=await send("step",{token,state:actor,extras:batch.map(([,v])=>v),hit:pending});
       if(seq!==epoch)return;
       if(!answer.ok&&answer.code!==429){close(true);announce("error",answer.message);return;}
       lastGood=performance.now();
-      if(hit===pending)hit="";
+      if(answer.ok){
+        if(hit===pending)hit="";
+        if(snapshot===actor)snapshot=null;
+        for(const [key,item] of batch)if(extras.get(key)===item)extras.delete(key);
+      }
       for(const e of answer.events||[])push(e);
     } catch {
       if(seq!==epoch)return;
@@ -49,7 +56,18 @@
   window.EW_LOCAL_LAN=true;
   window.EarthWalkOnline=Object.freeze({
     create:nick=>begin("create",nick,""), join:(nick,code)=>begin("join",nick,code), leave:()=>close(false),
-    publish(raw){try{snapshot=JSON.parse(raw);}catch{snapshot=null;}},
+    publish(raw){
+      let state;
+      try{state=JSON.parse(raw);}catch{return;}
+      const vehicle=state?.mode==="car"||state?.mode==="air";
+      if(vehicle&&state.space>0){
+        if(state.space===2)extras.delete(state.mode+1);
+        extras.set(state.mode+state.space,state);
+      }else{
+        if(vehicle)extras.delete(state.mode+1);
+        snapshot=state;
+      }
+    },
     impact(target){hit=target;},
     drain(){const queued=events;events=[];return JSON.stringify(queued);}
   });

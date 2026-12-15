@@ -33,6 +33,23 @@ function snapshot(s) {
 export function makeRooms(now = Date.now) {
   const rooms = new Map(), tokens = new Map();
   const fail = (message,code=400) => ({code,message});
+  function apply(p,state,t) {
+    if(!state)return;
+    const kind=state.mode, vehicle=kind==='air'||kind==='car';
+    if(vehicle&&state.space===2){
+      // Wreck notifications must survive until each recipient polls, even
+      // when a new actor sample arrives first. Never replay to late joiners.
+      p.parked.delete(kind);
+      for(const other of p.room.peers.values())if(other!==p)
+        other.bursts.set(p.id+kind,{type:'snapshot',id:p.id,state});
+    }else if(vehicle&&state.space===1){
+      p.parked.set(kind,{state,t});
+    }else{
+      if(vehicle)p.parked.delete(kind);
+      p.state=state;
+      p.lastState=t;
+    }
+  }
   function close(p) {
     const r=p.room;
     if(p.host) {
@@ -42,7 +59,10 @@ export function makeRooms(now = Date.now) {
     } else {
       tokens.delete(p.token);
       r.peers.delete(p.id);
-      for (const other of r.peers.values()) event(other,{type:'peer_leave',id:p.id});
+      for (const other of r.peers.values()) {
+        for(const kind of ['car','air'])other.bursts.delete(p.id+kind);
+        event(other,{type:'peer_leave',id:p.id});
+      }
     }
   }
   function event(p,e) {
@@ -74,7 +94,7 @@ export function makeRooms(now = Date.now) {
         if(r.peers.size>=MAX_PLAYERS) return fail('В комнате уже 6 игроков.',409);
       }
       const p={id:randomBytes(16).toString('hex'),token:randomBytes(16).toString('hex'),room:r,
-        nick:name,host,events:[],last:t,lastStep:0,lastState:0,lastImpact:0,state:null};
+        nick:name,host,events:[],last:t,lastStep:0,lastState:0,lastImpact:0,state:null,parked:new Map(),bursts:new Map(),seen:new WeakMap()};
       const events=[{type:'status',phase:'connected',code:r.code,id:p.id,host}];
       for(const other of r.peers.values()) {
         events.push(peerEvent(other));
@@ -90,16 +110,32 @@ export function makeRooms(now = Date.now) {
     if(route!=='step') return fail('Неизвестный запрос LAN.',404);
     if(t-p.lastStep<40) return fail('Слишком много запросов.',429);
     p.lastStep=t;p.last=t;
-    const next=snapshot(body.state);
-    if(next){p.state=next;p.lastState=t;}
+    if(Array.isArray(body.extras)&&body.extras.length<=4){
+      for(const raw of body.extras){
+        const extra=snapshot(raw);
+        if(extra?.space>0&&(extra.mode==='air'||extra.mode==='car'))apply(p,extra,t);
+      }
+    }
+    apply(p,snapshot(body.state),t);
     const target=typeof body.hit==='string'&&ID.test(body.hit)?p.room.peers.get(body.hit):null;
     if(target&&target!==p&&t-p.lastImpact>=1000) {
       p.lastImpact=t;
       event(target,{type:'impact',id:p.id,target:target.id});
     }
     const events=p.events.splice(0);
+    events.push(...p.bursts.values());
+    p.bursts.clear();
     for(const other of p.room.peers.values()) {
-      if(other!==p&&other.state&&t-other.lastState<1450) events.push({type:'snapshot',id:other.id,state:other.state});
+      if(other===p)continue;
+      // A repeated HTTP poll is not new movement. Replaying stale samples
+      // would reset prediction, and keep abandoned vehicles alive forever.
+      function deliver(state,at){
+        if(!state||t-at>=1450||p.seen.has(state))return;
+        p.seen.set(state,true);
+        events.push({type:'snapshot',id:other.id,state});
+      }
+      deliver(other.state,other.lastState);
+      for(const item of other.parked.values())deliver(item.state,item.t);
     }
     return {ok:true,events};
   }

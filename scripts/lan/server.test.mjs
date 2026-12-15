@@ -32,3 +32,30 @@ test('LAN rooms, equal player access, snapshots, addressed collision, expiry',()
   time+=46000;relay.cleanup();
   assert.equal(relay.handle('step',{token:abandoned.token}).code,404);
 });
+
+test('polls preserve bursts separately from actors, parked vehicles and later arrivals',()=>{
+  let time=9000;
+  const relay=makeRooms(()=>time);
+  const host=relay.handle('create',{nick:'A'});
+  const join=()=>relay.handle('join',{nick:'B',code:host.events[0].code});
+  const guest=join();
+  const step=(p,state,extras)=>{
+    time+=70;
+    return relay.handle('step',{token:p.token,state,extras}).events.filter(e=>e.type==='snapshot').map(e=>e.state);
+  };
+  const walk={x:3,y:150,z:2,yaw:.2,pitch:0,roll:0,speed:0,mode:'walk',model:0,space:0};
+  const empty={...walk,mode:'car',space:1,airborne:true,model:2};
+  const air={...walk,mode:'air',space:1};
+  step(host,walk,[empty,air]);
+  assert.deepEqual(step(guest).map(s=>s.mode),['walk','car','air']);
+  assert.deepEqual(step(guest),[]);
+  step(host,null,[{...empty,space:2,roll:.5}]);
+  step(host,{...walk,x:12});
+  assert.deepEqual(step(guest).map(s=>[s.mode,s.space,s.x]),[['car',2,3],['walk',0,12]]);
+  const late=join();
+  assert.deepEqual(step(late).map(s=>s.mode),['walk','air']);
+  step(host,{...air,space:0});
+  assert.deepEqual(step(join()).map(s=>s.space),[0]);
+  time+=1451;
+  assert.deepEqual(step(join()),[]);
+});
