@@ -486,7 +486,11 @@ func change_view():
 		road_camera.reset()
 		cabin=not cabin
 		pitch=-.068 if cabin else -.21
-	else: third=not third
+	else:
+		if seating.active:
+			if third: seating.orbit=yaw
+			yaw=seating.frame_yaw if third else seating.orbit
+		third=not third
 	print("EW VIEW ",third," ",cabin)
 
 func fly():
@@ -903,6 +907,13 @@ func camera():
 			var open:float=plane.pilot_fall.inflate
 			cam.position+=back*(5.3+open*3.75)+cam.basis.x*1.02+Vector3.UP*(.62+open*1.2)
 			cam.look_at(point+Vector3.UP*(.86+open*1.92))
+			return
+		if seating.active or seating.mix_pose>0.:
+			var arm:Vector3=back*3.41+Vector3.UP*.48
+			var free:float=road_camera.clearance(self,cam.position,arm,cam.basis.x)
+			cam.position+=arm.normalized()*free
+			avatar.visible=free>.79
+			cam.rotation.x=clampf(pitch-.18,-1.47,1.42)
 			return
 		var t=smoothstep(0.,1.,flight_blend)
 		cam.position+=back*(3.52+.28*t)+Vector3.UP*(.43+.84*t)+cam.basis.x*(1.11*t)

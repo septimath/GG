@@ -12,6 +12,7 @@ var mix_pose:=0.
 var from:=Vector3.ZERO
 var offset:=Vector3.ZERO
 var frame_yaw:=0.
+var orbit:=0.
 var local:=false
 
 func point(s:Vector4)->Vector2:
@@ -124,7 +125,20 @@ func sit(g,s:Vector4)->bool:
 	else:
 		g.lift=w.y-g.region.altitude(g.p)
 	g.heading=frame_yaw
-	g.yaw=frame_yaw-.52
+	orbit=frame_yaw-.52
+	if not local:
+		# Look along the open side of a bench, especially beside a wall
+		# or shelter. Score once on entry, then leave manual orbit alone.
+		var best:=-1.
+		for angle in [2.49,-2.49,1.47,-1.47,-.52,.52]:
+			var basis:=Basis(Vector3.UP,frame_yaw+angle)
+			var arm:=basis.z*3.41+Vector3.UP*.92
+			var free:float=g.road_camera.clearance(g,w+Vector3.UP*1.26,arm,basis.x)
+			if free>best:
+				best=free
+				orbit=frame_yaw+angle
+			if free>3.43: break
+	g.yaw=orbit
 	g.pitch=-.13
 	g.third=true
 	g.vertical=0.
@@ -175,6 +189,7 @@ func stand(g)->bool:
 		g.lift=0.
 		offset=w-g.region.point(q)
 	g.vertical=0.
+	if g.third and not old_view: g.yaw=frame_yaw
 	g.third=old_view
 	g.pitch=-.07
 	g.blend=0.

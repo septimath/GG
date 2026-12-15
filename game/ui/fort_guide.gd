@@ -51,7 +51,7 @@ func layout(w,h):
 	var span=mini(392,w-20)
 	position=Vector2((w-span)*.5,10)
 	size=Vector2(span,h-20)
-	open_button.position=Vector2(w-178,66)
+	open_button.position=Vector2(w-178,106 if w<620. and game.ui.touch_control.enabled else 66)
 	open_button.size=Vector2(162,39)
 	title.position=Vector2(16,116 if w<670 else 65)
 
@@ -136,6 +136,9 @@ func nearest(mall,point):
 func update_path():
 	var m=game.mall
 	open_button.visible=m.active and not game.ui.options.visible and not visible
+	var roster=game.ui.roster
+	if roster.visible:
+		roster.position.y=open_button.position.y+(48. if open_button.visible else 0.)
 	title.visible=not target.is_empty() and open_button.visible and not game.ui.stats.visible
 	marks.visible=not target.is_empty() and not m.ride and previous_level==m.level
 	if target.is_empty() or m.ride or visible: return

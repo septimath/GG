@@ -138,9 +138,13 @@ func _relayout() -> void:
 		if count>0: redraw_rows()
 	if ui.touch_control.enabled:
 		var compact:=size_now.y<480.
+		shortcuts.visible=not compact
+		subtitle.visible=size_now.y>=366. or kind!="car"
 		choices.add_theme_constant_override("v_separation",5 if compact else 7)
 		stack.add_theme_constant_override("separation",5 if compact else 7)
 		heading.add_theme_font_size_override("font_size",23 if compact else 27)
+		if compact and kind=="car":
+			h=minf(h,370. if subtitle.visible else 322.)
 		for row in rows: row.custom_minimum_size.y=41. if compact else 46.
 	card.position=(size_now-Vector2(w,h))*.5
 	card.size=Vector2(w,h)
