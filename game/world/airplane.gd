@@ -319,7 +319,6 @@ func can_board(g)->bool:
 func board(g,returning:=true):
 	previous=[g.p,g.yaw,g.pitch,g.third]
 	g.helipad={}
-	g.remove_car()
 	prepare_model(g)
 	show()
 	active=true

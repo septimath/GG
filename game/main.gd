@@ -24,6 +24,7 @@ var heading=0.
 var car=MeshInstance3D.new()
 var driver=MeshInstance3D.new()
 const VehiclePack=preload("res://art/vehicle_pack.gd")
+var road_camera=preload("res://world/road_camera.gd").new()
 var drivetrain=preload("res://world/driving.gd").new()
 var lamp=SpotLight3D.new()
 var audio=AudioStreamPlayer.new()
@@ -468,6 +469,7 @@ func tell(text):
 func change_view():
 	if plane.active: plane.key(self,KEY_V);return
 	if driving:
+		road_camera.reset()
 		cabin=not cabin
 		pitch=-.068 if cabin else -.21
 	else: third=not third
@@ -502,6 +504,7 @@ func sound():
 	else: audio.stop()
 
 func align_lights():
+	road_camera.reset()
 	var id:int=ui.settings.model
 	lamp.position=Vector3(0.,[.71,.93,.56,.9,.265,.639,.684][id],-drivetrain.HALF_LENGTH[id]-.033)
 	lamp.rotation.x=-.048 if id!=VehiclePack.FORMULA else -.012
@@ -555,7 +558,7 @@ func interact():
 		mall.interact(self)
 	elif not flying and plane.can_board(self):
 		plane.board(self)
-	elif not flying and car.visible and car_pos.distance_to(p)<=6.:
+	elif drivetrain.can_board(self):
 		vehicle()
 	else:
 		transport("choose")
@@ -609,19 +612,25 @@ func vehicle():
 		tell("Для посадки выключите полёт")
 		return
 	if driving:
-		for i in [1,-1,2,-2]:
-			var q=p+Vector2(i*2.,0).rotated(-car_yaw)
-			if region.contains(q) and not city.obstacle(q):
-				p=q
-				driving=false
-				drivetrain.park()
-				speed=0.
-				sound()
-				break
-		if driving: tell("Нет места для выхода")
+		var target:=drivetrain.exit_point(self)
+		if not target.is_finite():
+			tell("Нет места для выхода")
+			return
+		p=target
+		driving=false
+		drivetrain.leave()
+		if not drivetrain.rolling: speed=0.
+		heading=yaw
+		lift=0.
+		vertical=0.
+		pitch=.019
+		ui.note.hide()
+		sound()
 	else:
-		if not car.visible or car_pos.distance_to(p)>6:
+		if not drivetrain.can_board(self):
 			if not reset_car(): return
+		drivetrain.rolling=false
+		road_camera.reset()
 		p=car_pos
 		helipad={}
 		driving=true
@@ -773,7 +782,7 @@ func walk(dt):
 			if door>=0 and delta.dot(mall.NORMALS[door].rotated(-mall.YAW))<0.:
 				mall.enter(self,door)
 				return
-		if (region.contains(q) or not region.contains(p)) and (flying or not city.obstacle(q)): p=q
+		if (region.contains(q) or not region.contains(p)) and (flying or not city.obstacle(q) and (lift>2. or not drivetrain.occupies(self,q))): p=q
 	if flying: lift=clampf(lift+axis(KEY_SPACE,KEY_SHIFT)*dt*(35 if boost else 12),0.,Region.FLIGHT_CEILING_AGL)
 	else:
 		vertical=maxf(-70.,vertical-9.8*dt)
@@ -814,8 +823,7 @@ func camera():
 	if mall.active: point.y=mall.position.y+mall.elevation+.029
 	sky.flakes.position=point+Vector3(0,10,0)
 	sky.rain.position=point+Vector3(0,12,0)
-	if plane.active: plane.camera(self);return
-	avatar.visible=third and not driving
+	avatar.visible=third and not driving and not plane.active
 	avatar.position=point
 	avatar.rotation.y=heading
 	if not mall.active and car.mesh and (driving or car.visible):
@@ -827,15 +835,12 @@ func camera():
 			VehiclePack.seat(driver,ui.settings.model)
 		if driving and cabin: VehiclePack.navigate(car,region,car_pos,car_yaw)
 		drivetrain.pose(self)
+	if plane.active: plane.camera(self);return
 	cam.rotation=Vector3(pitch,yaw,0)
 	var back=cam.basis.z
 	cam.position=point+Vector3.UP*1.67
 	if driving:
-		if cabin:
-			cam.position=car.to_global(VehiclePack.EYES[ui.settings.model])
-			cam.rotation.x+=car.rotation.x
-			cam.rotation.z=car.rotation.z
-		else: cam.position+=back*7.3+Vector3.UP*.95
+		road_camera.update(self,minf(get_process_delta_time(),.085))
 	elif mall.active:
 		if third:
 			var eye=cam.position
@@ -907,6 +912,7 @@ func _process(delta):
 		print("EW WORLD ",ready_ms," ms ",city.loaded.size()," cells")
 	if ready_ms>=0 and not city.failure and not ui.guide.visible and not ui.options.visible and not ui.transport_picker.visible and not ui.hud.get_node("Facade").visible:
 		var before=p
+		if not driving and not mall.active and car.visible: drivetrain.coast(self,dt)
 		if plane.active: plane.tick(self,dt)
 		else:
 			yaw+=axis(KEY_LEFT,KEY_RIGHT)*dt*1.6

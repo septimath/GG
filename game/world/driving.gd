@@ -321,3 +321,44 @@ func free_space(g,pos:Vector2,front:Vector2,model:int)->bool:
 		for offset in [0.,1.,-1.,.5,-.5]:
 			if g.city.obstacle(center+span*offset): return false
 	return true
+
+# Search from a door or the tail, never jump through a wall to get out.
+func exit_point(g)->Vector2:
+	var id:int=g.ui.settings.model
+	var forward:=Vector2.UP.rotated(-g.car_yaw)
+	var side:=Vector2(-forward.y,forward.x)
+	var door:float=-Pack.EYES[id].z-.15
+	for offset in [door,0.,-HALF_LENGTH[id]*.55,HALF_LENGTH[id]*.56]:
+		for sign_ in [-1.,1.]:
+			var from:Vector2=g.car_pos+forward*offset+side*sign_*(HALF_WIDTH[id]-.06)
+			var target:Vector2=from+side*sign_*.92
+			if _safe_exit(g,from,target): return target
+	for sign_ in [-1.,1.]:
+		if velocity.dot(forward)*sign_>.45: continue
+		var from:Vector2=g.car_pos+forward*sign_*(HALF_LENGTH[id]-.04)
+		var target:Vector2=from+forward*sign_*.97
+		if _safe_exit(g,from,target): return target
+	return Vector2.INF
+
+func _safe_exit(g,from:Vector2,to:Vector2)->bool:
+	if not g.region.contains(to) or g.traffic.blocked(to,null,1.55): return false
+	for i in 4:
+		if g.city.obstacle(from.lerp(to,(i+1)*.25)): return false
+	for offset in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+		if g.city.obstacle(to+offset*.245): return false
+	return true
+
+func can_board(g)->bool:
+	if not g.car.visible or g.flying or g.lift>1.4 or g.plane.pilot_fall.active: return false
+	var distance:float=g.p.distance_to(g.car_pos)
+	if distance>6.: return false
+	var count:=ceili(distance/.24)
+	for i in range(1,count):
+		if g.city.obstacle(g.p.lerp(g.car_pos,float(i)/count),false): return false
+	return true
+
+func occupies(g,point:Vector2,padding:=.22)->bool:
+	if not g.car.visible: return false
+	var id:int=g.ui.settings.model
+	var local:Vector2=(point-g.car_pos).rotated(g.car_yaw).abs()
+	return local.x<HALF_WIDTH[id]+padding and local.y<HALF_LENGTH[id]+padding
