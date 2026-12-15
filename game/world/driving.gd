@@ -374,6 +374,13 @@ func recover_agent(g,a,dt:float)->bool:
 		a.node.position=g.region.point(a.pos,.16+.04*absf(wobble))
 	return true
 
+func spawn_gap(model:int)->float:
+	return maxf(4.2,HALF_LENGTH[model]+1.84)
+
+func fits_here(g,model:int)->bool:
+	if not free_space(g,g.car_pos,Vector2.UP.rotated(-g.car_yaw),model): return false
+	return not g.traffic.blocked(g.car_pos,null,spawn_gap(model))
+
 func free_space(g,pos:Vector2,front:Vector2,model:int)->bool:
 	var span:Vector2=Vector2(-front.y,front.x)*(HALF_WIDTH[model]-.09)
 	var steps:=16 if model==Pack.TRUCK else 11

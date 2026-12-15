@@ -461,6 +461,12 @@ func configure(key):
 		frames.clear()
 		frame_time=0
 	if key=="model" and (car.visible or mall.active and mall.restored_car):
+		var old:int=car.get_meta(&"road_pack").model
+		if old!=s.model and not drivetrain.fits_here(self,s.model):
+			s.model=old
+			ui.car_picker.select(old)
+			tell("Здесь тесно  ·  выберите машину через G на улице")
+			return
 		VehiclePack.mount(car,ui.paint.color,s.model)
 		align_lights()
 		drivetrain.reset()
@@ -540,7 +546,7 @@ func reset_car():
 			var point=base+Vector2(-dir.y,dir.x)*offset
 			var dist=p.distance_to(point)
 			if dist>=best or dist>120 or not region.contains(point) or city.obstacle(point): continue
-			if traffic.blocked(point,null,4.2) or not drivetrain.free_space(self,point,dir,ui.settings.model): continue
+			if traffic.blocked(point,null,drivetrain.spawn_gap(ui.settings.model)) or not drivetrain.free_space(self,point,dir,ui.settings.model): continue
 			best=dist
 			target=point
 			angle=atan2(-dir.x,-dir.y)
@@ -586,6 +592,9 @@ func interact():
 
 func transport(kind:String):
 	hand_action.cancel(self)
+	if seating.active:
+		tell("Сначала встаньте  ·  E")
+		return
 	if kind=="air" and plane.coasting:
 		tell("Дождитесь посадки самолёта")
 		return
@@ -623,13 +632,25 @@ func confirm_transport(kind:String,selection:int):
 		configure("aircraft")
 		plane.toggle(self)
 	else:
-		var changed:bool=ui.settings.model!=selection
+		var previous:int=ui.settings.model
+		var changed:bool=previous!=selection or car.visible and car.get_meta(&"paint",ui.paint.color)!=ui.paint.color
 		ui.settings.model=selection
 		ui.car_picker.select(selection)
-		if changed: configure("model")
-		vehicle()
+		var spawned:=false
+		if changed and car.visible:
+			if drivetrain.can_board(self) and drivetrain.fits_here(self,selection):
+				configure("model")
+			else:
+				# Resolve the complete footprint before replacing the old mesh.
+				# A failed road search must preserve the previous drive and car.
+				if not reset_car():
+					ui.settings.model=previous
+					ui.car_picker.select(previous)
+					return
+				spawned=true
+		vehicle(spawned)
 
-func vehicle():
+func vehicle(spawned:=false):
 	if plane.pilot_fall.active: return
 	if mall.active: return
 	if plane.active: return
@@ -652,7 +673,7 @@ func vehicle():
 		ui.note.hide()
 		sound()
 	else:
-		if not drivetrain.can_board(self):
+		if not spawned and not drivetrain.can_board(self):
 			if not reset_car(): return
 		drivetrain.rolling=false
 		road_camera.reset()
