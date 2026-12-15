@@ -300,14 +300,22 @@ func sidewalks(groups):
 		district.add(groups,"light",district.region.point(ground(-103.,z),.07),YAW)
 
 func build(groups):
+	if not await district.spending.checkpoint(): return
 	approach(groups)
+	if not await district.spending.checkpoint(): return
 	screen()
+	if not await district.spending.checkpoint(): return
 	entrance()
+	if not await district.spending.checkpoint(): return
 	lantern()
+	if not await district.spending.checkpoint(): return
 	sidewalks(groups)
 	var o=origin
 	var r=right
 	var f=front
+	if not await district.spending.checkpoint(): return
 	metro_front(o,r,f)
+	if not await district.spending.checkpoint(): return
 	west_front(o,r,f)
+	if not await district.spending.checkpoint(): return
 	finish()

@@ -36,11 +36,17 @@ static func replaces_fixture(key,point):
 
 func populate(id):
 	if id.x==-5: Sport.new().populate(self,id)
+	if not await d.spending.checkpoint(): return
 	if id.y==3: Playground.new().populate(self,id)
+	if not await d.spending.checkpoint(): return
 	if d.owns(id,PLAZA): memorial()
+	if not await d.spending.checkpoint(): return
 	if d.owns(id,BANDSTAND): bandstand()
+	if not await d.spending.checkpoint(): return
 	if d.owns(id,d.STAGE): festival()
+	if not await d.spending.checkpoint(): return
 	avenue(id)
+	if not await d.spending.checkpoint(): return
 	if id==Corner.CELL: Corner.new(self).populate()
 
 static func clear(q,stage):

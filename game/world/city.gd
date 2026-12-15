@@ -54,6 +54,11 @@ var prop_bins:Dictionary={}
 var wall_bins:Dictionary={}
 const NEIGHBORS=[Vector2i.ZERO,Vector2i(-1,-1),Vector2i(0,-1),Vector2i(1,-1),Vector2i(-1,0),Vector2i(1,0),Vector2i(-1,1),Vector2i(0,1),Vector2i(1,1)]
 var queue=[]
+var incremental:=false
+var spending=preload("res://world/build_slice.gd").new()
+var building_id:=Vector2i.MAX
+var building_far:=false
+var staging:Node3D
 var last=Vector2i(999,999)
 var anchor=Vector2.ZERO
 const FULL_DISTANCE=540.
@@ -87,6 +92,7 @@ func setup(source):
 		far_trees.append(Models.tree(leaves,i,true))
 	green.setup(leaves,far_trees)
 	district=District.new(region,mat)
+	district.spending=spending
 	facades=preload("res://world/street_fronts.gd").new(self)
 	streets=preload("res://world/streetworks.gd").new(district,letters)
 	lamp=Models.lamp(mat)
@@ -94,7 +100,21 @@ func setup(source):
 	if FileAccess.file_exists("user://colors.json"):
 		edits=JSON.parse_string(FileAccess.get_file_as_string("user://colors.json"))
 
+func _exit_tree():
+	cancel_build()
+
+func cancel_build():
+	if not staging: return
+	spending.cancelled=true
+	spending.resume_job.emit(false)
+	staging.free()
+	staging=null
+	spending.cancelled=false
+	building_id=Vector2i.MAX
+	letters.begin()
+
 func reset():
+	cancel_build()
 	for entry in loaded.values(): entry.node.queue_free()
 	loaded.clear()
 	clear_bins()
@@ -123,6 +143,13 @@ func update_area(p,lead:=Vector2.ZERO):
 				or not loaded[key].far and distance>FULL_DISTANCE+192.):
 				queue.append(key)
 	queue.sort_custom(func(a,b):return stream_rank(a,p,lead)<stream_rank(b,p,lead))
+	# Keep the completed LOD and all its colliders live until the replacement
+	# is ready. A new destination, paint edit or LOD reversal cancels the job.
+	if staging:
+		if queue.has(building_id) and distant_cell(building_id)==building_far:
+			queue.erase(building_id)
+			queue.push_front(building_id)
+		else: cancel_build()
 	for key in loaded.keys():
 		if (Vector2(key)*256+Vector2(128,128)).distance_to(p)>radius+350:
 			loaded[key].node.queue_free()
@@ -145,9 +172,14 @@ func near_ready(p:Vector2)->bool:
 func update_lod(id,p):
 	var entry=loaded[id]
 	var near=(Vector2(id)*256+Vector2(128,128)).distance_to(p)<[0,255,375,475][quality]
-	if entry.near==near:
-		green.quality_changed(entry,quality)
-		return
+	if entry.near==near and entry.get("preset",-1)==quality: return
+	if entry.get("preset",-1)!=quality:
+		if entry.rails:
+			entry.rails.visible=quality!=0
+			entry.rails.visibility_range_end=[0,265,385,490][quality]
+		for pair in entry.woods:
+			pair[0].multimesh.visible_instance_count=pair[2][mini(quality,2)]
+		entry.preset=quality
 	entry.near=near
 	green.quality_changed(entry,quality)
 	for pair in entry.woods:
@@ -156,37 +188,56 @@ func update_lod(id,p):
 
 func apply_quality(p):
 	# Keep the decoded district, collision rings and meshes across preset changes.
-	for id in loaded:
-		var entry=loaded[id]
-		if entry.rails:
-			entry.rails.visible=quality!=0
-			entry.rails.visibility_range_end=[0,265,385,490][quality]
-		for pair in entry.woods:
-			pair[0].multimesh.visible_instance_count=pair[2][mini(quality,2)]
-		update_lod(id,p)
+	for id in loaded: update_lod(id,p)
+
+func distant_cell(id:Vector2i)->bool:
+	return (Vector2(id)*256+Vector2(128,128)).distance_squared_to(anchor)>FULL_DISTANCE*FULL_DISTANCE
 
 func pump(budget_us:=4200):
 	if queue.is_empty(): return
-	var start=Time.get_ticks_usec()
-	clear_bins()
-	while queue.size() and Time.get_ticks_usec()-start<budget_us:
-		var id=queue.pop_front()
-		var distant=(Vector2(id)*256+Vector2(128,128)).distance_squared_to(anchor)>FULL_DISTANCE*FULL_DISTANCE
-		var data=region.cell(id)
-		var layer:Dictionary=region.district_data(id)
-		if data==null or layer.has("failed"):
-			failure=true
-			continue
-		if loaded.has(id): loaded[id].node.queue_free()
-		var node=Node3D.new()
-		add_child(node)
-		var entry={"node":node,"walls":[],"roads":data[1],"solids":{},"wall_bins":{},"stops":[],"signals":[],"directed":{},"rails":null,"balconies":[],"woods":[],"near":true,"far":distant}
-		if not distant and data.size()>4:
-			for road_dir in layer.get("directed",[]):
-				entry.directed[Vector4(road_dir[0],road_dir[1],road_dir[2],road_dir[3])]=int(road_dir[4])
-			for fixture in data[4]:
-				if fixture[2]=="bus_stop": entry.stops.append(Vector2(fixture[0],fixture[1]))
-		loaded[id]=entry
+	var stop:=Time.get_ticks_usec()+budget_us
+	# A jet can cross a tile in under two seconds. Give the visible corridor
+	# a larger share of the frame as the queue grows.
+	if incremental and queue.size()>3:
+		stop+=mini(queue.size()-3,8)*950
+	while queue.size():
+		var id:Vector2i=queue.front()
+		var distant:=distant_cell(id)
+		if staging and (id!=building_id or distant!=building_far): cancel_build()
+		spending.deadline=stop if incremental else 0
+		if staging:
+			spending.resume_job.emit(true)
+		else:
+			var data=region.cell(id)
+			var layer:Dictionary=region.district_data(id)
+			if data==null or layer.has("failed"):
+				failure=true
+				queue.pop_front()
+				continue
+			building_id=id
+			building_far=distant
+			build_cell(id,distant,data,layer)
+		if staging or Time.get_ticks_usec()>=stop: return
+
+func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
+	var node=Node3D.new()
+	staging=node
+	var entry={"node":node,"walls":[],"roads":data[1],"solids":{},"wall_bins":{},"stops":[],"signals":[],"directed":{},"rails":null,"balconies":[],"woods":[],"near":true,"far":distant}
+	if not distant and data.size()>4:
+		for road_dir in layer.get("directed",[]):
+			entry.directed[Vector4(road_dir[0],road_dir[1],road_dir[2],road_dir[3])]=int(road_dir[4])
+		for fixture in data[4]:
+			if fixture[2]=="bus_stop": entry.stops.append(Vector2(fixture[0],fixture[1]))
+	var air_strips:=FlightPads.strips_in(id)
+	var lamps=[]
+	var surface:MeshInstance3D
+	var existing=loaded.get(id)
+	if existing and air_strips.is_empty():
+		surface=MeshInstance3D.new()
+		surface.mesh=existing.surface.mesh
+		lamps=existing.poles
+		node.add_child(surface)
+	else:
 		var ground=Batch.new()
 		var base=Vector2(id)*256
 		ground.kind=Vector2.ZERO
@@ -211,134 +262,157 @@ func pump(budget_us:=4200):
 					var c:=grid[j+18]
 					var d:=grid[j+1]
 					ground.quad(a,b,c,d,(d-a).cross(b-a).normalized())
-		var lamps=[]
-		for line in data[1]: road(ground,line,lamps)
-		if not distant:
-			for pole in lamps: StreetSolids.fixture(entry.solids,"light",pole)
+		var i:=0
+		for line in data[1]:
+			road(ground,line,lamps)
+			i+=1
+			if (i&15)==0 and not await spending.checkpoint(): return
 		DividedRoad.median(ground,region,id)
-		var air_strips:=FlightPads.strips_in(id)
 		FlightPads.draw_strips(ground,region,id,air_strips,distant)
-		var surface=ground.attach(node,mat)
-		surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		letters.begin()
-		var buildings=Batch.new()
-		entry.fronts=layer.get("fronts",{})
-		if not distant:
-			entry.kits={}
-			entry.detail=Batch.new()
-			entry.paving=[]
-			FlightPads.clip_grass(air_strips,entry.paving)
-			buildings.paving=entry.paving
-		var polys=data[0]
-		if id==School950Otradnaya.CELL:
-			polys=School950Otradnaya.apply(buildings,entry,polys,region,edits,distant,letters)
-		elif id==School956Zapovednaya.CELL:
-			polys=School956Zapovednaya.apply(buildings,entry,polys,region,edits,distant,letters)
-		elif id==School950Otradnaya1A.CELL:
-			polys=School950Otradnaya1A.apply(buildings,entry,polys,region,edits,distant,letters)
-		if id==SchoolWide.CELL:
-			polys=SchoolWide.apply(buildings,entry,polys,region,edits,distant,letters)
-		if SchoolWest.CELLS.has(id):
-			polys=SchoolWest.apply(id,buildings,entry,polys,region,edits,distant,letters)
-		if SchoolLower.CELLS.has(id):
-			polys=SchoolLower.apply(id,buildings,entry,polys,region,edits,distant,letters)
-		if SchoolSurveys.PER_CELL.has(id):
-			polys=SchoolSurveys.apply(id,buildings,entry,polys,region,edits,distant,letters)
-		if School1554.PER_CELL.has(id):
-			polys=School1554.apply(id,buildings,entry,polys,region,edits,distant,letters)
-		if id.x in [-6,-5,-4] and id.y in [-3,-2]: polys=Korsakova.remove_overlays(polys)
-		if id.y==5 and id.x in [-6,-7]: polys=Khachaturyana.replace(buildings,entry,polys,region,edits,mat,distant)
-		if GreenPark.is_cell(id): polys=GreenPark.apply(id,buildings,entry,polys,region,edits,distant)
-		if id==Malevich.CELL: polys=Malevich.apply(id,buildings,entry,polys,region,edits,distant)
-		var vdnh_cell:bool=id in Vdnh.CELLS
-		if vdnh_cell: Vdnh.own(id,buildings,entry,region,distant)
-		var shape_patches:Dictionary=seams.patches.get(id,{})
-		var dormition_cell:bool=id==Dormition.CELL
-		for poly in polys:
-			if dormition_cell and Dormition.mapped(poly):
-				Dormition.draw(buildings,entry,poly,region,distant)
-				continue
-			if vdnh_cell and not Vdnh.kind_of(id,poly).is_empty(): continue
-			var seam:Dictionary=shape_patches.get(Seams.key(poly),{}) if not shape_patches.is_empty() else {}
-			if seam.is_empty() or poly!=seam.source:
-				building(buildings,entry,poly,distant)
-			else:
-				var paint_key:String=seam.keys[1] if edits.has(seam.keys[1]) and not edits.has(seam.keys[0]) else seam.keys[0]
-				var tint:=Color(edits.get(paint_key,PALETTE[absi(hash(seam.keys[0]))%PALETTE.size()]))
-				# The streaming owner renders the complete shell at both LODs,
-				# while gameplay and paint retain the original two records.
-				entry.walls.append([[Seams.ring(poly)],Seams.key(poly),tint,poly[0]])
-				if not seam.joined.is_empty(): building(buildings,entry,seam.joined,distant,seam,paint_key)
-		FlightPads.draw_roofs(buildings,region,id,distant)
-		var skyline=buildings.attach(node,mat)
-		if distant and skyline: skyline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if not distant:
-			var kit=entry.detail.attach(node,mat)
-			entry.erase("detail")
-			if kit:
-				kit.visibility_range_end=196.
-				kit.visibility_range_end_margin=28.
-				kit.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			district.populate(id,entry,data,layer,streets)
-			entry.erase("kits")
-		entry.erase("fronts")
-		letters.finish(node)
-		index_walls(entry)
-		if entry.balconies.size():
-			var rails=Models.instances(node,balcony,entry.balconies)
-			entry.rails=rails
-			rails.visible=quality!=0
-			rails.visibility_range_end=[0,265,385,490][quality]
-			rails.visibility_range_end_margin=18
-			entry.balconies.clear()
-		var lamp_group=null if distant else Models.instances(node,lamp,lamps)
-		if lamp_group:
-			lamp_group.visibility_range_end=320
-			lamp_group.visibility_range_end_margin=18
-		var poses=[[[],[],[]],[[],[],[]],[[],[],[]]]
-		if not distant:
-			Schools.scene_trees(id,poses,region,entry.solids)
-			district.greens(id,data[2])
-		green.populate(id,entry,region,district,data[2],quality)
-		green.extend_groves(id,entry,region,district,layer,quality,air_strips,poses)
-		for row in data[2]:
-			if row[2]<0 and (district.clearance(Vector2(row[0],row[1])) or OtradnoyeSouth.clearance(Vector2(row[0],row[1])) or Schools.clearance(Vector2(row[0],row[1])) or FlightPads.clear_trees(air_strips,Vector2(row[0],row[1]))): continue
-			var h=absf(row[2])
-			if h>=3. and not distant:
-				StreetSolids.put(entry.solids,Vector2(row[0],row[1]),maxf(.34,h*.023))
-			var seed_=absi(hash(Vector2(row[0],row[1])))
-			if distant and (h<4.5 or seed_%5>=2): continue
-			var tier=0 if row[2]>=0 or seed_%100<30 else (1 if seed_%100<68 else 2)
-			var xf=Transform3D(Basis(Vector3.UP,float(seed_%628)*.01).scaled(Vector3.ONE*h),region.point(Vector2(row[0],row[1])))
-			poses[seed_%3][tier].append(xf)
-			if not distant and seed_%4==0:
-				poses[2][maxi(tier,1)].append(Transform3D(Basis.from_scale(Vector3(2.8,1.7,2.8)),xf.origin+Vector3(1,-.5,1)))
-		for i in 3:
-			var combined=[]
-			var counts=[]
-			for group in poses[i]:
-				combined.append_array(group)
-				counts.append(combined.size())
-			if counts[2]:
-				var grove=Models.instances(node,trees[i],combined)
-				grove.multimesh.visible_instance_count=counts[mini(quality,2)]
-				entry.woods.append([grove,i,counts])
-		update_lod(id,Vector2(last)*64+Vector2(32,32))
-		if names and not distant:
-			for row in data[3].slice(0,8):
-				var pos=Vector2(row[0],row[1])
-				if pos.distance_to(Vector2(-1318,792))<26. or pos.distance_to(Vector2(-986,904))<34.: continue
-				if Schools.replaces_label(id,pos,row[2]) or Karg11.replaces_label(pos,row[2]): continue
-				var label=Label3D.new()
-				label.text=row[2]
-				label.position=region.point(pos,4.3)
-				label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-				label.no_depth_test=true
-				label.pixel_size=.021
-				label.font_size=32
-				label.outline_size=10
-				label.visibility_range_end=32
-				node.add_child(label)
+		surface=ground.attach(node,mat)
+	surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	entry.surface=surface
+	entry.poles=lamps
+	if not distant:
+		for pole in lamps: StreetSolids.fixture(entry.solids,"light",pole)
+	if not await spending.checkpoint(): return
+	letters.begin()
+	var buildings=Batch.new()
+	entry.fronts=layer.get("fronts",{})
+	if not distant:
+		entry.kits={}
+		entry.detail=Batch.new()
+		entry.paving=[]
+		FlightPads.clip_grass(air_strips,entry.paving)
+		buildings.paving=entry.paving
+	var polys=data[0]
+	if id==School950Otradnaya.CELL:
+		polys=School950Otradnaya.apply(buildings,entry,polys,region,edits,distant,letters)
+	elif id==School956Zapovednaya.CELL:
+		polys=School956Zapovednaya.apply(buildings,entry,polys,region,edits,distant,letters)
+	elif id==School950Otradnaya1A.CELL:
+		polys=School950Otradnaya1A.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==SchoolWide.CELL:
+		polys=SchoolWide.apply(buildings,entry,polys,region,edits,distant,letters)
+	if SchoolWest.CELLS.has(id):
+		polys=SchoolWest.apply(id,buildings,entry,polys,region,edits,distant,letters)
+	if SchoolLower.CELLS.has(id):
+		polys=SchoolLower.apply(id,buildings,entry,polys,region,edits,distant,letters)
+	if SchoolSurveys.PER_CELL.has(id):
+		polys=SchoolSurveys.apply(id,buildings,entry,polys,region,edits,distant,letters)
+	if School1554.PER_CELL.has(id):
+		polys=School1554.apply(id,buildings,entry,polys,region,edits,distant,letters)
+	if id.x in [-6,-5,-4] and id.y in [-3,-2]: polys=Korsakova.remove_overlays(polys)
+	if id.y==5 and id.x in [-6,-7]: polys=Khachaturyana.replace(buildings,entry,polys,region,edits,mat,distant)
+	if GreenPark.is_cell(id): polys=GreenPark.apply(id,buildings,entry,polys,region,edits,distant)
+	if id==Malevich.CELL: polys=Malevich.apply(id,buildings,entry,polys,region,edits,distant)
+	var vdnh_cell:bool=id in Vdnh.CELLS
+	if vdnh_cell: Vdnh.own(id,buildings,entry,region,distant)
+	var shape_patches:Dictionary=seams.patches.get(id,{})
+	var dormition_cell:bool=id==Dormition.CELL
+	for poly in polys:
+		if not await spending.checkpoint(): return
+		if dormition_cell and Dormition.mapped(poly):
+			Dormition.draw(buildings,entry,poly,region,distant)
+			continue
+		if vdnh_cell and not Vdnh.kind_of(id,poly).is_empty(): continue
+		var seam:Dictionary=shape_patches.get(Seams.key(poly),{}) if not shape_patches.is_empty() else {}
+		if seam.is_empty() or poly!=seam.source:
+			building(buildings,entry,poly,distant)
+		else:
+			var paint_key:String=seam.keys[1] if edits.has(seam.keys[1]) and not edits.has(seam.keys[0]) else seam.keys[0]
+			var tint:=Color(edits.get(paint_key,PALETTE[absi(hash(seam.keys[0]))%PALETTE.size()]))
+			# The streaming owner renders the complete shell at both LODs,
+			# while gameplay and paint retain the original two records.
+			entry.walls.append([[Seams.ring(poly)],Seams.key(poly),tint,poly[0]])
+			if not seam.joined.is_empty(): building(buildings,entry,seam.joined,distant,seam,paint_key)
+	if not await spending.checkpoint(): return
+	FlightPads.draw_roofs(buildings,region,id,distant)
+	var skyline=buildings.attach(node,mat)
+	if distant and skyline: skyline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not distant:
+		if not await spending.checkpoint(): return
+		var kit=entry.detail.attach(node,mat)
+		entry.erase("detail")
+		if kit:
+			kit.visibility_range_end=196.
+			kit.visibility_range_end_margin=28.
+			kit.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not await spending.checkpoint(): return
+		await district.populate(id,entry,data,layer,streets)
+		entry.erase("kits")
+	if not await spending.checkpoint(): return
+	entry.erase("fronts")
+	letters.finish(node)
+	index_walls(entry)
+	if entry.balconies.size():
+		var rails=Models.instances(node,balcony,entry.balconies)
+		entry.rails=rails
+		rails.visibility_range_end_margin=18
+		entry.balconies.clear()
+	var lamp_group=null if distant else Models.instances(node,lamp,lamps)
+	if lamp_group:
+		lamp_group.visibility_range_end=320
+		lamp_group.visibility_range_end_margin=18
+	if not await spending.checkpoint(): return
+	var poses=[[[],[],[]],[[],[],[]],[[],[],[]]]
+	if not distant:
+		Schools.scene_trees(id,poses,region,entry.solids)
+		district.greens(id,data[2])
+	green.populate(id,entry,region,district,data[2],quality)
+	green.extend_groves(id,entry,region,district,layer,quality,air_strips,poses)
+	if not await spending.checkpoint(): return
+	var tree_index:=0
+	for row in data[2]:
+		tree_index+=1
+		if (tree_index&63)==0 and not await spending.checkpoint(): return
+		if row[2]<0 and (district.clearance(Vector2(row[0],row[1])) or OtradnoyeSouth.clearance(Vector2(row[0],row[1])) or Schools.clearance(Vector2(row[0],row[1])) or FlightPads.clear_trees(air_strips,Vector2(row[0],row[1]))): continue
+		var h=absf(row[2])
+		if h>=3. and not distant:
+			StreetSolids.put(entry.solids,Vector2(row[0],row[1]),maxf(.34,h*.023))
+		var seed_=absi(hash(Vector2(row[0],row[1])))
+		if distant and (h<4.5 or seed_%5>=2): continue
+		var tier=0 if row[2]>=0 or seed_%100<30 else (1 if seed_%100<68 else 2)
+		var xf=Transform3D(Basis(Vector3.UP,float(seed_%628)*.01).scaled(Vector3.ONE*h),region.point(Vector2(row[0],row[1])))
+		poses[seed_%3][tier].append(xf)
+		if not distant and seed_%4==0:
+			poses[2][maxi(tier,1)].append(Transform3D(Basis.from_scale(Vector3(2.8,1.7,2.8)),xf.origin+Vector3(1,-.5,1)))
+	if not await spending.checkpoint(): return
+	for i in 3:
+		var combined=[]
+		var counts=[]
+		for group in poses[i]:
+			combined.append_array(group)
+			counts.append(combined.size())
+		if counts[2]:
+			var grove=Models.instances(node,trees[i],combined)
+			entry.woods.append([grove,i,counts])
+	if names and not distant:
+		for row in data[3].slice(0,8):
+			var pos=Vector2(row[0],row[1])
+			if pos.distance_to(Vector2(-1318,792))<26. or pos.distance_to(Vector2(-986,904))<34.: continue
+			if Schools.replaces_label(id,pos,row[2]) or Karg11.replaces_label(pos,row[2]): continue
+			var label=Label3D.new()
+			label.text=row[2]
+			label.position=region.point(pos,4.3)
+			label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			label.no_depth_test=true
+			label.pixel_size=.021
+			label.font_size=32
+			label.outline_size=10
+			label.visibility_range_end=32
+			node.add_child(label)
+
+	# Commit geometry and collision bins together. Reconcile any settings
+	# changed during construction before the new instances can be rendered.
+	if existing: existing.node.queue_free()
+	clear_bins()
+	loaded[id]=entry
+	update_lod(id,Vector2(last)*64+Vector2(32,32))
+	add_child(node)
+	queue.pop_front()
+	staging=null
+	building_id=Vector2i.MAX
 
 func road(b,line,lamps):
 	var a=Vector2(line[0],line[1])

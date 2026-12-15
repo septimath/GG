@@ -875,6 +875,7 @@ func _process(delta):
 		city.update_area(p,plane.stream_lead())
 		var preload_photo:bool=city.radius==8000 and ready_ms>=0 and not online.connected and not ui.options.visible and not city.failure and (photo_loading or city.queue.size()>700)
 		set_photo_loading(preload_photo)
+		city.incremental=ready_ms>=0 and not photo_loading
 		city.pump(9800 if photo_loading else 4200)
 		if photo_loading:
 			if city.queue.is_empty() or city.failure:

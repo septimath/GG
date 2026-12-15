@@ -67,6 +67,8 @@ static func add(groups,key,p,angle):
 func owns(id,p):
 	return Vector2i((p/256).floor())==id
 
+var spending=preload("res://world/build_slice.gd").new()
+
 func populate(id,entry,data,layer:Dictionary={},streets=null):
 	paved=entry.get_or_add("paving",[])
 	var parent=entry.node
@@ -112,8 +114,10 @@ func populate(id,entry,data,layer:Dictionary={},streets=null):
 					size=Vector2(16,10)
 					color=Color("929693")
 				paving(b,point,0.,size,color,.043,4)
+	if not await spending.checkpoint(): return
 	Otrada.populate(self,id,b,groups)
-	if owns(id,FORT): fort(b,parent,groups,entry.solids)
+	if owns(id,FORT): await fort(b,parent,groups,entry.solids)
+	if not await spending.checkpoint(): return
 	if owns(id,BAIK):
 		baikonur(b,parent,groups)
 		forecourt(b,groups)
@@ -123,10 +127,12 @@ func populate(id,entry,data,layer:Dictionary={},streets=null):
 		GreenParkCourt.hedges(self,parent)
 	if owns(id,NorthTerrace.CENTER): NorthTerrace.populate(self,b,entry.solids)
 	if owns(id,STORE): Khach7.populate(self,b,parent)
-	if id.x in [-6,-5] and id.y in [3,4]: Otradnoye.new(self,b,groups,entry).populate(id)
+	if id.x in [-6,-5] and id.y in [3,4]: await Otradnoye.new(self,b,groups,entry).populate(id)
 	if owns(id,ROAD): crossing(b,parent,entry.solids)
+	if not await spending.checkpoint(): return
 	if streets: streets.build(id,b,groups,entry,layer)
 	for key in groups:
+		if not await spending.checkpoint(): return
 		if key in ["light","bus_stop"]:
 			for pose in groups[key]: StreetSolids.fixture(entry.solids,key,pose)
 		if not props.has(key): props[key]=Street.prop(key,mat)
@@ -196,12 +202,14 @@ func fort(b,parent,groups,solids):
 		parked[kind].append(Transform3D(Basis(Vector3.UP,angle),region.point(q,.086)))
 		for j in range(-2,3): StreetSolids.put(solids,q+Vector2.DOWN.rotated(-angle)*(.83*j),1.07)
 	for k in 4:
+		if not await spending.checkpoint(): return
 		if parked[k].is_empty(): continue
 		var id="parked-fort-"+str(k)
 		if not props.has(id): props[id]=VehiclePack.traffic(Color(paints[k]),k if k<2 else 0)
 		var row=Models.instances(parent,props[id],parked[k])
 		row.visibility_range_end=257.
-	facade.build(groups)
+	await facade.build(groups)
+	if not await spending.checkpoint(): return
 	# OSM service aisles fan out across the car park. Park in rows between them.
 	var rows=[[],[],[],[]]
 	var aisles=[Vector2(-1161,639),Vector2(-1146,647),Vector2(-1132,655),Vector2(-1119,662),Vector2(-1104,670),Vector2(-1090,678),Vector2(-1076,686),Vector2(-1064,696),Vector2(-1048,704)]
