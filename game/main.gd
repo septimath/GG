@@ -421,7 +421,7 @@ func configure(key):
 	sky.apply(s.hour,s.weather,s.quality,city.radius,s.light==1)
 	ui.set_night(sky.night)
 	sky.precipitation(s.weather,s.snow,s.quality)
-	city.mat.set_shader_parameter("night",sky.night)
+	city.light_parameter("night",sky.night)
 	city.letters.ink.set_shader_parameter("night",sky.night)
 	city.district.gp_jets.set_shader_parameter("night",sky.night)
 	city.mat.set_shader_parameter("wetness",.68 if s.weather==3 else 0.)
@@ -433,7 +433,7 @@ func configure(key):
 	var snow_cover=[0.,0.,0.,.70,1.][s.season]
 	city.leaves.set_shader_parameter("snow",snow_cover)
 	city.leaves.set_shader_parameter("season",float(s.season))
-	city.mat.set_shader_parameter("snow",snow_cover)
+	city.light_parameter("snow",snow_cover)
 	city.biplane_glass.set_shader_parameter("snow",snow_cover)
 	city.mat.set_shader_parameter("season",float(s.season))
 	city.district.gp_jets.set_shader_parameter("season",float(s.season))
@@ -868,7 +868,7 @@ func _process(delta):
 	var now=Time.get_ticks_msec()
 	if ui.settings.light==1 and sky.advance(delta,ui.settings.weather,city.quality,city.radius):
 		ui.set_night(sky.night)
-		city.mat.set_shader_parameter("night",sky.night)
+		city.light_parameter("night",sky.night)
 		city.letters.ink.set_shader_parameter("night",sky.night)
 		city.district.gp_jets.set_shader_parameter("night",sky.night)
 	if not mall.active:

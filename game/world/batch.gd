@@ -2,6 +2,8 @@ extends RefCounted
 
 const OPAQUE_CITY:=preload("res://art/city.gdshader")
 
+const FIXTURE_SHADER=preload("res://art/fort_glass.gdshader")
+var fixtures_only:=true
 var st := SurfaceTool.new()
 var count := 0
 var kind := Vector2(4,0)
@@ -15,6 +17,8 @@ func _init():
 # SurfaceTool retains these attributes until changed. Set them once per
 # flat face, not 3–4 times, preserving vertex order and hard edges.
 func face(n:Vector3):
+	if fixtures_only and (stride!=0. or not (kind.x>=4. and kind.x<=7. or kind.x==9. or kind.x==11.)):
+		fixtures_only=false
 	st.set_normal(n)
 	st.set_tangent(Plane(Vector3.RIGHT if absf(n.x)<.98 else Vector3.FORWARD,1))
 	st.set_color(tint)
@@ -74,13 +78,15 @@ func box(p:Vector3,size:Vector3,col:Color,yaw:=0.0,lit:=false):
 
 func mesh(mat):
 	if not count: return null
+	if fixtures_only and mat and mat.has_meta(&"fixture_variant"):
+		mat=mat.get_meta(&"fixture_variant")
 	st.set_material(mat)
 	return st.commit()
 
 # GLES can now share its default depth program for the opaque city.
 # Keep the old shader's two-sided shadow culling when it does.
 static func preserve_shadow_sides(node:GeometryInstance3D,mat:Material):
-	if mat is ShaderMaterial and mat.shader==OPAQUE_CITY:
+	if mat is ShaderMaterial and (mat.shader==OPAQUE_CITY or mat.shader==FIXTURE_SHADER):
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 
 func attach(parent,mat):

@@ -54,6 +54,7 @@ func finish():
 	if not glazing_material:
 		glazing_material=ShaderMaterial.new()
 		glazing_material.shader=GLASS_SHADER
+		glazing_material.set_shader_parameter(&"frontage",true)
 	var glazing_node=glazing.attach(parent,glazing_material)
 	glazing_node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

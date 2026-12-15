@@ -267,10 +267,10 @@ func tick(p,dt):
 	var signal_id=phase_color(phase,0)
 	var secondary=phase_color(phase,1)
 	if secondary!=last_secondary:
-		game.city.mat.set_shader_parameter("secondary_phase",secondary)
+		game.city.light_parameter("secondary_phase",secondary)
 		last_secondary=secondary
 	if signal_id!=last_signal:
-		game.city.mat.set_shader_parameter("signal_phase",signal_id)
+		game.city.light_parameter("signal_phase",signal_id)
 		last_signal=signal_id
 	if last.distance_to(p)>70 or (last_cells!=game.city.loaded.size() and frame%8==0): collect(p)
 	var count=[0,0]

@@ -18,7 +18,8 @@ func _init(district, lettering):
 	host = district
 	region = host.region
 	letters = lettering
-	railing.shader = preload("res://art/fence.gdshader")
+	railing.shader = preload("res://art/lettering.gdshader")
+	railing.set_shader_parameter(&"enclosure",true)
 
 func mark(b, center: Vector2, across: Vector2, along: Vector2, lift: float, color := WHITE):
 	b.tint = color

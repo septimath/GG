@@ -22,11 +22,7 @@ varying vec3 pos;
 void vertex(){
 	pos=VERTEX;
 }
-float hash(vec2 p){return fract(sin(dot(p,vec2(21.17,54.93)))*1527.15);}
-float inset(vec2 p, vec2 wh,vec2 edge){
-	vec2 a = 1.0-smoothstep(wh-edge,wh+edge,abs(p));
-	return a.x*a.y;
-}
+#include "res://art/furniture.gdshaderinc"
 // Distance in bay units to a continuous, repeated stair-step line.
 float stair_band(vec2 grid, float offset, float blur){
 	float local_y=mod(grid.y+floor(grid.x)-offset+12.5,25.)-12.5;
@@ -167,36 +163,13 @@ void fragment(){
 		METALLIC=.38;
 	}else{
 		cover=snow*max(0.,dot(NORMAL,VIEW_MATRIX[1].xyz));
-		if(kind>4.5 && kind<5.5) EMISSION=col*night*2.2;
-		if(kind>5.5 && kind<6.5){
-			rough=.11;
-			METALLIC=.45;
-			col*=vec3(.66,.84,.99);
-		}
-		if(kind>6.5 && kind<7.5) {
-			vec3 wp=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
-			col*=.76+texture(grass_diff,(wp.xy+wp.zy*.65)*.9).g*.53;
-			rough=.88;
-		}else if(kind>7.5 && kind<8.5){
+#include "res://art/fixture_light.gdshaderinc"
+		if(kind>7.5 && kind<8.5){
 			vec2 t=UV/vec2(3.25,3.05);
 			vec2 aa=clamp(fwidth(t)*.65,vec2(.004),vec2(.28));
 			col*=.56+.44*inset(fract(t)-.5,vec2(.491),aa);
 			col*=.86+.12*hash(floor(t));
 			if(concrete) col*=.68+.67*texture(concrete_diff,UV*.19).g;
-		}else if(kind>8.5 && kind<9.5){
-			vec2 t=vec2(UV.x,(pos.y+.91)/1.78);
-			vec2 aa=clamp(fwidth(t)*.7,vec2(.004),vec2(.3));
-			float pane=inset(fract(t)-.5,vec2(.477),aa);
-			float seed=hash(floor(t));
-			vec3 refl=reflect(-VIEW,NORMAL);
-			float y=(INV_VIEW_MATRIX*vec4(refl,0.)).y;
-			float reflection=sin(refl.x*17.+refl.z*12.)*.05;
-			y+=reflection;
-			vec3 glazing=mix(vec3(.067,.119,.154),vec3(.39,.56,.64),smoothstep(-.12,.37,y));
-			col=mix(vec3(.115,.149,.18),glazing*(.69+.29*seed),pane);
-			rough=mix(.5,.15,pane);
-			METALLIC=.24;
-			EMISSION=vec3(1.,.69,.36)*pane*(.04+.58*night)*seed;
 		}else if(kind>9.5 && kind<10.5){
 			vec2 t=uv*vec2(1.32,2.64);
 			t.x+=.5*mod(floor(t.y),2.);
@@ -204,12 +177,6 @@ void fragment(){
 			col*=.68+.32*inset(fract(t)-.5,vec2(.485),aa);
 			col*=.84+.12*hash(floor(t));
 			if(concrete) col*=.55+.71*texture(concrete_diff,uv*.26).r;
-		}else if(kind>10.5 && kind<11.5){
-			float phase=UV2.y>2.5 ? secondary_phase+3. : signal_phase;
-			float lit=1.-step(.45,abs(phase-UV2.y));
-			float lens=1.-smoothstep(.43,.51,length(UV-.5));
-			col=mix(vec3(.05),col*(.21+.79*lit),lens);
-			EMISSION=col*lit*lens*2.1;
 		}else if(kind>16.5 && kind<17.5){
 			float tag=round(UV2.y);
 			float style=mod(tag,16.);

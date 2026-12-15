@@ -41,6 +41,12 @@ var streets
 var facades
 var region
 var mat=ShaderMaterial.new()
+var fixtures=ShaderMaterial.new()
+
+func light_parameter(key:StringName,value):
+	mat.set_shader_parameter(key,value)
+	fixtures.set_shader_parameter(key,value)
+
 var biplane_glass:=ShaderMaterial.new()
 var letters=preload("res://world/lettering.gd").new()
 var leaves=ShaderMaterial.new()
@@ -85,6 +91,9 @@ func setup(source):
 			if tex: mat.set_shader_parameter(name_+suffix,tex)
 			else: complete=false
 		mat.set_shader_parameter(name_,complete)
+	fixtures.shader=Batch.FIXTURE_SHADER
+	fixtures.set_shader_parameter(&"grass_diff",mat.get_shader_parameter(&"grass_diff"))
+	mat.set_meta(&"fixture_variant",fixtures)
 	leaves.shader=preload("res://art/leaves.gdshader")
 	leaves.set_shader_parameter("canopy",region.texture("crown"))
 	for i in 3:

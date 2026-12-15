@@ -55,10 +55,7 @@ static func glazing():
 	f.panel(0.,1.425,-.727,4.,2.435,Color.WHITE)
 	var end = Frame.new(b,f.at(2,1.424,-.104),PI*.5)
 	end.panel(0.,0.,0.,1.2,2.323,Color.WHITE)
-	var material := StandardMaterial3D.new()
-	material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.cull_mode=BaseMaterial3D.CULL_DISABLED
-	material.albedo_color=Color(.25,.53,.61,.32)
-	material.roughness=.11
-	material.metallic=.34
+	var material:=ShaderMaterial.new()
+	material.shader=preload("res://art/windscreen.gdshader")
+	material.set_shader_parameter(&"shelter",true)
 	return b.mesh(material)
