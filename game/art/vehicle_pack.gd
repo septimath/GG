@@ -81,16 +81,18 @@ static func seat(person:MeshInstance3D,model:int):
 	person.material_override.set_shader_parameter(&"sitting",1.)
 	person.material_override.set_shader_parameter(&"piloting",1.)
 
-static func animate(car:MeshInstance3D,dt:float,speed:float,steer:float,braking:bool,headlights:bool,nitro:bool):
+static func animate(car:MeshInstance3D,dt:float,speed:float,steer:float,braking:bool,headlights:bool,nitro:bool,dive:=0.,roll:=0.):
 	if not car.has_meta(&"road_pack"): return
 	var kit=car.get_meta(&"road_pack")
 	kit.spin=fposmod(kit.spin-speed*dt/kit.radius,TAU)
-	var heading=clampf(steer,-1.,1.)*.48
+	var heading=clampf(steer,-1.39,1.39)*.48
 	kit.mat.set_shader_parameter(&"dash",Vector2(heading*3.,clampf(absf(speed)*.1,0.,4.48)))
 	for part in kit.parts:
 		part.layers=car.layers
 		if part.has_meta(&"axle"):
 			var axle=part.get_meta(&"axle")
+			# Keep the contact patches on the road while the sprung body pitches.
+			part.position.y=kit.radius+part.position.z*sin(dive)-part.position.x*sin(roll)
 			part.basis=Basis(UP,heading if axle==0 else 0.)*Basis(SIDE,kit.spin)*Basis.from_scale(Vector3(part.get_meta(&"tread"),1.,1.))
 	var lights=Vector4(float(headlights),float(braking),float(speed< -.42),float(nitro))
 	if kit.lights!=lights:

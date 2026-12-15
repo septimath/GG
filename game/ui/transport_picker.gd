@@ -1,7 +1,7 @@
 extends ColorRect
 ## Temporary selection only: the world changes on confirmation.
-const CARS=["Седан", "Внедорожник", "Спорткар", "Пикап"]
-const CAR_NOTES=["Городской", "Для неровных улиц", "Нитро на Shift", "С открытым кузовом"]
+const CARS=preload("res://art/vehicle_pack.gd").NAMES
+const CAR_NOTES=["Городской", "Для неровных улиц", "Нитро на Shift", "С открытым кузовом", "Открытые колёса", "Три оси", "Быстрые повороты"]
 const AIR=["Кукурузник", "Су-27 · игровой", "Вертолёт"]
 const AIR_NOTES=["Лёгкий биплан", "Форсаж на Shift", "Зависание · 150 км/ч"]
 
@@ -30,7 +30,7 @@ func setup(interface_ui) -> void:
 	heading=ui.label(stack,"",27,ui.PAPER)
 	subtitle=ui.label(stack,"",14,ui.MUTED)
 	subtitle.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	for i in 4:
+	for i in CARS.size():
 		var row:Button=ui.button(stack,"",pick.bind(i))
 		row.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		row.custom_minimum_size.y=43.
@@ -48,7 +48,7 @@ func setup(interface_ui) -> void:
 
 func show_picker(requested:String,selected:int) -> void:
 	kind=requested
-	count=2 if kind=="choose" else (3 if kind=="air" else 4)
+	count=2 if kind=="choose" else (3 if kind=="air" else CARS.size())
 	selection=clampi(selected,0,count-1)
 	heading.text="Выберите авиацию" if kind=="air" else "Выберите автомобиль"
 	subtitle.text="После подтверждения вы окажетесь на ближайшей площадке для этой техники." if kind=="air" else "После подтверждения автомобиль появится на ближайшей свободной дороге."
@@ -75,7 +75,9 @@ func redraw_rows() -> void:
 	if ui.touch_control.enabled:
 		if kind=="choose": notes=["",""]
 		elif kind=="air": notes=[notes[0],"Форсаж",notes[2]]
-		else: notes=[notes[0],notes[1],"Нитро",notes[3]]
+		else:
+			notes=CAR_NOTES.duplicate()
+			notes[2]="Нитро"
 	for i in rows.size():
 		var row:Button=rows[i]
 		row.visible=i<names.size()
@@ -89,6 +91,7 @@ func pick(i:int) -> void:
 	if i<0 or i>=count: return
 	selection=i
 	redraw_rows()
+	card.ensure_control_visible(rows[i])
 
 func key(k:Key) -> bool:
 	if k==KEY_ESCAPE or k==KEY_F2 or k==KEY_G or k==KEY_B:
@@ -98,7 +101,7 @@ func key(k:Key) -> bool:
 	elif k in [KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT]:
 		var step:=-1 if k in [KEY_UP,KEY_LEFT] else 1
 		pick(posmod(selection+step,count))
-	elif k>=KEY_1 and k<=KEY_4:
+	elif k>=KEY_1 and k<=KEY_7:
 		pick(k-KEY_1)
 	else:
 		return false

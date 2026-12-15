@@ -3,15 +3,19 @@ extends RefCounted
 ## The direction the tyres point and the direction of travel remain independent.
 const Pack=preload("res://art/vehicle_pack.gd")
 const SPORT=2
-# Sedan, 4x4, sports coupé, pickup. Extents omit the mirrors.
-const HALF_LENGTH=[2.33,2.4,2.21,2.57]
-const HALF_WIDTH=[.94,1.005,.982,1.]
-const EYE=[1.22,1.50,1.06,1.47]
-const POWER=[6.7,5.6,9.3,5.4]
-const TOP=[39.,34.,49.,36.]
-const WHEELBASE=[2.72,2.84,2.56,3.10]
-const GRIP=[9.4,8.5,11.8,7.7]
-const MASS=[1.42,2.,1.32,2.14]
+# Sedan, 4×4, coupé, pickup, formula racer, loaded tipper, rally hatch.
+# Metres include bumper lips, but not mirrors. Masses are in tonnes.
+const HALF_LENGTH=[2.45,2.52,2.34,2.68,2.65,3.85,2.09]
+const HALF_WIDTH=Pack.HALF_WIDTH
+const POWER=[6.7,5.6,9.3,5.4,14.7,3.82,8.82]
+const TOP=[39.,34.,49.,36.,72.,27.,46.]
+const WHEELBASE=[2.78,2.85,2.67,3.15,3.392,4.462,2.52]
+const GRIP=[9.8,8.55,11.85,7.89,14.7,7.14,10.9]
+const MASS=[1.42,2.,1.32,2.14,.81,9.65,1.19]
+const BRAKE=[13.2,11.5,15.1,11.4,19.8,8.76,14.1]
+const RESPONSE=[9.3,7.4,11.8,7.2,17.2,4.55,13.4]
+const LOCK=[.563,.57,.499,.546,.435,.659,.591]
+const TRANSFER=[1.,1.27,.78,1.13,.46,1.49,1.09]
 var velocity:=Vector2.ZERO
 var steer:=0.
 var braking:=false
@@ -22,6 +26,11 @@ var damage:=0.
 var roll:=0.
 var dive:=0.
 var yaw_rate:=0.
+var acceleration:=0.
+var wheel_angle:=0.
+var rolling:=false
+var brake_load:=0.
+var _steer_velocity:=0.
 var _cooldown:=0.
 var _charge_delay:=0.
 var _skid:=0.
@@ -29,6 +38,11 @@ var _arm_boost:=true
 
 func park():
 	velocity=Vector2.ZERO
+	rolling=false
+	acceleration=0.
+	brake_load=0.
+	wheel_angle=0.
+	_steer_velocity=0.
 	steer=0.
 	yaw_rate=0.
 	roll=0.
@@ -52,13 +66,35 @@ func meter(speed:float,model:int)->String:
 	if damage>.03: tag+="  УР.%d%%"%roundi(damage*100.)
 	return "  %03d км/ч  %s  %s  "%[roundi(velocity.length()*3.6),gear,tag]
 
+func leave():
+	nitro=false
+	braking=false
+	drifting=false
+	rolling=velocity.length_squared()>.01
+	if not rolling: park()
+
+func coast(g,dt:float):
+	if not rolling: return
+	_integrate(g,dt,0.,0.,false,false,true)
+	if velocity.length_squared()<.021 or g.car_pos.distance_squared_to(g.p)>400.*400.:
+		g.speed=0.
+		park()
+
 func step(g,dt:float,throttle:float,turn:float,hand:bool,boost:bool):
+	rolling=false
+	_integrate(g,dt,throttle,turn,hand,boost,false)
+
+func _integrate(g,dt:float,throttle:float,turn:float,hand:bool,boost:bool,empty:bool):
 	var model:int=g.ui.settings.model
 	var season:int=g.ui.settings.season
 	var wet:bool=g.ui.settings.get("weather",1) in [3,5]
 	var road:=.65 if season>=3 else (.83 if wet else 1.)
 	if model==1: road=lerpf(road,1.,.30)
-	var before:float=g.speed
+	if model==Pack.RALLY: road=lerpf(road,1.,.52)
+	var response:float=RESPONSE[model]
+	var angle_limit:float=LOCK[model]
+	var center:Vector2=g.car_pos if empty else g.p
+	var before:=velocity.dot(Vector2.UP.rotated(-g.car_yaw))
 	# Keep movement under 34 cm between probes even at low frame rates.
 	var count:=maxi(1,ceili(dt*maxf(60.,(velocity.length()+2.)/.34)-.0001))
 	var h:=dt/count
@@ -69,7 +105,15 @@ func step(g,dt:float,throttle:float,turn:float,hand:bool,boost:bool):
 		var km:=absf(longitudinal)
 		var brake:=throttle*longitudinal<-.1
 		braking=brake or hand
-		steer=move_toward(steer,turn,h*(5.2 if absf(turn)<.1 or turn*steer<0. else 3.4))
+		# Critically damped rack with a faster return through the centre. The
+		# velocity state is carried across substeps, including a released stick.
+		var rate:=response*(2.53 if absf(turn)<.1 or turn*steer<0. else 1.74)
+		var offset:=steer-turn
+		var spring:=_steer_velocity+rate*offset
+		var decay:=exp(-rate*h)
+		steer=clampf(turn+(offset+spring*h)*decay,-1.,1.)
+		_steer_velocity=(_steer_velocity-rate*spring*h)*decay
+		brake_load=lerpf(brake_load,1. if brake else 0.,1.-exp(-h*response*1.64))
 		_skid=move_toward(_skid,1. if hand and km>4. else 0.,h*(4.6 if hand else 2.85))
 		# A battery cannot cycle every other frame when Shift remains held.
 		if not boost or reserve>.24: _arm_boost=true
@@ -83,30 +127,43 @@ func step(g,dt:float,throttle:float,turn:float,hand:bool,boost:bool):
 			if _charge_delay<=0.: reserve=minf(1.,reserve+h*.09)
 		var change:=0.
 		if brake:
-			change=move_toward(longitudinal,0.,h*13.8*road)-longitudinal
+			change=move_toward(longitudinal,0.,h*BRAKE[model]*road*lerpf(.56,1.,brake_load))-longitudinal
 		elif throttle!=0.:
 			var power:float=(POWER[model] if throttle>0. else 4.)*road
 			if nitro: power+=8.7
 			var cap:float=(TOP[model]+(13. if nitro else 0.)) if throttle>0. else 10.
 			change=throttle*power*(1.-.78*minf(1.,km/cap)**2)*h
 			if km>=cap: change=-signf(longitudinal)*minf(km-cap,4.7*h)
+			if model==Pack.TRUCK and throttle>0.: change*=lerpf(.91,1.,smoothstep(0.,4.,km))
 		velocity+=forward*change
 		var drag:=.28+velocity.length_squared()*.00072
 		if not throttle: drag+=.54
+		if empty: drag+=1.05 if model!=Pack.TRUCK else .81
+		if model==Pack.FORMULA: drag-=velocity.length_squared()*.00019
 		if hand: drag+=6.8 if throttle<=0. or km<5. else 4.7
 		velocity=velocity.move_toward(Vector2.ZERO,drag*h)
-		var lock:=.54/(1.+.0063*km*km)
-		var desired:float=longitudinal/WHEELBASE[model]*tan(steer*lock)
-		desired*=lerpf(road,1.,.35)*(1.+_skid*.96)
-		yaw_rate=lerpf(yaw_rate,clampf(desired,-1.85,1.85),1.-exp(-h*(10.-_skid*5.)))
+		var downforce:=smoothstep(10.,52.,km) if model==Pack.FORMULA else 0.
+		var ratio:=.00565 if model!=Pack.RALLY else .00488
+		var lock:=angle_limit/(1.+ratio*km*km)
+		# Counter-steering while sliding restores lateral grip progressively.
+		var side_slip:=forward.cross(velocity)
+		var catch:=_skid*clampf(-signf(side_slip)*turn,0.,1.)
+		wheel_angle=steer*lock*(1.+catch*.45)
+		var desired:float=longitudinal/WHEELBASE[model]*tan(wheel_angle)
+		var kick:=.56 if model==Pack.TRUCK else (1.04 if model==Pack.RALLY else .88)
+		desired*=lerpf(road,1.,.35)*(1.+_skid*kick+downforce*.25)
+		var yaw_cap:=1.17 if model==Pack.TRUCK else (2.1 if model==Pack.RALLY else 1.91)
+		yaw_rate=lerpf(yaw_rate,clampf(desired,-yaw_cap,yaw_cap),1.-exp(-h*response*(1.-_skid*.47+catch)))
 		var rotation:=yaw_rate*h
 		var front:=forward.rotated(-rotation)
 		var side:=Vector2(-front.y,front.x)
 		var slip:=velocity.dot(side)
-		var grip:float=GRIP[model]*road*lerpf(1.,.14,_skid)
-		velocity-=side*slip*(1.-exp(-h*grip))
-		drifting=absf(slip)>1.65 and _skid>.08
-		var q:Vector2=g.p+velocity*h
+		var load:=1.+downforce*.64-.085*brake_load
+		var grip:float=GRIP[model]*road*load*lerpf(1.,.13,_skid)*(1.+catch*2.42)
+		var lateral_loss:=slip*(1.-exp(-h*grip))
+		velocity-=side*lateral_loss
+		drifting=absf(slip)>1.48 and _skid>.08
+		var q:Vector2=center+velocity*h
 		var wall:=Vector2.ZERO
 		if velocity.length_squared()>.0001 or absf(rotation)>.0001:
 			wall=_world_contact(g,q,front,side,model)
@@ -116,13 +173,17 @@ func step(g,dt:float,throttle:float,turn:float,hand:bool,boost:bool):
 			continue
 		if _agent_contact(g,q,front,model): continue
 		g.car_yaw+=rotation
-		g.yaw+=rotation
-		g.p=q
-	g.car_pos=g.p
+		if not empty: g.yaw+=rotation
+		center=q
+	if not empty: g.p=center
+	g.car_pos=center
 	g.speed=velocity.dot(Vector2.UP.rotated(-g.car_yaw))
-	var ease:=1.-exp(-dt*8.)
-	dive=lerpf(dive,clampf((g.speed-before)/maxf(dt,.001)*.002,-.041,.025),ease)
-	roll=lerpf(roll,clampf(-yaw_rate*g.speed*.004,-.074,.074),ease)
+	var ease:=1.-exp(-dt*clampf(response,5.8,11.))
+	acceleration=lerpf(acceleration,clampf((g.speed-before)/maxf(dt,.001),-18.,16.),ease)
+	var travel:float=TRANSFER[model]
+	dive=lerpf(dive,clampf(acceleration*.00264*travel,-.054,.041),ease)
+	roll=lerpf(roll,clampf(-yaw_rate*g.speed*.0048*travel,-.09,.09),ease)
+	if empty: return
 	g.audio.pitch_scale=clampf(.78+absf(g.speed)*.06+(.2 if nitro else 0.),.65,3.4)
 
 func pose(g):
@@ -133,8 +194,8 @@ func pose(g):
 	var grade:float=g.region.altitude(g.car_pos+half_axle)-g.region.altitude(g.car_pos-half_axle)
 	var cross_grade:float=g.region.altitude(g.car_pos+right)-g.region.altitude(g.car_pos-right)
 	g.car.rotation=Vector3(atan2(grade,wheelbase)+dive,g.car_yaw,atan2(cross_grade,2.)+roll)
-	Pack.animate(g.car,minf(.085,g.get_process_delta_time()) if g.driving and not g.ui.options.visible else 0.,
-		g.speed,steer,braking,g.lamp.visible,nitro)
+	Pack.animate(g.car,minf(.085,g.get_process_delta_time()) if (g.driving or rolling) and not g.ui.options.visible else 0.,
+		g.speed,wheel_angle/.48,braking,g.lamp.visible,nitro,dive,roll)
 
 # Front bumper, plus swept flanks when steering/slipping. The collision API is
 # shared with walking, including water, trees, bus stops, and street lighting.
@@ -152,8 +213,9 @@ func _world_contact(g,q:Vector2,front:Vector2,side:Vector2,model:int)->Vector2:
 			var edge:Vector2=q+span*s
 			# Tail swings out on the opposite side of the steering arc.
 			if s*sideways<0. and absf(yaw_rate)<.04: continue
-			for i in 10:
-				var probe:Vector2=edge+front*HALF_LENGTH[model]*(i*.2-1.)
+			var steps:=16 if model==Pack.TRUCK else 11
+			for i in steps+1:
+				var probe:Vector2=edge+front*HALF_LENGTH[model]*(2.*i/steps-1.)
 				if g.city.obstacle(probe): return side*s
 	return Vector2.ZERO
 
@@ -171,7 +233,7 @@ func _impact(g,normal:Vector2,front:Vector2,model:int,closing:float):
 func _agent_contact(g,q:Vector2,front:Vector2,model:int)->bool:
 	var span:Vector2=front*(HALF_LENGTH[model]-HALF_WIDTH[model]+.07)
 	for a in g.traffic.agents:
-		if q.distance_squared_to(a.pos)>81.: continue
+		if q.distance_squared_to(a.pos)>110.25: continue
 		var dir:Vector2=a.route[0].direction_to(a.route[1])
 		var length:=4.12 if a.bus else (0. if a.kind else 1.36)
 		var radius:=1.19 if a.bus else (.28 if a.kind else .91)
@@ -252,8 +314,9 @@ func recover_agent(g,a,dt:float)->bool:
 
 func free_space(g,pos:Vector2,front:Vector2,model:int)->bool:
 	var span:Vector2=Vector2(-front.y,front.x)*(HALF_WIDTH[model]-.09)
-	for k in 11:
-		var center:Vector2=pos+front*HALF_LENGTH[model]*(k*.2-1.)
+	var steps:=16 if model==Pack.TRUCK else 11
+	for k in steps+1:
+		var center:Vector2=pos+front*HALF_LENGTH[model]*(2.*k/steps-1.)
 		if not g.region.contains(center): return false
 		for offset in [0.,1.,-1.,.5,-.5]:
 			if g.city.obstacle(center+span*offset): return false

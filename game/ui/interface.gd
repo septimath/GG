@@ -307,7 +307,7 @@ func setup(game):
 	button(row2,"FPS  F3",func():stats.visible=not stats.visible)
 	label(menu,"WASD  ·  движение      Shift  ·  бег\nПробел ×2  ·  полёт      Ctrl  ·  быстрее\nПробел / Shift  ·  высота     C  ·  фасад",14,MUTED)
 	label(menu,"ГАРАЖ",13,MINT)
-	car_picker=choice(menu,"model","Кузов",["Седан","Внедорожник","Спорткар","Пикап"],0)
+	car_picker=choice(menu,"model","Кузов",preload("res://art/vehicle_pack.gd").NAMES,0)
 	paint=ColorPickerButton.new()
 	paint.color=Color("297699")
 	style_color_picker(paint)

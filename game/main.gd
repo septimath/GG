@@ -453,6 +453,7 @@ func configure(key):
 		frame_time=0
 	if key=="model" and (car.visible or mall.active and mall.restored_car):
 		VehiclePack.mount(car,ui.paint.color,s.model)
+		align_lights()
 		drivetrain.reset()
 		speed=0.
 	sound()
@@ -500,6 +501,11 @@ func sound():
 		if not audio.playing: audio.play()
 	else: audio.stop()
 
+func align_lights():
+	var id:int=ui.settings.model
+	lamp.position=Vector3(0.,[.71,.93,.56,.9,.265,.639,.684][id],-drivetrain.HALF_LENGTH[id]-.033)
+	lamp.rotation.x=-.048 if id!=VehiclePack.FORMULA else -.012
+
 func reset_car():
 	if mall.active: return false
 	if plane.active: return false
@@ -533,6 +539,7 @@ func reset_car():
 	speed=0.
 	drivetrain.reset()
 	VehiclePack.mount(car,ui.paint.color,ui.settings.model)
+	align_lights()
 	car.show()
 	if driving:
 		p=car_pos
@@ -825,7 +832,7 @@ func camera():
 	cam.position=point+Vector3.UP*1.67
 	if driving:
 		if cabin:
-			cam.position=car.to_global(Vector3(-.382,drivetrain.EYE[ui.settings.model],-.16))
+			cam.position=car.to_global(VehiclePack.EYES[ui.settings.model])
 			cam.rotation.x+=car.rotation.x
 			cam.rotation.z=car.rotation.z
 		else: cam.position+=back*7.3+Vector3.UP*.95

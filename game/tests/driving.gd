@@ -28,7 +28,7 @@ func run():
 	var g={"ui":{"settings":{"model":0,"season":1,"weather":1}},"p":Vector2.ZERO,"car_pos":Vector2.ZERO,
 		"car_yaw":0.,"yaw":0.,"city":flat,"region":flat,"car":car,"audio":{"pitch_scale":1.},"speed":0.,"traffic":{"agents":[]}}
 	var speeds:=[]
-	for model in 4:
+	for model in Pack.NAMES.size():
 		sim.reset()
 		g.ui.settings.model=model
 		Pack.mount(car,Color("1966aa"),model)
@@ -36,12 +36,28 @@ func run():
 		for i in 45: sim.step(g,1./30.,1.,0.,false,true)
 		if not check(sim.nitro==(model==2) and (sim.reserve<1.)==(model==2),"sport-only boost"): return
 		speeds.append(g.speed)
-		if not check(g.speed>5. and g.p.y< -4.,"acceleration"): return
+		if not check(g.speed>4.6 and g.p.y< -3.38,"acceleration %d"%model): return
+		sim.velocity=Vector2.UP*18.
+		g.speed=18.
 		for i in 36: sim.step(g,1./60.,1.,1.,true,false)
-		if not check(sim.drifting and g.car_yaw>0. and sim.braking,"handbrake slip"): return
+		if not check(sim.drifting and g.car_yaw>0. and sim.braking,"handbrake slip %d"%model): return
+		for i in 108: sim.step(g,1./60.,.6,-.34 if i<12 else 0.,false,false)
+		var drift=sim.velocity.dot(Vector2.RIGHT.rotated(-g.car_yaw))
+		if not check(absf(drift)<.45 and not sim.drifting,"grip recovery %d"%model): return
+		var foot:Vector2=g.p+Vector2(2.,0.)
+		var from:Vector2=g.car_pos
+		sim.leave()
+		g.p=foot
+		sim.coast(g,1./30.)
+		if not check(g.p==foot and g.car_pos.distance_to(from)>.04 and sim.rolling,"independent coast %d"%model): return
+		for i in 960: sim.coast(g,1./30.)
+		if not check(not sim.rolling and g.p==foot and g.speed==0.,"rolling stop"): return
 		g.car_yaw=0.
 		g.yaw=0.
 	if not check(speeds[2]>speeds[0]*1.4,"boost magnitude"): return
+	if not check(speeds[4]>speeds[6] and speeds[6]>speeds[0] and speeds[0]>speeds[5]*1.5,"power to weight"): return
+	g.ui.settings.model=0
+	Pack.mount(car,Color("1966aa"),0)
 	sim.reset()
 	for i in 45: sim.step(g,1./60.,-1.,0.,false,true)
 	if not check(g.speed<0. and not sim.nitro,"reverse gear"): return
