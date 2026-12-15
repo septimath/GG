@@ -5,7 +5,7 @@
   const old = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function(type, ...args) {
     const ctx = old.call(this, type, ...args);
-    if (ctx && type === 'webgl2' && !gl) {
+    if (ctx && type === 'webgl2' && this.id === 'canvas' && !gl) {
       gl = ctx;
       ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
       function hook(name, before) {
@@ -15,7 +15,10 @@
           const begin = performance.now();
           const v = underlying(...params);
           const dt = performance.now() - begin;
-          if (dt > 20) costs.push([name, tag, Math.round(dt), Math.round(begin)]);
+          if (dt > 20) {
+            const costly = variants.get(params[0]) || shaders.get(params[0]);
+            costs.push([name, costly ? JSON.stringify(costly) : tag, Math.round(dt), Math.round(begin)]);
+          }
           return v;
         };
       }

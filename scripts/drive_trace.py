@@ -206,6 +206,7 @@ def measure(pw, out, route, run, args):
         r["gpu"] = gpu["auxAttributes"].get("glRenderer", "")
         if args.gpu:
             r["diagnostic"] = page.evaluate("window.__report()")
+            assert r["diagnostic"]["frames"], "No WebGL frames captured"
         filename.write_text(json.dumps(r, ensure_ascii=False), encoding="utf8")
         if run == 1 or args.shots:
             page.screenshot(path=out / f"{label}.png", timeout=45000)
