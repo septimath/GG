@@ -10,6 +10,8 @@ uniform vec4 gear;
 uniform vec3 hub;
 uniform vec2 dash;
 uniform vec2 size_xz = vec2(1.0,2.4);
+uniform float belt = 1.;
+uniform vec4 crease = vec4(0.);
 uniform vec4 damage = vec4(0.0); // front, rear, left, right
 uniform vec4 lamps = vec4(0.0);  // headlamps, brake, reverse, boost
 varying float scuff;
@@ -24,14 +26,22 @@ void vertex() {
         VERTEX.xy=pivot+r*(pos.xy-pivot);
         NORMAL.xy=r*NORMAL.xy;
     }
-    vec2 p = VERTEX.xz / size_xz;
-    float low = (1.0-smoothstep(0.82,1.43,VERTEX.y));
-    float nose = (damage.x*step(p.y,0.)-damage.y*step(0.,p.y))*smoothstep(.59,1.0,abs(p.y));
-    float flank = (damage.z*step(p.x,0.)-damage.w*step(0.,p.x))*smoothstep(.43,1.0,abs(p.x));
-    float crease = sin(VERTEX.x*13.0+VERTEX.y*10.0+VERTEX.z*4.0);
-    scuff = low*(abs(nose)+abs(flank));
-    VERTEX.xz += vec2(flank*.149,nose*.244)*low*(.91+.09*crease);
-    VERTEX.y += scuff*(.025+.055*crease);
+    scuff=0.;
+    if(dot(damage,vec4(1.))>0.) {
+        vec2 p = VERTEX.xz / size_xz;
+        float low = 1.-smoothstep(.80,1.4,VERTEX.y/belt);
+        float from_end = p.x-(p.y<0.?crease.x:crease.y);
+        float from_door = p.y-(p.x<0.?crease.z:crease.w);
+        float end_weight = 1.-smoothstep(.12,.86,abs(from_end));
+        float door_weight = 1.-smoothstep(.05,.57,abs(from_door));
+        float nose = (p.y<0.?damage.x:-damage.y)*smoothstep(.51,1.,abs(p.y))*(.27+.73*end_weight);
+        float flank = (p.x<0.?damage.z:-damage.w)*smoothstep(.41,1.,abs(p.x))*(.25+.75*door_weight);
+        float buckle=sin(VERTEX.x*13.+VERTEX.y*12.+VERTEX.z*5.);
+        scuff=low*(abs(nose)+abs(flank));
+        VERTEX.xz+=vec2(flank*.225,nose*.354)*low*(.9+.10*buckle);
+        VERTEX.y+=scuff*(.036+.063*buckle);
+        NORMAL=normalize(NORMAL+vec3(nose*from_end,buckle*.42,flank*from_door)*low);
+    }
 }
 void fragment() {
     float tag=UV2.x;
@@ -108,7 +118,13 @@ void fragment() {
     } else if(tag>7.5) {
         light=vec3(.09,.49,1.0)*lamps.w*(1.55+.28*sin(TIME*51.));
     }
-    ALBEDO=mix(col,vec3(.18,.15,.13),.35*clamp(scuff,0.,1.));
+    if (scuff>.018) {
+        float tear=sin(pos.y*191.+pos.x*22.+5.*sin(pos.z*22.));
+        float bare=smoothstep(.21,.83,scuff*(1.+.55*tear));
+        col=mix(col,mix(vec3(.09,.077,.071),vec3(.51,.53,.54),smoothstep(.59,.97,tear)),bare);
+        light*=1.-smoothstep(.16,.57,scuff);
+    }
+    ALBEDO=col;
     ROUGHNESS=clamp(rough+.24*scuff,.10,.95);
     METALLIC=metal;
     EMISSION=light;

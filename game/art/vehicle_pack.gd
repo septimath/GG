@@ -107,6 +107,11 @@ static func dent(car:MeshInstance3D,severity:float,direction:Vector2):
 	var kit=car.get_meta(&"road_pack")
 	var v=Vector2.UP if direction.is_zero_approx() else direction.normalized()
 	var hit=Vector4(maxf(0.,-v.y),maxf(0.,v.y),maxf(0.,-v.x),maxf(0.,v.x))
+	var centers=Vector4(clampf(v.x*1.92,-.9,.9),clampf(v.x*1.92,-.9,.9),clampf(v.y,-.84,.84),clampf(v.y,-.84,.84))
+	for i in 4:
+		if hit[i]<.08: continue
+		kit.crease[i]=lerpf(kit.crease[i],centers[i],severity/(severity+kit.damage[i]*.62))
+	kit.mat.set_shader_parameter(&"crease",kit.crease)
 	kit.damage=(kit.damage+hit*clampf(severity,0.,1.)).clamp(Vector4.ZERO,Vector4.ONE)
 	kit.mat.set_shader_parameter(&"damage",kit.damage)
 
@@ -120,6 +125,7 @@ func material():
 	mat.shader=Finish
 	mat.set_shader_parameter(&"size_xz",Vector2(w,zmax))
 	mat.set_shader_parameter(&"hub",steering_center())
+	mat.set_shader_parameter(&"belt",maxf(cab[4],.71))
 	mat.set_shader_parameter(&"gear",Vector4(axles[0],axles[1],radius,radius*DISC[kind]))
 	return mat
 
@@ -155,7 +161,7 @@ func install(car):
 			car.add_child(tire)
 			parts.append(tire)
 	for child in parts: child.layers=car.layers
-	car.set_meta(&"road_pack",{"model":kind,"parts":parts,"mat":mat,"spin":0.,"damage":Vector4.ZERO,"radius":radius,"lights":Vector4.ZERO})
+	car.set_meta(&"road_pack",{"model":kind,"crease":Vector4.ZERO,"parts":parts,"mat":mat,"spin":0.,"damage":Vector4.ZERO,"radius":radius,"lights":Vector4.ZERO})
 
 func make(color:Color,model:int,near:bool):
 	kind=clampi(model,0,NAMES.size()-1)

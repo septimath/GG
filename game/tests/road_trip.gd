@@ -96,8 +96,62 @@ func run():
 		check(g.driving and g.p==parked,"parked reboard %d"%k)
 		print("EW ROAD ",k," door ",passenger," car ",parked)
 		g.traffic.clear()
+		damage_series(g,k)
 	g.remove_car()
 	print("EW ROAD TEST failures=",failed)
 	g.queue_free()
 	await process_frame
 	quit(int(failed>0))
+
+func damage_series(g,k:int):
+	var drive=g.drivetrain
+	var kit=g.car.get_meta(&"road_pack")
+	var fx=g.car_incident
+	var initial:int=fx.event
+	var normal:=Vector2(1.,0.)
+	var forward:=Vector2.UP
+	# Full speed almost parallel to a wall is just a graze.
+	var ring:=PackedVector2Array([Vector2(1.,1.),Vector2(1.,-20.),Vector2(5.,-20.),Vector2(5.,1.)])
+	var wall:Vector2=drive._normal(g,Vector2.ZERO,Vector2(1.01,-2.),[[ring],"wall"])
+	drive.velocity=Vector2(1.3,-42.)
+	drive._impact(g,wall,forward,k,drive.velocity.dot(wall))
+	check(wall==normal and not drive.destroyed and drive.damage==0.,"grazing wall")
+	drive.velocity=normal*11.
+	drive._impact(g,normal,forward,k,11.,Vector2(.9,-.3))
+	var first:float=drive.damage
+	check(first>0. and first<.22 and kit.damage.w>kit.damage.x and kit.damage.y==0. and kit.crease.w<0.,"crease location")
+	drive._impact(g,normal,forward,k,16.)
+	check(drive.damage==first and not drive.destroyed,"single event per impact")
+	for j in 20:
+		if drive.damage>=drive.WARNING: break
+		drive._cooldown=0.
+		drive.velocity=forward*13.
+		drive._impact(g,forward,forward,k,13.)
+	fx.tick(g,.1)
+	check(fx.steam.size()==3 and fx.steam[0].visible and g.car.visible and not drive.destroyed,"critical warning")
+	if k%2:
+		drive.park()
+		g.command(KEY_E)
+	var witness:Vector2=g.p
+	for j in 20:
+		if drive.destroyed: break
+		drive._cooldown=0.
+		drive.velocity=forward*13.
+		drive._impact(g,forward,forward,k,13.)
+	fx.tick(g,.1)
+	check(not g.driving and not g.car.visible and fx.wreck.playback and not fx.steam[0].visible,"cumulative wreck")
+	check(fx.event==initial+1 and (g.p==witness if k%2 else g.p.distance_to(witness)<6.),"exit after wreck")
+	check(not g.city.obstacle(g.p) and fx.wreck.flash.visible,"clear exit")
+	fx.wreck.advance(.5)
+	check(not fx.wreck.flash.visible and fx.wreck.burst.visible and fx.wreck.puffs[0].visible,"timed flames")
+	fx.wreck.advance(10.)
+	check(not fx.wreck.burst.visible and fx.wreck.parts[0].material_override.get_shader_parameter("presence")<1.,"debris dissolve")
+	fx.wreck.advance(2.)
+	check(not fx.wreck.visible and not fx.wreck.playback,"cleanup")
+	g.vehicle()
+	check(g.driving and drive.damage==0.,"new car clears dents")
+	drive.velocity=forward*37.
+	drive._impact(g,forward,forward,k,37.)
+	fx.tick(g,.01)
+	check(fx.event==initial+2 and fx.wreck.get_child_count()==19,"one bounded pool")
+	fx.wreck.advance(13.)

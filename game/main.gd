@@ -24,6 +24,7 @@ var heading=0.
 var car=MeshInstance3D.new()
 var driver=MeshInstance3D.new()
 const VehiclePack=preload("res://art/vehicle_pack.gd")
+var car_incident=preload("res://world/car_incident.gd").new()
 var road_camera=preload("res://world/road_camera.gd").new()
 var drivetrain=preload("res://world/driving.gd").new()
 var lamp=SpotLight3D.new()
@@ -61,7 +62,7 @@ func _ready():
 		err.text="Не удалось прочитать карту. Перезагрузите страницу."
 		add_child(err)
 		return
-	for node in [sky,city,lawn,mall,traffic,contacts,cam,avatar,car,ui,audio,plane]: add_child(node)
+	for node in [sky,city,lawn,mall,traffic,contacts,cam,avatar,car,ui,audio,plane,car_incident]: add_child(node)
 	city.setup(region)
 	traffic.setup(self)
 	mall.setup(self)
@@ -646,6 +647,7 @@ func vehicle():
 	print("EW DRIVE ",driving)
 
 func remove_car():
+	car_incident.reset()
 	drivetrain.reset()
 	driving=false
 	speed=0
@@ -919,6 +921,7 @@ func _process(delta):
 			pitch=clampf(pitch+axis(KEY_UP,KEY_DOWN)*dt,-1.42,1.42)
 			if driving: drive(dt)
 			else: walk(dt)
+		car_incident.tick(self,dt)
 		pose(before,dt)
 		if mall.active: mall.animate(dt,self)
 		else: traffic.tick(p,dt)

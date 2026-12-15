@@ -23,6 +23,9 @@ var drifting:=false
 var nitro:=false
 var reserve:=1.
 var damage:=0.
+var destroyed:=false
+var impact_speed:=0.
+const WARNING=.62
 var roll:=0.
 var dive:=0.
 var yaw_rate:=0.
@@ -32,6 +35,7 @@ var rolling:=false
 var brake_load:=0.
 var _steer_velocity:=0.
 var _cooldown:=0.
+var _touch:=Vector2.ZERO
 var _charge_delay:=0.
 var _skid:=0.
 var _arm_boost:=true
@@ -56,6 +60,8 @@ func reset():
 	park()
 	reserve=1.
 	damage=0.
+	destroyed=false
+	impact_speed=0.
 	_cooldown=0.
 	_charge_delay=0.
 	_arm_boost=true
@@ -63,7 +69,7 @@ func reset():
 func meter(speed:float,model:int)->String:
 	var gear="R" if speed<-.15 else "D"
 	var tag="ДРИФТ" if drifting else ("N2O %d%%"%roundi(reserve*100.) if model==SPORT else "")
-	if damage>.03: tag+="  УР.%d%%"%roundi(damage*100.)
+	if damage>.03: tag+=("  АВАРИЯ %d%%" if damage>=WARNING else "  УР. %d%%")%roundi(damage*100.)
 	return "  %03d км/ч  %s  %s  "%[roundi(velocity.length()*3.6),gear,tag]
 
 func leave():
@@ -99,6 +105,7 @@ func _integrate(g,dt:float,throttle:float,turn:float,hand:bool,boost:bool,empty:
 	var count:=maxi(1,ceili(dt*maxf(60.,(velocity.length()+2.)/.34)-.0001))
 	var h:=dt/count
 	for i in count:
+		if destroyed: break
 		_cooldown=maxf(0.,_cooldown-h)
 		var forward:=Vector2.UP.rotated(-g.car_yaw)
 		var longitudinal:=forward.dot(velocity)
@@ -167,8 +174,8 @@ func _integrate(g,dt:float,throttle:float,turn:float,hand:bool,boost:bool,empty:
 		var wall:=Vector2.ZERO
 		if velocity.length_squared()>.0001 or absf(rotation)>.0001:
 			wall=_world_contact(g,q,front,side,model)
-		if wall!=Vector2.ZERO:
-			_impact(g,wall,front,model,velocity.dot(wall))
+		if wall!=Vector2.ZERO and velocity.dot(wall)>0.:
+			_impact(g,wall,front,model,velocity.dot(wall),_touch)
 			yaw_rate*=.42
 			continue
 		if _agent_contact(g,q,front,model): continue
@@ -202,11 +209,13 @@ func pose(g):
 func _world_contact(g,q:Vector2,front:Vector2,side:Vector2,model:int)->Vector2:
 	var nose:Vector2=front*signf(velocity.dot(front))*HALF_LENGTH[model]
 	var center:=q+nose
-	if not g.region.contains(q) or not g.region.contains(center): return velocity.normalized()
+	_touch=velocity.normalized()
+	if not g.region.contains(q) or not g.region.contains(center): return _touch
 	var span:Vector2=side*(HALF_WIDTH[model]-.09)
 	for offset in [0.,1.,-1.,.5,-.5]:
 		var probe:Vector2=center+span*offset
-		if g.city.obstacle(probe): return (probe-q).normalized()
+		var hit=g.city.obstacle(probe)
+		if hit: return _normal(g,q,probe,hit)
 	var sideways:=velocity.dot(side)
 	if absf(sideways)>.06 or absf(yaw_rate)>.04:
 		for s in [-1.,1.]:
@@ -216,18 +225,52 @@ func _world_contact(g,q:Vector2,front:Vector2,side:Vector2,model:int)->Vector2:
 			var steps:=16 if model==Pack.TRUCK else 11
 			for i in steps+1:
 				var probe:Vector2=edge+front*HALF_LENGTH[model]*(2.*i/steps-1.)
-				if g.city.obstacle(probe): return side*s
+				var hit=g.city.obstacle(probe)
+				if hit: return _normal(g,q,probe,hit)
 	return Vector2.ZERO
 
-func _impact(g,normal:Vector2,front:Vector2,model:int,closing:float):
+# A corner of the bumper can just brush a wall at full speed. Separate the
+# location of the crease from the surface normal that absorbs the impact.
+func _normal(g,q:Vector2,probe:Vector2,hit)->Vector2:
+	_touch=q.direction_to(probe)
+	if not hit is Array: return _touch
+	if hit[1]=="street-fixture":
+		for item in g.city.candidates(probe,true):
+			if probe.distance_squared_to(item[0])<item[1]:
+				return q.direction_to(item[0])
+	var dist:=INF
+	var result:=_touch
+	for ring in hit[0]:
+		var last:Vector2=ring[-1]
+		for vertex in ring:
+			var foot:=Geometry2D.get_closest_point_to_segment(probe,last,vertex)
+			var d:=probe.distance_squared_to(foot)
+			if d<dist and last!=vertex:
+				var inward:=last.direction_to(vertex).orthogonal()
+				result=inward if inward.dot(_touch)>0. else -inward
+				dist=d
+			last=vertex
+	return result
+
+func _impact(g,normal:Vector2,front:Vector2,model:int,closing:float,contact:=Vector2.ZERO):
 	if closing<=0.: return
 	var vn:=maxf(velocity.dot(normal),0.)
 	velocity=(velocity-normal*vn)*.74-normal*minf(2.8,closing*.17)
 	if closing<3. or _cooldown>0.: return
 	_cooldown=.24
-	var dent:=clampf((closing-2.)/(31.*sqrt(MASS[model])),.04,.38)
+	# Use only normal speed. Sliding along a wall, a light tap, or colliding
+	# again on the next physics substep cannot trigger the critical state.
+	var strength:=sqrt(clampf(MASS[model],.95,2.36))
+	var severe:float=[27.,29.5,26.,29.,25.,32.,26.5][model]
+	var dent:=clampf(pow((closing-2.)/24.,1.44)*.698/strength,.012,.68)
 	damage=minf(1.,damage+dent)
-	Pack.dent(g.car, dent, Vector2(front.cross(normal),-front.dot(normal)))
+	if closing>=severe or damage>=1.:
+		destroyed=true
+		impact_speed=closing
+		damage=1.
+		velocity=Vector2.ZERO
+	if contact==Vector2.ZERO: contact=normal
+	Pack.dent(g.car,dent,Vector2(front.cross(contact),-front.dot(contact)))
 
 # NPC body colliders are capsules, so we catch buses along their flanks too.
 func _agent_contact(g,q:Vector2,front:Vector2,model:int)->bool:
