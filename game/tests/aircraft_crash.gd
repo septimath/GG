@@ -64,7 +64,7 @@ func run():
 		if i==200 and not check(not effect.burst.visible and effect.at_rest.count(1)>0,"flash cleared and debris landed"):return
 		if i==480 and not check(effect.visible and effect.parts[0].material_override.get_shader_parameter("presence")<1.,"gradual debris dissolve"):return
 	if not check(fell and Wreck.clear_ground(g,g.p) and g.lift==0. and not g.third,"player landed clear and walking view restored"):return
-	if not check(not effect.visible and not effect.playback and effect.get_child_count()==Wreck.PARTS+Wreck.SMOKE+2,"fixed-pool cleanup after 12.4 seconds"):return
+	if not check(not effect.visible and not effect.playback and effect.get_child_count()==Wreck.PARTS+Wreck.SMOKE+3,"fixed-pool cleanup after 12.4 seconds"):return
 	# The same public hook is used when an online peer touches this
 	# aircraft high above the ground. Peer coordinates do not move the pilot.
 	var outside:Vector2=g.p

@@ -554,11 +554,12 @@ func reset_car():
 	return true
 
 func interact():
+	if plane.pilot_fall.active: return
 	if plane.active:
 		plane.exit_here(self)
 	elif driving:
 		vehicle()
-	elif mall.active or mall.nearby(p,9.)>=0:
+	elif mall.active or (not flying and lift<.5 and mall.nearby(p,9.)>=0):
 		mall.interact(self)
 	elif not flying and plane.can_board(self):
 		plane.board(self)
@@ -568,6 +569,9 @@ func interact():
 		transport("choose")
 
 func transport(kind:String):
+	if kind=="air" and plane.coasting:
+		tell("Дождитесь посадки самолёта")
+		return
 	if kind=="air" and plane.active:
 		plane.toggle(self)
 		return
@@ -796,15 +800,21 @@ func pose(before:Vector2,dt):
 	flight_blend=move_toward(flight_blend,1. if flying else 0.,dt*3.3)
 	banking=lerpf(banking,clampf(-turning*.47,-.46,.46),ease)
 	if not flying: gait=fposmod(gait+distance*TAU/lerpf(1.62,2.98,sprint),TAU)
+	if plane.pilot_fall.jump:
+		heading=lerp_angle(heading,yaw,1.-exp(-dt*7.))
+		blend=0.
 	if third:
 		if plane.pilot_fall.active:
 			var phase:float=plane.pilot_fall.age
 			Models.Person.drive(avatar,phase*2.8,0.)
 			var tuck:float=clampf((-plane.pilot_fall.descending+2.)/18.,.64,.96)
-			avatar.material_override.set_shader_parameter("falling",tuck)
+			var open:float=plane.pilot_fall.inflate
+			avatar.material_override.set_shader_parameter("falling",tuck*(1.-open))
+			avatar.material_override.set_shader_parameter("canopy",open)
 		else:
 			Models.Person.drive(avatar,gait,blend,sprint,smoothstep(0.,1.,flight_blend),banking,axis(KEY_SPACE,KEY_SHIFT)*.41)
 			avatar.material_override.set_shader_parameter("falling",0.)
+			avatar.material_override.set_shader_parameter("canopy",0.)
 
 func drive(dt):
 	var mobile:Vector2=ui.touch_control.axes[0]
@@ -818,6 +828,7 @@ func camera():
 	avatar.visible=third and not driving and not plane.active
 	avatar.position=point
 	avatar.rotation.y=heading
+	if plane.pilot_fall.wing: plane.pilot_fall.show_canopy(self)
 	if not mall.active and car.mesh and (driving or car.visible):
 		car.position=region.point(car_pos,.115)
 		car.visible=true
@@ -842,8 +853,9 @@ func camera():
 		return
 	elif third:
 		if plane.pilot_fall.active:
-			cam.position+=back*5.3+cam.basis.x*1.02+Vector3.UP*.62
-			cam.look_at(point+Vector3.UP*.86)
+			var open:float=plane.pilot_fall.inflate
+			cam.position+=back*(5.3+open*3.75)+cam.basis.x*1.02+Vector3.UP*(.62+open*1.2)
+			cam.look_at(point+Vector3.UP*(.86+open*1.92))
 			return
 		var t=smoothstep(0.,1.,flight_blend)
 		cam.position+=back*(3.52+.28*t)+Vector3.UP*(.43+.84*t)+cam.basis.x*(1.11*t)
@@ -904,6 +916,7 @@ func _process(delta):
 		print("EW WORLD ",ready_ms," ms ",city.loaded.size()," cells")
 	if ready_ms>=0 and not city.failure and not ui.guide.visible and not ui.options.visible and not ui.transport_picker.visible and not ui.hud.get_node("Facade").visible:
 		var before=p
+		if plane.coasting: plane.tick_empty(self,dt)
 		if not driving and not mall.active and car.visible: drivetrain.coast(self,dt)
 		if plane.active: plane.tick(self,dt)
 		else:
@@ -936,9 +949,10 @@ func _process(delta):
 	if ready_ms>=0 and now-last_stats>400:
 		last_stats=now
 		var name_="Авто" if driving else ("Полёт" if flying else "Прогулка")
-		if plane.active: name_=plane.NAMES[plane.selected]
+		if plane.pilot_fall.jump: name_=("Парашют" if plane.pilot_fall.inflate>.1 else "Спуск")+"  %d м"%roundi(plane.pilot_fall.clearance)
+		elif plane.active: name_=plane.NAMES[plane.selected]
 		elif mall.active: name_="FORT   /   "+("Эскалатор" if mall.ride else "Этаж 0"+str(mall.level+1))
-		elif not flying and not driving and mall.nearby(p,9.)>=0: name_="FORT   ·   E войти"
+		elif not flying and not driving and lift<.5 and mall.nearby(p,9.)>=0: name_="FORT   ·   E войти"
 		var geo=region.geo(p)
 		ui.status.text=" СВАО   /   %s    ·    %03d° "%[name_,posmod(roundi(-rad_to_deg(yaw)),360)]
 		if not mall.active and city.queue.size(): ui.status.text+="  %d/%d"%[city.loaded.size(),city.loaded.size()+city.queue.size()]

@@ -12,6 +12,7 @@ const Region=preload("res://world/region.gd")
 const JET_CRUISE=120.
 const JET_BOOST=285.
 const BASE_FOV=72.
+const Deck=preload("res://world/walk_surface.gd")
 const Wreck=preload("res://world/aircraft_wreck.gd")
 var pilot_fall=preload("res://world/pilot_fall.gd").new()
 var launch:Vector2
@@ -25,6 +26,11 @@ var launch_site:Dictionary
 var roofs:Array[Dictionary]=[]
 var vertical_speed=0.
 var active=false
+var coasting:=false
+var loose_velocity:=Vector3.ZERO
+var empty_time:=0.
+var last_blast:Dictionary={}
+var blast_id:=0
 var parked:=false
 var parked_yaw:=0.
 var grounded=true
@@ -266,6 +272,7 @@ func find_launch(g,home:Vector2)->bool:
 	return true
 
 func select(g,kind:int):
+	if coasting: return
 	if kind<0 or kind>=NAMES.size() or kind==selected: return
 	var old=selected
 	if parked: stop(g)
@@ -291,6 +298,9 @@ func prepare_model(g):
 		visuals[i].visible=i==selected
 
 func toggle(g):
+	if coasting:
+		g.tell("Дождитесь остановки самолёта")
+		return
 	if pilot_fall.active:
 		g.tell("Сначала дождитесь приземления")
 		return
@@ -317,6 +327,7 @@ func can_board(g)->bool:
 	return parked and g.p.distance_to(Vector2(position.x,position.z))<=7. and absf(g.region.altitude(g.p)+g.lift-(position.y-HUBS[selected]))<2.5
 
 func board(g,returning:=true):
+	coasting=false
 	previous=[g.p,g.yaw,g.pitch,g.third]
 	g.helipad={}
 	prepare_model(g)
@@ -345,10 +356,23 @@ func exit_here(g):
 	g.third=previous[3]
 	g.heading=g.yaw
 	if not grounded:
-		# Preserve the actual altitude as well as XZ when switching to free flight.
-		g.flying=true
-		g.lift=maxf(0.,position.y-g.region.altitude(here))
-		g.tell("Свободный полёт")
+		var motion:Vector3=-attitude.z*speed
+		if selected==2:
+			var planar:=Vector2(lateral_speed,-speed).rotated(-parked_yaw)
+			motion=Vector3(planar.x,vertical_speed,planar.y)
+		else:
+			motion.y=vertical_speed if absf(vertical_speed)>.001 else motion.y
+		cockpit=false
+		assistance=0
+		road_phase=0
+		cabin.pilots[selected].hide()
+		coasting=true
+		empty_time=0.
+		loose_velocity=motion
+		boost=0.
+		if selected==1: models[selected].set_afterburner(0.)
+		show()
+		pilot_fall.release(g,position,motion,previous[3])
 		return
 	parked=true
 	speed=0.
@@ -376,6 +400,7 @@ func exit_here(g):
 	g.ui.note.hide()
 
 func stop(g):
+	coasting=false
 	cabin.hide_panel()
 	parked=false
 	hide()
@@ -525,12 +550,9 @@ func crash_in_air(g,contact:Vector3=Vector3.INF)->bool:
 	var from_body:Vector3=position
 	var saved_speed:float=speed
 	var is_wall:=wall_impact
-	if crash_fx==null:
-		crash_fx=Wreck.new()
-		g.add_child(crash_fx)
 	var center:=from_body if not contact.is_finite() else from_body.lerp(contact,clampf(4./maxf(4.,from_body.distance_to(contact)),0.,1.))
 	if is_wall: center-=inbound*.42
-	crash_fx.start(g.region,g.city,center,inbound,selected,saved_speed,is_wall)
+	explode(g,center,inbound,saved_speed,is_wall)
 	var was_third:bool=bool(previous[3]) if previous!=null else g.third
 	stop(g)
 	pilot_fall.start(g,from_body,inbound*saved_speed,away,is_wall,was_third)
@@ -539,6 +561,81 @@ func crash_in_air(g,contact:Vector3=Vector3.INF)->bool:
 	g.tell("Аварийный выход  ·  дождитесь приземления")
 	print("EW PILOT EXIT ",g.p," height=",snappedf(g.lift,.1))
 	return true
+
+func explode(g,center:Vector3,inbound:Vector3,approach:float,wall:bool):
+	if not crash_fx:
+		crash_fx=Wreck.new()
+		g.add_child(crash_fx)
+	blast_id+=1
+	last_blast={"id":blast_id,"time":Time.get_ticks_msec(),"position":center,"model":selected,"direction":inbound,"speed":approach,"wall":wall}
+	crash_fx.start(g.region,g.city,center,inbound,selected,approach,wall)
+
+# A second trajectory, never writes to the pilot, camera, or player input.
+func tick_empty(g,dt:float):
+	if not coasting: return
+	var n:=maxi(1,ceili(dt*maxf(40.,loose_velocity.length()/1.25)))
+	for i in n:
+		if not coasting: return
+		coast_step(g,dt/n)
+	throttle=move_toward(throttle,0.,dt*.74)
+	models[selected].animate(dt,speed,throttle,0.,0.)
+
+func coast_step(g,dt:float):
+	empty_time+=dt
+	var lost_lift:=smoothstep(0.,2.3,empty_time)
+	var drag:=.092+lost_lift*.092+loose_velocity.length()*.00081
+	loose_velocity.x*=exp(-drag*dt)
+	loose_velocity.z*=exp(-drag*dt)
+	loose_velocity.y=move_toward(loose_velocity.y,-43.,dt*(2.32+lost_lift*6.3+absf(loose_velocity.y)*.31))
+	var next:Vector3=position+loose_velocity*dt
+	var q:=Vector2(next.x,next.z)
+	var horizontal:=Vector2(loose_velocity.x,loose_velocity.z)
+	if selected!=2 and horizontal.length_squared()>.3: parked_yaw=atan2(-horizontal.x,-horizontal.y)
+	var tilt:=clampf(atan2(loose_velocity.y,maxf(4.,horizontal.length())),-1.14,.83)
+	if selected==2: tilt=-.21*lost_lift
+	var roll:=sin(empty_time*.94)*.198*lost_lift
+	attitude=attitude.slerp(Basis(Vector3.UP,parked_yaw)*Basis(Vector3.RIGHT,tilt)*Basis(Vector3.BACK,roll),1.-exp(-dt*1.64))
+	basis=attitude
+	speed=horizontal.length()
+	vertical_speed=loose_velocity.y
+	var ground:float=g.region.altitude(q)
+	if next.y-ground<255.:
+		var rest:float=ground+HUBS[selected]
+		var hit_wall:=false
+		for wing in [0.,-SPANS[selected],SPANS[selected]]:
+			var edge:Vector2=q+Vector2(attitude.x.x,attitude.x.z)*wing
+			var y:float=next.y+attitude.x.y*wing
+			var wall=g.city.obstacle(edge)
+			var h:float=g.region.altitude(edge)
+			if wall and h+wall[3]>y-.38:
+				hit_wall=true
+				break
+			if wing==0.:
+				# Bridges, landing pads and actual roofs, also when a building
+				# has a datum different from the terrain at this point.
+				rest=maxf(rest,Deck.below(g,edge,position.y+.01)+HUBS[selected])
+		if hit_wall or next.y<=rest:
+			var hard:bool=hit_wall or absf(vertical_speed)>7.1 or speed>24. or attitude.y.y<.78
+			coasting=false
+			if hard:
+				hide()
+				parked=false
+				explode(g,position,-attitude.z,loose_velocity.length(),hit_wall)
+				print("EW EMPTY CRASH ",selected," ",position)
+				return
+			next.y=rest
+			attitude=Basis(Vector3.UP,parked_yaw)
+			basis=attitude
+			grounded=true
+			parked=true
+			vertical_speed=0.
+			speed=0.
+			lateral_speed=0.
+			throttle=0.
+			loose_velocity=Vector3.ZERO
+			cabin.beacons[selected].hide()
+			print("EW EMPTY LANDED ",next)
+	position=next
 
 func stream_lead() -> Vector2:
 	if not active or selected!=1 or grounded or speed<85.: return Vector2.ZERO

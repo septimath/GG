@@ -9,6 +9,7 @@ uniform float serving;
 uniform float piloting;
 uniform float winter;
 uniform float falling;
+uniform float canopy;
 uniform float fold;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 dye;
@@ -52,6 +53,8 @@ void vertex(){
 		hip+=flight*(side>0.?-.05:.15);
 		knee=mix(knee,-0.83+0.25*sin(phase+side*1.7),falling);
 		hip=mix(hip,0.57+0.25*cos(phase*0.83+side),falling);
+		hip=mix(hip,.47+side*.08+.04*sin(phase),canopy);
+		knee=mix(knee,-.59-side*.07,canopy);
 		hip=mix(hip,.24+side*.13,fold);
 		knee=mix(knee,-.61+side*.18,fold);
 		hip=mix(hip,1.465,sitting);
@@ -75,6 +78,8 @@ void vertex(){
 			elbow=mix(elbow,0.82+0.12*cos(phase+side),falling);
 			VERTEX.x+=falling*side*max(0.0,1.34-VERTEX.y)*0.64;
 			float reach=side>0.?.16*gesture:smoothstep(.60,.98,gesture);
+			arm=mix(arm,2.38+.056*side*sin(phase),canopy);
+			elbow=mix(elbow,1.087,canopy);
 			arm=mix(arm,.56+side*.26,fold);
 			elbow=mix(elbow,.71-side*.14,fold);
 			arm=mix(arm,.31+.24*reach,sitting);
@@ -123,7 +128,7 @@ void vertex(){
 	VERTEX.z-=sitting*(.12+.07*gesture)*max(0.,VERTEX.y-.62);
 	VERTEX.y-=moving*sink;
 	VERTEX.x-=.023*cos(phase)*moving*smoothstep(.08,.72,rest.y);
-	mat2 dive=rot(flight*(-1.48+climb)+falling*(0.72+0.40*sin(phase*0.68)));
+	mat2 dive=rot(flight*(-1.48+climb)+falling*(0.72+0.40*sin(phase*0.68))-.13*canopy);
 	mat2 bank=rot(flight*lean+falling*(0.28+0.52*sin(phase*0.91)));
 	VERTEX.yz=dive*(VERTEX.yz-vec2(.99,.0))+vec2(.99+.048*flight*breath,.0);
 	VERTEX.xy=bank*(VERTEX.xy-vec2(0.,.99))+vec2(0.,.99);

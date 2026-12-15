@@ -87,8 +87,14 @@ func open_flight(g,a):
 	var exit_at:Vector2=g.p
 	var altitude:float=a.position.y
 	press(KEY_E)
-	if not check(not a.active and g.flying and g.p==exit_at and absf(g.region.altitude(g.p)+g.lift-altitude)<.01,"E preserves airborne position"): return false
-	g.fly()
+	if not check(not a.active and not g.flying and a.coasting and a.pilot_fall.active and g.p==exit_at and absf(g.region.altitude(g.p)+g.lift-altitude)<.01,"E preserves airborne position"): return false
+	# Continue the open flight with the pilot and airframe independent.
+	for i in 35:
+		g.walk(.035)
+		a.tick_empty(g,.035)
+	if not check(a.pilot_fall.inflate>.9 and g.p.distance_to(exit_at)>5. and a.position.distance_to(g.region.point(g.p,g.lift))>5.,"outside district parachute"): return false
+	a.pilot_fall.cancel()
+	a.stop(g)
 	return await start(g)
 
 func each_site(g,a):
