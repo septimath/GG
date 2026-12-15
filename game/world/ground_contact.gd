@@ -68,10 +68,12 @@ func update(g):
 		hide()
 		last_cell=Vector2i.MAX
 		return
-	if g.avatar.visible and not g.plane.active and g.lift<.35:
-		var level:=ground(g,g.p)
-		g.avatar.position.y+=level
-		stamp(g.avatar.position-Vector3.UP*g.lift,g.heading,.86,1.04,g.region)
+	if g.avatar.visible and not g.plane.active and not g.flying and not g.plane.pilot_fall.active:
+		if g.lift<.35:
+			var level:=ground(g,g.p)
+			g.avatar.position.y+=maxf(0.,level-g.lift)
+		if g.vertical==0.:
+			stamp(g.avatar.position,g.heading,.86,1.04,g.region)
 	if g.car.visible and g.car_pos.distance_squared_to(g.p)<105.*105.:
 		g.car.position.y=g.region.altitude(g.car_pos)+ground(g,g.car_pos)
 		stamp(g.car.position,g.car_yaw,2.72,5.66,g.region)

@@ -9,6 +9,8 @@ var count := 0
 var kind := Vector2(4,0)
 var tint := Color.WHITE
 var stride := 0.
+const Support=preload("res://world/walk_surface.gd")
+var support:Support
 var paving # Only set for near buildings with handmade school/chapel aprons.
 
 func _init():
@@ -29,6 +31,13 @@ func quad(a:Vector3,b:Vector3,c:Vector3,d:Vector3,n:Vector3,u:=Vector2.ZERO,v:=V
 		var x=Vector2(b.x-a.x,b.z-a.z)
 		var z=Vector2(d.x-a.x,d.z-a.z)
 		paving.append([Vector2(a.x+c.x,a.z+c.z)*.5,Vector2(x.length(),z.length())*.5,-x.angle()])
+	if support and n.y>=Support.MIN_SLOPE and kind.x!=3. and (b-a).cross(d-a).length_squared()>.000625:
+		support.faces.append(a)
+		support.faces.append(b)
+		support.faces.append(c)
+		support.faces.append(a)
+		support.faces.append(c)
+		support.faces.append(d)
 	face(n)
 	st.set_uv(u)
 	st.add_vertex(a)
@@ -47,7 +56,13 @@ func quad(a:Vector3,b:Vector3,c:Vector3,d:Vector3,n:Vector3,u:=Vector2.ZERO,v:=V
 	count+=4
 
 func tri(a:Vector3,b:Vector3,c:Vector3):
-	face((c-a).cross(b-a).normalized())
+	var normal:=(c-a).cross(b-a).normalized()
+	# Data triangles and hand-built roof fans use both windings.
+	if support and absf(normal.y)>=Support.MIN_SLOPE and kind.x!=3.:
+		support.faces.append(a)
+		support.faces.append(b)
+		support.faces.append(c)
+	face(normal)
 	st.set_uv(Vector2.ZERO)
 	st.add_vertex(a)
 	st.set_uv(Vector2.RIGHT)

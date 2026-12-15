@@ -1,5 +1,6 @@
 extends Node3D
 
+const Surface=preload("res://world/walk_surface.gd")
 const Region=preload("res://world/region.gd")
 const Models=preload("res://art/models.gd")
 const Walks=preload("res://world/walks.gd")
@@ -486,7 +487,9 @@ func fly():
 	if flying:
 		helipad={}
 		lift=maxf(lift,1.2)
-	elif city.obstacle(p): safe_spawn()
+	elif city.obstacle(p) and not Surface.can_walk(self,p,region.altitude(p)+lift,.28):
+		flying=true
+		tell("Поднимитесь над крышей или отойдите от стены")
 	print("EW FLY ",flying)
 
 func safe_spawn():
@@ -737,7 +740,7 @@ func command(k:int):
 				fly()
 			else:
 				last_jump=now
-				if not flying and lift<=.01: vertical=5.3
+				if not flying and Surface.grounded(self): vertical=5.3
 
 func touch_look(relative:Vector2):
 	if photo_loading: return
@@ -771,25 +774,12 @@ func walk(dt):
 		mall.walk(self,motion,dt,fast)
 		return
 	var step=motion*dt*((85 if boost else 24) if flying else (5.96 if fast else 1.94))
-	if not helipad.is_empty():
-		# Walking on the roof uses the same absolute deck height as the helicopter.
-		p=helipad.p+(p+step-helipad.p).limit_length(helipad.radius-.35)
-		lift=helipad.asl-region.altitude(p)
-		return
-	for delta in [Vector2(step.x,0),Vector2(0,step.y)]:
-		if delta==Vector2.ZERO: continue
-		var q=p+delta
-		if not flying and lift<.36:
-			var door=mall.nearby(q,2.31)
-			if door>=0 and delta.dot(mall.NORMALS[door].rotated(-mall.YAW))<0.:
-				mall.enter(self,door)
-				return
-		if (region.contains(q) or not region.contains(p)) and (flying or not city.obstacle(q) and (lift>2. or not drivetrain.occupies(self,q))): p=q
-	if flying: lift=clampf(lift+axis(KEY_SPACE,KEY_SHIFT)*dt*(35 if boost else 12),0.,Region.FLIGHT_CEILING_AGL)
+	if flying:
+		var q:Vector2=p+step
+		if region.contains(q) or not region.contains(p): p=q
+		lift=clampf(lift+axis(KEY_SPACE,KEY_SHIFT)*dt*(35 if boost else 12),0.,Region.FLIGHT_CEILING_AGL)
 	else:
-		vertical=maxf(-70.,vertical-9.8*dt)
-		lift=maxf(0.,lift+vertical*dt)
-		if lift==0.: vertical=0.
+		Surface.walk(self,step,dt)
 
 func pose(before:Vector2,dt):
 	var delta=p-before

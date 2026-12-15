@@ -318,6 +318,7 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 		entry.paving=[]
 		FlightPads.clip_grass(air_strips,entry.paving)
 		buildings.paving=entry.paving
+		buildings.support=Batch.Support.new()
 	var polys=data[0]
 	if id==School950Otradnaya.CELL:
 		polys=School950Otradnaya.apply(buildings,entry,polys,region,edits,distant,letters)
@@ -362,6 +363,7 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 	if not await spending.checkpoint(): return
 	FlightPads.draw_roofs(buildings,region,id,distant)
 	var skyline=buildings.attach(node,mat)
+	if buildings.support: buildings.support.finish(entry,skyline)
 	if distant and skyline: skyline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not distant:
 		if not await spending.checkpoint(): return

@@ -73,6 +73,7 @@ func populate(id,entry,data,layer:Dictionary={},streets=null):
 	paved=entry.get_or_add("paving",[])
 	var parent=entry.node
 	var b=Batch.new()
+	b.support=Batch.Support.new()
 	var groups=entry.get("kits",{})
 	if data.size()>4:
 		for r in data[4]:
@@ -140,7 +141,7 @@ func populate(id,entry,data,layer:Dictionary={},streets=null):
 		if key=="shelter_glass": node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visibility_range_end=240
 		node.visibility_range_end_margin=24
-	b.attach(parent,mat)
+	b.support.finish(entry,b.attach(parent,mat))
 
 # Paving follows the DEM. Subdivision prevents the forecourts cutting through slopes.
 func paving(b,center,angle,size,col,height=.04,kind=10):
