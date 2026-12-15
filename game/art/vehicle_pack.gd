@@ -6,16 +6,28 @@ const Batch=preload("res://world/batch.gd")
 const Coach=preload("res://art/coachwork.gd")
 const Windscreen=preload("res://art/windscreen.gdshader")
 const Finish=preload("res://art/vehicle_finish.gdshader")
-const NAMES=["Седан","Внедорожник","Спорткар","Пикап"]
-const HALF_WIDTH=[.94,1.005,.982,1.]
-const HALF_LENGTH=[2.33,2.40,2.21,2.57]
-const RADIUS=[.333,.388,.34,.387]
-const AXLES=[[-1.40,1.38],[-1.42,1.43],[-1.33,1.34],[-1.58,1.57]]
+const Special=preload("res://art/special_vehicles.gd")
+const FORMULA=4
+const TRUCK=5
+const RALLY=6
+const NAMES=["Седан","Внедорожник","Спорткар","Пикап","Болид","Самосвал 6×4","Ралли-хэтчбек"]
+const EYES=[Vector3(-.382,1.22,-.16),Vector3(-.382,1.50,-.16),Vector3(-.382,1.06,-.16),
+	Vector3(-.382,1.47,-.16),Vector3(0.,.862,-.022),Vector3(-.592,2.536,-2.683),Vector3(-.384,1.24,-.16)]
+const DRIVER_SCALE=[.929,1.029,.821,1.026,.804,1.012,.933]
+const TRACK_HALF=[.819,.884,.861,.879,.838,1.022,.844]
+const DISC=[.636,.566,.742,.574,.695,.591,.677]
+const HALF_WIDTH=[.94,1.005,.982,1.,1.03,1.253,.979]
+const HALF_LENGTH=[2.33,2.40,2.21,2.57,2.654,3.816,1.975]
+const RADIUS=[.333,.388,.34,.387,.357,.532,.342]
+const AXLES=[[-1.40,1.38],[-1.42,1.43],[-1.33,1.34],[-1.58,1.57],[-1.65,1.742],[-2.397,1.367,2.763],[-1.254,1.266]]
 # Windshield foot, front roof, rear roof, tail glass foot, belt and roof.
 const CABINS=[[-1.24,-.427,.716,1.603,.949,1.464],
 	[-1.23,-.598,1.56,2.134,1.087,1.789],
 	[-1.268,-.284,.487,1.655,.858,1.229],
-	[-1.198,-.65,.651,.883,1.103,1.752]]
+	[-1.198,-.65,.651,.883,1.103,1.752],
+	[-.488,-.275,.501,.672,.571,1.117],
+	[-3.654,-3.36,-1.597,-1.584,2.071,3.038],
+	[-1.18,-.536,1.085,1.748,.953,1.438]]
 const TYRE=Color("181d24")
 const GRILLE=Color("121923")
 const TRIM=Color("323b44")
@@ -48,6 +60,7 @@ static func mount(car:MeshInstance3D, color:Color, model:int):
 static func traffic(color:Color,model:int) -> ArrayMesh:
 	var vehicle=new()
 	vehicle.make(color,model,false)
+	if model in [FORMULA,TRUCK]: return Special.traffic_lods(vehicle)
 	return Coach.traffic_lods(vehicle)
 
 static func navigate(car,region,pos:Vector2,yaw:float):
@@ -60,9 +73,9 @@ static func navigate(car,region,pos:Vector2,yaw:float):
 	kit.mat.set_shader_parameter(&"nav",Vector4(pos.x,pos.y,cos(yaw),sin(yaw)))
 
 static func seat(person:MeshInstance3D,model:int):
-	var stature=[.929,1.029,.821,1.026][model]
+	var stature:float=DRIVER_SCALE[model]
 	person.scale=Vector3.ONE*stature
-	person.position=Vector3(-.382,[1.22,1.5,1.06,1.47][model]-1.251*stature,.014)
+	person.position=EYES[model]+Vector3(0.,-1.251*stature,.174)
 	var actor=preload("res://art/person.gd")
 	actor.drive(person,0.,0.)
 	person.material_override.set_shader_parameter(&"sitting",1.)
@@ -77,7 +90,8 @@ static func animate(car:MeshInstance3D,dt:float,speed:float,steer:float,braking:
 	for part in kit.parts:
 		part.layers=car.layers
 		if part.has_meta(&"axle"):
-			part.basis=Basis(UP,heading if part.get_meta(&"axle")==0 else 0.)*Basis(SIDE,kit.spin)
+			var axle=part.get_meta(&"axle")
+			part.basis=Basis(UP,heading if axle==0 else 0.)*Basis(SIDE,kit.spin)*Basis.from_scale(Vector3(part.get_meta(&"tread"),1.,1.))
 	var lights=Vector4(float(headlights),float(braking),float(speed< -.42),float(nitro))
 	if kit.lights!=lights:
 		kit.mat.set_shader_parameter(&"lamps",lights)
@@ -95,6 +109,8 @@ static func dent(car:MeshInstance3D,severity:float,direction:Vector2):
 	kit.mat.set_shader_parameter(&"damage",kit.damage)
 
 func steering_center():
+	if kind==TRUCK: return Vector3(-.592,2.274,-3.052)
+	if kind==FORMULA: return Vector3(0.,.656,-.324)
 	return Vector3(-.382,cab[4]-.016,cab[0]+.537)
 
 func material():
@@ -102,7 +118,7 @@ func material():
 	mat.shader=Finish
 	mat.set_shader_parameter(&"size_xz",Vector2(w,zmax))
 	mat.set_shader_parameter(&"hub",steering_center())
-	mat.set_shader_parameter(&"gear",Vector4(axles[0],axles[1],radius,radius*[.636,.566,.742,.574][kind]))
+	mat.set_shader_parameter(&"gear",Vector4(axles[0],axles[1],radius,radius*DISC[kind]))
 	return mat
 
 func install(car):
@@ -123,19 +139,24 @@ func install(car):
 		car.add_child(glass)
 		parts.append(glass)
 	var rims=wheel.mesh(material())
-	for i in 2:
+	for i in axles.size():
 		for side in [-1,1]:
 			var tire=MeshInstance3D.new()
 			tire.mesh=rims
 			tire.position=axle_point(side,i)
 			tire.set_meta(&"axle",i)
+			var width=1.
+			if kind==TRUCK: width=1.29 if i==0 else 1.74
+			if kind==FORMULA: width=1.245 if i==0 else 1.49
+			tire.set_meta(&"tread",width)
+			tire.scale.x=width
 			car.add_child(tire)
 			parts.append(tire)
 	for child in parts: child.layers=car.layers
-	car.set_meta(&"road_pack",{"parts":parts,"mat":mat,"spin":0.,"damage":Vector4.ZERO,"radius":radius,"lights":Vector4.ZERO})
+	car.set_meta(&"road_pack",{"model":kind,"parts":parts,"mat":mat,"spin":0.,"damage":Vector4.ZERO,"radius":radius,"lights":Vector4.ZERO})
 
 func make(color:Color,model:int,near:bool):
-	kind=clampi(model,0,3)
+	kind=clampi(model,0,NAMES.size()-1)
 	paint=color
 	detail=near
 	w=HALF_WIDTH[kind]
@@ -143,19 +164,30 @@ func make(color:Color,model:int,near:bool):
 	radius=RADIUS[kind]
 	axles=AXLES[kind]
 	cab=CABINS[kind]
+	if kind in [FORMULA,TRUCK]:
+		if detail:
+			if kind==FORMULA: Special.formula(self)
+			else: Special.truck(self)
+			Coach.wheel(self)
+		else: Special.traffic(self)
+		return
 	# Longitudinal stations: distance, fractional beam, shoulder height.
 	profile=[
 		[[-2.33,.84,.708],[-2.18,.952,.814],[-1.65,1.,.921],[-1.16,.997,.96],[.58,.99,.986],[1.5,1.,1.012],[2.16,.968,.968],[2.33,.875,.862]],
 		[[-2.40,.905,.942],[-2.25,.978,1.036],[-1.65,1.,1.103],[-1.03,1.,1.09],[1.31,1.,1.11],[2.15,.995,1.115],[2.40,.91,1.035]],
 		[[-2.21,.822,.568],[-2.04,.968,.678],[-1.45,1.,.849],[-1.08,.988,.856],[.15,.948,.843],[1.28,1.,.931],[1.98,.988,.871],[2.21,.88,.768]],
-		[[-2.57,.895,.954],[-2.4,.983,1.037],[-1.8,1.,1.134],[-1.11,.992,1.118],[.7,.986,1.139],[1.1,1.,1.122],[2.4,.99,1.123],[2.57,.922,1.071]]
+		[[-2.57,.895,.954],[-2.4,.983,1.037],[-1.8,1.,1.134],[-1.11,.992,1.118],[.7,.986,1.139],[1.1,1.,1.122],[2.4,.99,1.123],[2.57,.922,1.071]],
+		[],[],
+		[[-1.975,.811,.667],[-1.841,.924,.771],[-1.393,.987,.875],[-1.131,.962,.953],
+			[.188,.946,.94],[.926,.978,.993],[1.372,1.,1.037],[1.775,.955,1.019],[1.975,.912,.944]]
 	][kind]
 	if detail: contour()
 	body()
 	cabin()
 	ends()
 	if detail:
-		signature()
+		if kind==RALLY: Special.rally(self)
+		else: signature()
 		Coach.wheel(self)
 	else:
 		for side in [-1,1]:
@@ -231,10 +263,10 @@ func shape(z:float) -> Vector2:
 	return Vector2(w*profile[-1][1],profile[-1][2])
 
 func axle_point(side,i):
-	return Vector3(side*(w-.121),radius,axles[i])
+	return Vector3(side*(TRACK_HALF[kind]+(.036 if kind==TRUCK and i==0 else 0.)),radius,axles[i])
 
 func body():
-	var sill=[.195,.299,.156,.284][kind]
+	var sill=[.195,.299,.156,.284,0.,0.,.184][kind]
 	var stations=[]
 	for row in profile: stations.append(row[0])
 	if detail: stations.append_array([cab[0]+.025,cab[3]-.119])
@@ -322,8 +354,8 @@ func cabin():
 	var boot=cab[3]
 	var sill=cab[4]
 	var roof=cab[5]
-	var base_w=w*[.94,.952,.927,.94][kind]
-	var top_w=w*[.758,.862,.734,.857][kind]
+	var base_w=w*[.94,.952,.927,.94,0.,0.,.914][kind]
+	var top_w=w*[.758,.862,.734,.857,0.,0.,.798][kind]
 	var window=panes if detail else shell
 	for side in [-1,1]:
 		var s=float(side)
@@ -371,7 +403,7 @@ func cabin():
 		var rear_pillar=.159 if kind==0 else (.175 if kind==2 else .11)
 		face(shell,d+SIDE*s*.006,c+SIDE*s*.006,c.lerp(b,rear_pillar)+SIDE*s*.006,d.lerp(a,rear_pillar)+SIDE*s*.006,paint,0,SIDE*s)
 		if kind!=2:
-			var divider=[.125,.054,.03,.127][kind]
+			var divider=[.125,.054,.03,.127,0.,0.,.164][kind]
 			stroke(a.lerp(d,(divider-front)/(boot-front)),b.lerp(c,(divider-top)/(back-top)),.102,GRILLE)
 			if kind==1: stroke(a.lerp(d,.718),b.lerp(c,.779),.087,GRILLE)
 		else:
@@ -393,7 +425,7 @@ func cabin():
 				face(shell,mid+UP*.014-BACK*.076,mid+UP*.014+BACK*.076,mid-UP*.014+BACK*.076,mid-UP*.014-BACK*.076,SATIN,2,SIDE*s)
 			continue
 		Coach.trim(self,s)
-		var door_ends=[.12,.962] if kind in [0,1] else ([.63] if kind==2 else [.1,.58])
+		var door_ends=[.12,.962] if kind in [0,1] else ([.63] if kind==2 else ([.326] if kind==RALLY else [.1,.58]))
 		for z in door_ends:
 			var pos=Vector3(s*shape(z-.14).x,sill-.119,z-.14)
 			Coach.handle(self,pos,s)
@@ -455,7 +487,7 @@ func lens(x,y,z,dx,dy,col,tag,sgn):
 	face(shell,p-a-b,p-a+b,p+a+b,p+a-b,col,tag,BACK*sgn)
 
 func ends():
-	var floor_y=[.202,.296,.162,.291][kind]
+	var floor_y=[.202,.296,.162,.291,0.,0.,.185][kind]
 	for side in [-1,1]:
 		var end=side*zmax
 		var section=shape(end)
@@ -464,9 +496,9 @@ func ends():
 		if detail: Coach.valance(self,side,floor_y,x)
 		else: box(Vector3(0,floor_y+.041,end),x*1.954,.117,.075,TYRE)
 		if side<0:
-			var grille_height=[.214,.398,.158,.365][kind]
+			var grille_height=[.214,.398,.158,.365,0.,0.,.238][kind]
 			var gy=y-.148-grille_height*.48
-			var grille_w=[.865,1.045,.927,1.104][kind]
+			var grille_w=[.865,1.045,.927,1.104,0.,0.,1.009][kind]
 			if detail:
 				Coach.grille(self,grille_height,grille_w,gy,end)
 			else:
@@ -487,8 +519,8 @@ func ends():
 			lens(0,y-.12,end+.023,1.283,.021,RED,5,1.)
 		for s in [-1,1]:
 			var pos=Vector3(s*x*.746,y-.075,end+side*.035)
-			var head_w=[.394,.398,.415,.315][kind]
-			var head_h=[.113,.169,.086,.165][kind]
+			var head_w=[.394,.398,.415,.315,0.,0.,.304][kind]
+			var head_h=[.113,.169,.086,.165,0.,0.,.15][kind]
 			if detail: Coach.optics(self,pos,head_w,head_h,s,side)
 			else: box(pos,head_w,head_h,.051,GRILLE)
 			var front=side<0
@@ -511,7 +543,7 @@ func ends():
 
 func rim(b,p):
 	var steps=8
-	var disc=radius*[.636,.566,.742,.574][kind]
+	var disc=radius*DISC[kind]
 	var width=.127
 	var tread=radius*.946
 	for j in steps:

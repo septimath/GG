@@ -97,13 +97,13 @@ static func handle(v,p:Vector3,s:float):
 	for d in [-1,1]: v.box(p+Z*(.076*d)+n*.015,.024,.021,.026,STEEL)
 
 static func trim(v,s:float):
-	var low=[.248,.356,.198,.335][v.kind]
+	var low=[.248,.356,.198,.335,0.,0.,.246][v.kind]
 	var high=v.cab[4]-.092
 	var x=v.w*s
 	var ts=[0.,.13,.43,.79,.955,1.]
 	var start=v.axles[0]+v.radius+.114
 	var finish=v.axles[1]-v.radius-.113
-	var div=[.125,.054,.6,.16][v.kind]
+	var div=[.125,.054,.6,.16,0.,0.,.307][v.kind]
 	var end=finish-.021 if v.kind!=3 else .661
 	for z in ([start,div,end] if v.kind!=2 else [start,.172]):
 		var last=Vector3.ZERO
@@ -125,6 +125,8 @@ static func trim(v,s:float):
 		var p=Vector3(s*v.shape(a).x*.987,low,a)
 		var q=Vector3(s*v.shape(b).x*.987,low,b)
 		v.stroke(p,q,.014,STEEL if v.kind==3 else v.paint.darkened(.31),2)
+	# The rally car already has a separate bolted widebody return.
+	if v.kind==6: return
 	# Body-coloured treatment and a bright edge on the raised wheel lip.
 	for z in v.axles:
 		var arc=v.radius+(.109 if v.kind in [1,3] else .073)
@@ -142,7 +144,7 @@ const SEGMENTS={"0":"abcdef","1":"bc","2":"abdeg","3":"abcdg","4":"bcfg","5":"ac
 	"6":"acdefg","7":"abc","8":"abcdefg","9":"abcdfg","A":"abcefg","E":"adefg",
 	"H":"bcefg","C":"adef","P":"abefg","T":"ah","Y":"bcdfg","B":"abcdefg"}
 static func registration(v,y:float,z:float,s:float):
-	var serial=["A482HC","C619PA","T073EC","P264EH"][v.kind]+"77"
+	var serial=["A482HC","C619PA","T073EC","P264EH","T014ET","C840HC","P077BA"][v.kind]+"77"
 	for i in serial.length():
 		var region=i>=6
 		var scale=.70 if region else 1.
@@ -210,7 +212,7 @@ static func grille(v,height:float,width:float,y:float,z:float):
 static func wheel(v):
 	var b=v.wheel
 	var radius=v.radius
-	var alloy=radius*[.663,.603,.747,.611][v.kind]
+	var alloy=radius*[.663,.603,.747,.611,.716,.594,.705][v.kind]
 	var steel=alloy*.844
 	var step_count=36
 	var sidewall=[Vector2(0.,1.),Vector2(.089,1.),Vector2(.109,.987),Vector2(.122,.956),
@@ -242,21 +244,27 @@ static func wheel(v):
 			if i%2==0:
 				var bolt=head-n*.026+rad*(steel-.016)
 				v.face(b,bolt+Z*.005,bolt+UP*.005,bolt-Z*.005,bolt-UP*.005,BLACK,4,n)
-		var count=[8,6,5,6][v.kind]
+		if v.kind in [4,6]:
+			for k in 32:
+				var p=UP.rotated(X,k*TAU/32.)*radius*.835
+				var q=UP.rotated(X,(k+1)*TAU/32.)*radius*.835
+				var at=head+n*.002
+				v.face(b,at+p,at+q,at+q*.974,at+p*.974,Color("f4b834") if v.kind==4 else IVORY,4,n)
+		var count=[8,6,5,6,7,10,10][v.kind]
 		for k in count:
 			var radial=UP.rotated(X,k*TAU/count)
-			var is_split=v.kind!=3
+			var is_split=not v.kind in [3,5,6]
 			for sign_ in ([-1.,1.] if is_split else [1.]):
 				var angle=.176*sign_ if is_split else 0.
 				var ray=radial.rotated(X,angle+(.14 if v.kind==2 else .075 if v.kind==0 else .0))
 				var perp=ray.cross(X)
 				var l=head+n*.006+radial*.048
 				var r=head-n*.003+ray*(alloy-.011)
-				var p=perp*(.018 if is_split else .027)
-				var q=perp*(.010 if is_split else .031)
+				var p=perp*(.018 if is_split else .031 if v.kind==5 else .018)
+				var q=perp*(.010 if is_split else .045 if v.kind==5 else .014)
 				var crest=(n+ray*.081).normalized()
-				v.face(b,l,l+p,r+q,r,ALLOY if v.kind!=2 else Color("87939c"),2,(crest+perp*.25).normalized())
-				v.face(b,l-p,l,r,r-q,EDGE if v.kind!=2 else STEEL,2,(crest-perp*.25).normalized())
+				v.face(b,l,l+p,r+q,r,ALLOY if v.kind not in [2,4] else Color("768493"),2,(crest+perp*.25).normalized())
+				v.face(b,l-p,l,r,r-q,EDGE if v.kind not in [2,4] else STEEL,2,(crest-perp*.25).normalized())
 				for sign2 in [-1.,1.]:
 					var a=l+p*sign2
 					var c=r+q*sign2
@@ -334,7 +342,7 @@ static func cockpit(v):
 static func traffic_lods(v):
 	var b=v.shell
 	var full=b.st.commit_to_arrays()[Mesh.ARRAY_INDEX].size()
-	var sill=[.215,.294,.167,.288][v.kind]
+	var sill=[.215,.294,.167,.288,0.,0.,.189][v.kind]
 	var belt=v.cab[4]
 	var roof=v.cab[5]
 	var shape=[[-v.zmax,v.w*.84,v.profile[0][2]],[v.cab[0],v.w,belt],[v.cab[3],v.w,belt],[v.zmax,v.w*.89,v.profile[-1][2]]]
@@ -384,6 +392,9 @@ static func traffic_lods(v):
 				v.face(b,center+u*v.radius,center+r*v.radius,edge+r*v.radius,edge+u*v.radius,BLACK,4,(u+r).normalized())
 			var at=center+X*s*.003
 			v.face(b,at-UP*v.radius*.48,at+Z*v.radius*.48,at+UP*v.radius*.48,at-Z*v.radius*.48,STEEL,2,X*s)
+	if v.kind==6:
+		v.box(Vector3(0.,roof+.039,1.279),1.59,.081,.341,INK)
+		v.box(Vector3(0.,roof+.067,.014),.46,.118,.435,v.paint)
 	var arrays=b.st.commit_to_arrays()
 	var distant=arrays[Mesh.ARRAY_INDEX].slice(full)
 	arrays[Mesh.ARRAY_INDEX]=arrays[Mesh.ARRAY_INDEX].slice(0,full)
