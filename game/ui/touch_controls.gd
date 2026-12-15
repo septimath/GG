@@ -235,6 +235,11 @@ func _draw():
 		if mode==8: labels[0]="Курс · спуск"
 		if mode==9: labels[0]="Обзор"
 		centered(pt+Vector2(0.,68.)*unit,labels[i],roundi(11.*unit),INK)
+	var night:float=game.ui.glass_night
+	idle_style.bg_color=Color("f6f8f994").lerp(Color("151a20ac"),night)
+	idle_style.border_color=Color("ffffffaf").lerp(Color("ffffff50"),night)
+	pressed_style.bg_color=Color("242c32e6").lerp(Color("f2f6f9e6"),night)
+	var text_ink:=Color("191c20").lerp(INK,smoothstep(.48,.58,night))
 	var pressed_ids:=button_ids.values()
 	for i in buttons.size():
 		var b:=buttons[i]
@@ -244,7 +249,6 @@ func _draw():
 		var face:=Rect2(hit.get_center()-face_size*.5,face_size)
 		draw_style_box(pressed_style if pressed else idle_style,face)
 		var fs:=clampi(roundi(11.5*unit),11,14)
-		if not pressed: centered(face.get_center()+Vector2(0,1),b.title,fs,LABEL_SHADOW)
-		centered(face.get_center(),b.title,fs,Color("142833") if pressed else INK)
+		centered(face.get_center(),b.title,fs,Color.WHITE.lerp(Color("191c20"),smoothstep(.48,.58,night)) if pressed else text_ink)
 	if coach:
 		centered(Vector2(size.x*.5,111.*unit),"Свайп по сцене — обзор",roundi(11.*unit),INK)

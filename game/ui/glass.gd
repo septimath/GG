@@ -52,12 +52,13 @@ static func behind(target:Control,radius:=24.,tint:=Color("ffffffa1")):
 	return backing
 
 # Analytic glass needs no captured texture, including on the airspeed dial.
-static func instrument(parent:Control,radius:=20.,semicircle:=false)->ColorRect:
+static func instrument(parent:Control,radius:=12.,semicircle:=false)->ColorRect:
 	var glass:=ColorRect.new()
 	glass.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	glass.show_behind_parent=true
 	var mat:=material(radius,Color(1.,1.,1.,.60))
 	mat.set_shader_parameter("semicircle",semicircle)
+	mat.set_shader_parameter("flat_panel",true)
 	glass.material=mat
 	parent.add_child(glass)
 	glass.resized.connect(sync_extent.bind(glass))

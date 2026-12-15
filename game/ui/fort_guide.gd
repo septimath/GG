@@ -15,13 +15,13 @@ var suspended=false
 
 func setup(ui):
 	game=ui.root
-	open_button=ui.button(ui.hud,"FORT   /   Поиск    J",toggle)
+	open_button=ui.button(ui.hud,"Поиск в FORT   J",toggle)
 	open_button.hide()
 	title=ui.label(ui.hud,"",14,ui.MINT,true)
 	title.hide()
 	ui.hud.add_child(self)
-	ui.bind_glass(ui.Glass.behind(self,24.,Color(1.,1.,1.,.69)))
-	add_theme_stylebox_override("panel",ui.Glass.surface(Color.TRANSPARENT,24,16,4))
+	ui.bind_glass(ui.Glass.behind(self,20.,Color(1.,1.,1.,.82)))
+	add_theme_stylebox_override("panel",ui.Glass.surface(Color.TRANSPARENT,20,16))
 	ui.themed_field(search,8)
 	listings.add_theme_stylebox_override("panel",ui.themed_surface(Color("ffffff46"),Color("16161691"),15,10))
 	listings.add_theme_stylebox_override("selected",ui.themed_surface(Color("ffffffad"),Color("4a4a4ad0"),9,5))
@@ -32,7 +32,7 @@ func setup(ui):
 	var column=VBoxContainer.new()
 	add_child(column)
 	column.add_theme_constant_override("separation",9)
-	ui.label(column,"FORT    /    КУДА ИДЁМ?",16,ui.MINT)
+	ui.label(column,"Поиск в FORT",16,ui.MINT)
 	search.placeholder_text="Название магазина или кафе"
 	search.custom_minimum_size.y=38
 	column.add_child(search)

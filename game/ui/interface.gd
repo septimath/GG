@@ -8,6 +8,8 @@ const MINT=Glass.ACCENT
 const MUTED=Glass.MUTED
 const PAPER=Glass.INK
 var semibold:=FontVariation.new()
+var groups:Array[VBoxContainer]=[]
+var tabs:Array[Button]=[]
 signal online_host_requested(nick: String)
 signal online_join_requested(nick: String, code: String)
 signal online_leave_requested()
@@ -78,8 +80,11 @@ func animate_glass(delta:float):
 	for scrim in scrims: scrim.color=Color(0.,0.,0.,lerpf(.08,.20,blend))
 	atlas.self_modulate=Color.WHITE.lerp(Color("a6a6a6"),blend)
 	flight_meter.apply_light(blend)
+	if transport_picker.visible: transport_picker.strip.queue_redraw()
+	if touch_control.enabled: touch_control.queue_redraw()
 
 func bind_glass(body:ColorRect):
+	body.material.set_shader_parameter("flat_panel",true)
 	glass_materials.append(body.material as ShaderMaterial)
 
 func bind_color(node,key:String,day:Color,night:Color):
@@ -88,14 +93,15 @@ func bind_color(node,key:String,day:Color,night:Color):
 
 func themed_surface(day:Color,night:Color,radius:int,pad:int,shadow:=0)->StyleBoxFlat:
 	var surface:=Glass.surface(day,radius,pad,shadow)
-	themed_surfaces.append([surface,day,night,surface.border_color,Color("ffffff35")])
+	surface.border_color=Color("27303724")
+	themed_surfaces.append([surface,day,night,surface.border_color,Color("f4f8ff33")])
 	return surface
 
 func themed_field(field:LineEdit,pad:int):
 	Glass.edit(field,pad)
 	for key in ["normal","read_only"]:
-		field.add_theme_stylebox_override(key,themed_surface(Color("ffffff87"),Color("171717c0"),14,pad))
-	var focus:=themed_surface(Color.TRANSPARENT,Color.TRANSPARENT,14,pad)
+		field.add_theme_stylebox_override(key,themed_surface(Color("ffffff8f"),Color("ffffff13"),10,pad))
+	var focus:=themed_surface(Color.TRANSPARENT,Color.TRANSPARENT,10,pad)
 	focus.draw_center=false
 	focus.set_border_width_all(2)
 	field.add_theme_stylebox_override("focus",focus)
@@ -106,16 +112,30 @@ func themed_field(field:LineEdit,pad:int):
 
 func button_palette(b:Button,primary:=false,floating:=false):
 	for state in ["normal","hover","pressed","focus"]:
-		var day:=Color("ffffffdf") if primary else (Color.TRANSPARENT if floating else Color("ffffff80"))
-		var night:=Color("333333e0") if primary else (Color.TRANSPARENT if floating else Color("222222bd"))
+		var day:=Color("ffffffab") if floating else Color("ffffff66")
+		var night:=Color("171b20ad") if floating else Color("ffffff0f")
 		if state=="hover":
-			day=Color("fffffff6") if primary else Color("ffffffbf")
-			night=Color("464646e8") if primary else Color("424242db")
-		if state=="pressed":
-			day=Color("e5e5e5e8") if primary else Color("dededeb8")
-			night=Color("282828e8") if primary else Color("141414db")
-		b.add_theme_stylebox_override(state,themed_surface(day,night,17 if primary or floating else 13,8,2 if primary else 0))
-		bind_color(b,"font_color" if state=="normal" else "font_"+state+"_color",PAPER,Color("f4f4f4"))
+			day=Color("ffffffdc")
+			night=Color("4a5059cf")
+		elif state=="pressed":
+			day=Color("d1d8debe")
+			night=Color("10151bec")
+		if primary:
+			day=Color("22272bee") if state!="hover" else Color("373f45f2")
+			night=Color("eef2f3ec") if state!="hover" else Color("fffffffa")
+			if state=="pressed":
+				day=Color("101417fa")
+				night=Color("d0d7dcec")
+		var surface:=themed_surface(day,night,12 if floating else 10,8)
+		if floating and not primary:
+			surface.border_color=Color("ffffffaa")
+			themed_surfaces.back()[3]=surface.border_color
+		if state=="focus":
+			surface.draw_center=false
+			surface.set_border_width_all(2)
+		b.add_theme_stylebox_override(state,surface)
+		var tint:String="font_color" if state=="normal" else "font_"+state+"_color"
+		bind_color(b,tint,Color("fbfcfd") if primary else PAPER,PAPER if primary else Color("f5f7fa"))
 
 func rect(node,x,y,w,h):
 	node.position=Vector2(x,y)
@@ -149,11 +169,10 @@ func button(parent,title,action,primary=false):
 	b.text=title
 	b.focus_mode=Control.FOCUS_NONE
 	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-	b.custom_minimum_size.y=47 if primary else 39
-	b.add_theme_font_size_override("font_size",17 if primary else 15)
+	b.custom_minimum_size.y=48 if primary else 40
+	b.add_theme_font_size_override("font_size",16 if primary else 15)
 	var floating:bool=parent in [map_screen,hud,zoom_box]
 	if primary or floating: b.add_theme_font_override("font",semibold)
-	if floating and not primary: bind_glass(Glass.instrument(b))
 	button_palette(b,primary,floating)
 	parent.add_child(b)
 	b.pressed.connect(action)
@@ -161,20 +180,48 @@ func button(parent,title,action,primary=false):
 
 func column(scroll):
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	bind_glass(Glass.behind(scroll,26.,Color(1.,1.,1.,.69)))
-	scroll.add_theme_stylebox_override("panel",Glass.surface(Color.TRANSPARENT,26,19,5))
+	bind_glass(Glass.behind(scroll,20.,Color(1.,1.,1.,.82)))
+	var inset:=StyleBoxEmpty.new()
+	inset.set_content_margin_all(20.)
+	scroll.add_theme_stylebox_override("panel",inset)
 	var v=VBoxContainer.new()
 	v.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation",9)
+	v.add_theme_constant_override("separation",8)
 	scroll.add_child(v)
 	return v
+
+func show_group(index:int):
+	for i in groups.size():
+		groups[i].visible=i==index
+		tabs[i].set_pressed_no_signal(i==index)
+	options.scroll_vertical=0
+
+func sections(column_:VBoxContainer):
+	var bar:=HBoxContainer.new()
+	bar.add_theme_constant_override("separation",4)
+	column_.add_child(bar)
+	for text in ["Мир","Камера","Авто","Авиация"]:
+		var tab:Button=button(bar,text,show_group.bind(tabs.size()))
+		tab.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		tab.toggle_mode=true
+		tab.add_theme_font_size_override("font_size",14)
+		var active:=themed_surface(Color("242a30df"),Color("ecf0f4e8"),9,6)
+		for name_ in ["pressed","hover_pressed"]:
+			tab.add_theme_stylebox_override(name_,active)
+			bind_color(tab,"font_"+name_+"_color",Color.WHITE,PAPER)
+		tabs.append(tab)
+		var group:=VBoxContainer.new()
+		group.add_theme_constant_override("separation",8)
+		column_.add_child(group)
+		groups.append(group)
+	show_group(0)
 
 func setup(game):
 	root=game
 	var typeface:=Theme.new()
 	typeface.default_font=preload("res://ui/golos/GolosText.ttf")
 	semibold.base_font=typeface.default_font
-	semibold.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("weight"):650.}
+	semibold.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("weight"):600.}
 	typeface.set_stylebox("scroll","VScrollBar",StyleBoxEmpty.new())
 	for state in ["grabber","grabber_highlight","grabber_pressed"]:
 		var grab:=themed_surface(Color("24242466"),Color("ffffff59"),4,3)
@@ -189,9 +236,9 @@ func setup(game):
 	atlas.mouse_default_cursor_shape=Control.CURSOR_CROSS
 	map_screen.add_child(side)
 	var v=column(side)
-	label(v,"МОСКВА     /     СВАО",14,MINT)
-	label(v,"Куда отправимся?",27)
-	label(v,"Выберите место или введите координаты",14,MUTED)
+	label(v,"Москва   /   СВАО",14,MINT)
+	label(v,"Место старта",26)
+	label(v,"Точка на карте или координаты",14,MUTED)
 	var row=HBoxContainer.new()
 	v.add_child(row)
 	for field in [lat,lon]:
@@ -199,19 +246,21 @@ func setup(game):
 		field.custom_minimum_size=Vector2(0,40)
 		themed_field(field,8)
 		field.text_submitted.connect(func(_s):submit())
+		field.placeholder_text="Широта" if field==lat else "Долгота"
 		row.add_child(field)
 	spawn=button(v,"Начать прогулку",submit,true)
 	info=label(v,"",14,MUTED)
 	info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	label(v,"ОТРАДНОЕ    /    ПРОГУЛКИ",13,MINT)
+	label(v,"Прогулки по Отрадному",16,MINT)
 	for pair in [[6,7],[8,9]]:
 		var places=HBoxContainer.new()
+		places.add_theme_constant_override("separation",8)
 		v.add_child(places)
 		for i in pair:
-			var place=button(places,["ТЦ  FORT","Байконур","Парк · сцена","Аллея"][i-6],atlas.choose.bind(i))
+			var place=button(places,["ТЦ FORT","Байконур","Парк · сцена","Аллея"][i-6],atlas.choose.bind(i))
 			place.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	button(v,"Войти в FORT   /   Галерея",start_mall.bind("#mall"))
-	button(v,"FORT   /   Фудкорт, 2 этаж",start_mall.bind("#foodcourt"))
+	button(v,"FORT   ·   Галерея",start_mall.bind("#mall"))
+	button(v,"FORT   ·   Фудкорт, 2 этаж",start_mall.bind("#foodcourt"))
 	button(v,"Сквер  ·  Аэропорт",atlas.choose.bind(18))
 	button(v,"Сквер  ·  Воркаут",atlas.choose.bind(20))
 	button(v,"Сквер  ·  Тренажёры",atlas.choose.bind(22))
@@ -237,10 +286,10 @@ func setup(game):
 	button(v,"Хачатуряна  ·  спорткомплекс",atlas.choose.bind(17))
 	button(v,"Хачатуряна, 12к1  ·  Титаник",atlas.choose.bind(14))
 	button(v,"Хачатуряна  ·  витрины",atlas.choose.bind(10))
-	label(v,"НОВЫЕ МАРШРУТЫ  /  ОТРАДНОЕ",13,MINT)
+	label(v,"Маршруты по району",13,MINT)
 	for k in root.Walks.SPOTS:
 		button(v,root.Walks.SPOTS[k][0],walk.bind(k))
-	label(v,"ТОЧКИ СТАРТА  /  СВАО",13,MINT)
+	label(v,"Другие места СВАО",13,MINT)
 	for i in 6:
 		var b=button(v,"   0%d     %s"%[i+1,["Отрадное","Останкино  ·  ВДНХ","Бабушкинский","Бибирево","Северный","Отрадное  ·  ул. Хачатуряна"][i]],atlas.choose.bind(i))
 		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
@@ -256,7 +305,7 @@ func setup(game):
 	map_screen.add_child(zoom_box)
 	for s in ["+","-","СВАО"]:
 		button(zoom_box,s,zoom_map.bind(s))
-	banner=label(map_screen,"  Карта СВАО    /    Выбор места старта  ",15,PAPER,true)
+	banner=label(map_screen,"Карта СВАО",15,PAPER,true)
 	mode_switch=button(map_screen,"Режимы",open_modes)
 	resume_button=button(map_screen,"В игру   ·   M",root.resume_from_map,true)
 	add_child(session_menu)
@@ -280,15 +329,22 @@ func setup(game):
 	roster.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	roster.hide()
 	hud.add_child(options)
-	var menu=column(options)
+	var stack=column(options)
 	var phone:=DisplayServer.is_touchscreen_available()
-	label(menu,"OTRADES     /     ПАУЗА" if phone else "OTRADES     /     ПАУЗА     ·     F2",12,MINT)
-	label(menu,"Параметры прогулки",25,PAPER)
-	button(menu,"Продолжить" if phone else "Продолжить    F2",func():root.menu(false),true)
-	button(menu,"Карта" if phone else "Карта   ·   M",root.show_map)
-	label(menu,"ИЗОБРАЖЕНИЕ   /   1   2   3   4",13,MINT)
+	label(stack,"Настройки",26,PAPER)
+	var nav:=HBoxContainer.new()
+	nav.add_theme_constant_override("separation",8)
+	stack.add_child(nav)
+	var resume=button(nav,"Продолжить" if phone else "Продолжить   F2",func():root.menu(false),true)
+	resume.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var go_map=button(nav,"Карта" if phone else "Карта   M",root.show_map)
+	go_map.custom_minimum_size.x=106.
+	sections(stack)
+	var menu=groups[0]
+	label(menu,"Изображение",14,MINT)
 	quality=choice(menu,"quality","Графика",["Эконом","Баланс","Высокая","Ультра"],1)
 	choice(menu,"distance","Дальность",["320 м","490 м","700 м","1 км","2 км","4 км · Фото","8 км · Фото"],3)
+	label(menu,"Время и погода",14,MINT)
 	choice(menu,"light","Ход времени",["Фиксированное","Сутки · 12 мин"],0)
 	var hours=[]
 	for h in 24: hours.append("%02d:00"%h)
@@ -296,37 +352,42 @@ func setup(game):
 	choice(menu,"weather","Погода",["Ясно","Переменная облачность","Пасмурно","Дождь","Туман","Снег"],1)
 	choice(menu,"season","Сезон",["Весна","Лето","Осень","Зима","Снежная зима"],1)
 	choice(menu,"snow","Снегопад",["По погоде","Лёгкий","Сильный","Метель"],0)
+	label(menu,"Город",14,MINT)
 	choice(menu,"labels","Места",["Скрыть","Показать"],1)
 	choice(menu,"traffic","Машины",["0","10","25","40","60"],2)
 	choice(menu,"people","Люди",["0","10","25","50","75","100","150","200"],2)
-	label(menu,"УПРАВЛЕНИЕ",13,MINT)
+	menu=groups[1]
+	label(menu,"Камера и управление",16,MINT)
 	var row2=HBoxContainer.new()
 	menu.add_child(row2)
 	button(row2,"Камера  V",root.change_view)
 	button(row2,"Полёт  F",root.fly)
 	button(row2,"FPS  F3",func():stats.visible=not stats.visible)
 	label(menu,"WASD  ·  движение      Shift  ·  бег\nПробел ×2  ·  полёт      Ctrl  ·  быстрее\nПробел / Shift  ·  высота     C  ·  фасад",14,MUTED)
-	label(menu,"ГАРАЖ",13,MINT)
+	menu=groups[2]
+	label(menu,"Гараж",16,MINT)
 	car_picker=choice(menu,"model","Кузов",preload("res://art/vehicle_pack.gd").NAMES,0)
+	label(menu,"Цвет кузова",14,MUTED)
 	paint=ColorPickerButton.new()
 	paint.color=Color("297699")
 	style_color_picker(paint)
 	paint.custom_minimum_size.y=32
 	menu.add_child(paint)
-	button(menu,"Выбрать машину или выйти   ·   G",root.transport.bind("car"))
+	button(menu,"Гараж или выход   ·   G",root.transport.bind("car"))
 	var cars=HBoxContainer.new()
 	menu.add_child(cars)
 	button(cars,"На дорогу  R",root.reset_car)
 	button(cars,"Удалить",root.remove_car)
 	choice(menu,"audio","Двигатель",["Без звука","Со звуком"],0)
 	label(menu,"E  ·  сесть / выйти      H  ·  фары\nПробел  ·  дрифт      Shift  ·  нитро (спорткар)",14,MUTED)
-	label(menu,"АВИАЦИЯ",13,MINT)
+	menu=groups[3]
+	label(menu,"Авиация",16,MINT)
 	aircraft_picker=choice(menu,"aircraft","Техника",["Кукурузник","Су-27 · игровой","Вертолёт"],0)
-	button(menu,"Выбрать авиацию или выйти   ·   B",root.transport.bind("air"))
+	button(menu,"Ангар или выход   ·   B",root.transport.bind("air"))
 	label(menu,"E  ·  сесть / выйти\nСамолёты: короткая полоса\nВертолёт: площадка на крыше",14,MUTED)
 	label(menu,"W / S  ·  газ       A / D  ·  крен       Z / C  ·  курс\nСтрелка вниз или Пробел  ·  нос вверх\nСтрелка вверх  ·  нос вниз\nShift  ·  форсаж Су-27 / нос вниз на биплане\nX  ·  горизонт      L  ·  заход на посадку\nR  ·  к старту      V  ·  камера",14,MUTED)
 	label(menu,"Вертолёт  ·  до 150 км/ч\nW/S  ·  подъём / снижение\nСтрелки вверх и вниз  ·  ход\nA/D или влево и вправо  ·  поворот\nZ/C  ·  боковой ход\nПробел или X  ·  зависнуть",14,MUTED)
-	button(menu,"Обновить окружение",root.refresh)
+	button(groups[0],"Обновить окружение",root.refresh)
 	options.hide()
 	var edit=VBoxContainer.new()
 	hud.add_child(edit)
@@ -432,7 +493,7 @@ func pick(point):
 	lon.text="%.6f"%geo.x
 	atlas.pin=point
 	atlas.queue_redraw()
-	info.text="Масштаб карты · колесо мыши"
+	info.text="Масштаб   ·   кнопки + и −" if touch_control.enabled else "Масштаб   ·   колесо мыши"
 	return true
 
 func walk(key):
@@ -458,7 +519,12 @@ func choice(v,key,title,items,index):
 	var txt=label(row,title,15)
 	txt.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	var sel=OptionButton.new()
-	sel.custom_minimum_size=Vector2(158,36)
+	sel.custom_minimum_size=Vector2(156,40)
+	sel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	sel.size_flags_stretch_ratio=1.6
+	sel.fit_to_longest_item=false
+	sel.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	sel.add_theme_font_size_override("font_size",14)
 	for item in items: sel.add_item(item)
 	sel.select(index)
 	sel.focus_mode=Control.FOCUS_NONE
@@ -532,7 +598,7 @@ func layout():
 	rect(mode_switch,w-135,171,112,39)
 	update_map_actions()
 	rect(resume_button,16 if small else 383,22,140,47)
-	rect(banner,383,22,300,42)
+	rect(banner,383,22,132,42)
 	status.clip_text=w<520
 	status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS if w<520 else TextServer.OVERRUN_NO_TRIMMING
 	rect(status,16,15,w-140 if w<480 else 200,42)
