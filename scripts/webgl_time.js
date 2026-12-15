@@ -1,6 +1,6 @@
 // Optional extra pass. Never included in the shipping page or headline figures.
 (() => {
-  const frames = [], costs = [], shaders = new Map(), variants = new Map(), pending = [];
+  const frames = [], costs = [], defines = {}, shaders = new Map(), variants = new Map(), pending = [];
   let gl, ext, program, inside = false, frame = null, tag = 'boot';
   const old = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function(type, ...args) {
@@ -25,6 +25,7 @@
       hook('shaderSource', (s,src) => {
         const kind = ['asphalt_diff','shade_map','city_class','canopy','signal_phase','camber','scuff','blink','sitting','dash','stair_band','discard','base_color','sky_color','cloud'].filter(x => src.includes(x));
         shaders.set(s, [src.length,kind.join('-')]);
+        defines[src.length] = src.split('\n').filter(l => l.startsWith('#define ')).slice(0,40);
       });
       hook('attachShader', (p,s) => {
         const r = variants.get(p)||[];
@@ -76,5 +77,5 @@
       frame=null; inside=false;
     }
   });
-  window.__report = () => ({frames, costs, timer:!!ext});
+  window.__report = () => ({frames, costs, defines, timer:!!ext});
 })();
