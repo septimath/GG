@@ -48,11 +48,47 @@ static func _read_actor(k:int) -> ArrayMesh:
 	head+=mid*4
 	var low=raw.slice(head,head+far*4).to_int32_array()
 	assert(head+far*4==raw.size())
+	if k in [0,4,5]: fit_webbing(a,k)
 	var mesh=ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,[],{DRAW_NEAR:medium,DRAW_MID:low})
 	mesh.surface_set_material(0,mat)
 	mesh.custom_aabb=AABB(Vector3(-.76,-.18,-1.56),Vector3(1.52,2.53,3.12))
 	return mesh
+
+# Cross-sections sampled on the baked coat at shoulder, chest and waist.
+# Fit only the accessory island, before the shared LODs are created. Keep
+# the metal sliders on the same webbing, and the bag face flat on the coat.
+static func fit_webbing(a:Array,k:int):
+	var verts:PackedVector3Array=a[Mesh.ARRAY_VERTEX]
+	var uv:PackedVector2Array=a[Mesh.ARRAY_TEX_UV]
+	for i in verts.size():
+		if uv[i].x<7.: continue
+		var p:=verts[i]
+		if p.y>1.58: continue # Eyewear
+		if k==0:
+			var shoulder:=smoothstep(1.43,1.497,p.y)
+			var level:=smoothstep(1.083,1.231,p.y)
+			var chest:=level*(1.-smoothstep(1.318,1.467,p.y))
+			var middle:=1.-smoothstep(.044,.133,absf(p.z))
+			# Preserve the seam at the anchor while curving over the collar.
+			p.y+=middle*shoulder*.037
+			if p.z<-.049:
+				var gap:=.014+maxf(0.,1.-absf(p.y-1.318)*9.5)*.017
+				p.z+=gap*chest-.009*shoulder
+				p.x*=1.-.048*chest
+			elif p.z>.04:
+				var bag:=smoothstep(.056,.127,p.z)
+				var back:=.045-.014*smoothstep(1.24,1.386,p.y)
+				p.z+=bag*back+.012*(1.-bag)*smoothstep(1.36,1.46,p.y)
+			if absf(p.x)>.159 and p.y<1.17 and p.z<.111:
+				p.x*=1.-.025*(1.-level)
+		else:
+			# Different jackets on both shoulder-bag variants.
+			p.y+=.045*smoothstep(1.422,1.481,p.y)
+			p.z+=smoothstep(.043,.132,p.z)*(.027 if k==4 else .013)
+			if p.z<-.08: p.z+=(.009 if k==4 else .024)*(1.-smoothstep(1.34,1.433,p.y))
+		verts[i]=p
+	a[Mesh.ARRAY_VERTEX]=verts
 
 func build(color:Color,variant:int,_player:bool) -> ArrayMesh:
 	var k=posmod(variant,COUNT)
