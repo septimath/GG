@@ -14,6 +14,7 @@ static func init(a):
 	a.side=1. if sin(a.gait)>0. else -1.
 	a.blocked=0.
 	a.detour=0.
+	a.bypass=Vector2.ZERO
 	a.recoil=0.
 
 static func reverse(a):
@@ -28,6 +29,7 @@ static func reverse(a):
 static func scare(a,away:Vector2,time:=2.75):
 	if not a.has("pace"): init(a)
 	a.flee=time
+	a.detour=0.
 	a.recoil=.235
 	a.away=away.normalized()
 	a.wait=0.
@@ -60,16 +62,24 @@ static func walk(g,a,dt:float)->bool:
 	if a.recoil>0.: facing=a.away
 	var speed:=lerpf(a.speed,3.83,run) if a.wait==0. else 0.
 	var step:=maxf(.11,a.pace*dt+.015)
-	if speed>0. and not facing.is_zero_approx() and (a.detour>0. or not clear(g,previous+facing*maxf(.47,step))):
+	# Stick to a clear bypass for a few steps instead of picking a different
+	# direction every frame at railing posts. Release it on a new obstacle.
+	if a.detour>0. and a.recoil<=0.:
+		if clear(g,previous+a.bypass*maxf(.36,step)):
+			facing=a.bypass
+		else: a.detour=0.
+	if speed>0. and not facing.is_zero_approx() and not clear(g,previous+facing*maxf(.47,step)):
 		var found:=false
 		for angle in [.58,1.13,1.56,1.97,-.78,-1.27,-1.63]:
 			var side:Vector2=dir.rotated(angle*a.side)
 			if not clear(g,previous+side*.58) or not clear(g,previous+side*step): continue
-			if absf((previous+side*.58-r[0]).cross(dir))>1.83: continue
+			var lateral:float=absf((previous-r[0]).cross(dir))
+			if absf((previous+side*.58-r[0]).cross(dir))>maxf(1.83,lateral-.04): continue
 			facing=side
 			if angle<0.: a.side=-a.side
 			found=true
-			if a.detour<=0.: a.detour=.39
+			a.bypass=side
+			a.detour=.39
 			break
 		if not found: speed=0.
 	var yaw:float=a.node.rotation.y
