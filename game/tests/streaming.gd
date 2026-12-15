@@ -24,6 +24,39 @@ func signature(e):
 		elif child is Label3D: meshes.append([child.text,child.position])
 	return [meshes,hash(e.walls),hash(e.solids),hash(e.stops),hash(e.signals),hash(e.paving)]
 
+func check_blocks(city):
+	# Compare each submitted transform, including negative block coordinates.
+	Engine.set_meta(&"ew_census",true)
+	city.incremental=false
+	city.anchor=Vector2.ZERO
+	var first=Vector2i(-6,2)
+	city.queue=[first,first+Vector2i.RIGHT,first+Vector2i.DOWN,first+Vector2i.ONE]
+	while city.queue.size(): city.pump()
+	check(city.distant_woods.blocks.size()==1,"wrong number of distant blocks")
+	var rows=city.distant_woods.blocks[first]
+	for preset in 4:
+		city.quality=preset
+		city.apply_quality(city.anchor)
+		for species in 3:
+			var wanted:=[]
+			for cell in city.loaded.values():
+				for i in mini(3,preset+1): wanted.append_array(cell.remote[species][i])
+			if not rows[species]:
+				check(wanted.is_empty(),"no trees")
+				continue
+			var node=rows[species][0]
+			var given=node.get_meta(&"source_poses").slice(0,node.multimesh.visible_instance_count)
+			var hashes=given.map(hash)
+			var compare=wanted.map(hash)
+			hashes.sort()
+			compare.sort()
+			check(hashes==compare,"density, transforms or species changed")
+			check(node.multimesh.mesh==city.far_trees[species],"wrong far tree model")
+	city.update_area(Vector2(4800,4800))
+	check(city.distant_woods.blocks.is_empty(),"orphaned trees after leaving the district")
+	Engine.remove_meta(&"ew_census")
+	city.reset()
+
 func run():
 	var r=Region.new()
 	if not r.read():
@@ -74,6 +107,7 @@ func run():
 	city.pump(1)
 	city.reset()
 	check(not city.staging and city.queue.is_empty(),"reset left work pending")
+	check_blocks(city)
 	print("EW STREAM slices=",slices," failed=",failures)
 	city.queue_free()
 	await process_frame

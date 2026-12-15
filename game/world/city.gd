@@ -52,6 +52,7 @@ var letters=preload("res://world/lettering.gd").new()
 var leaves=ShaderMaterial.new()
 var trees=[]
 var far_trees=[]
+var distant_woods=preload("res://world/tree_blocks.gd").new()
 var lamp
 var balcony
 var loaded={}
@@ -126,6 +127,7 @@ func reset():
 	cancel_build()
 	for entry in loaded.values(): entry.node.queue_free()
 	loaded.clear()
+	distant_woods.clear()
 	clear_bins()
 	queue.clear()
 	failure=false
@@ -159,11 +161,14 @@ func update_area(p,lead:=Vector2.ZERO):
 			queue.erase(building_id)
 			queue.push_front(building_id)
 		else: cancel_build()
+	var removed:Dictionary={}
 	for key in loaded.keys():
 		if (Vector2(key)*256+Vector2(128,128)).distance_to(p)>radius+350:
 			loaded[key].node.queue_free()
+			if loaded[key].has("remote"): removed[distant_woods.key(key)]=true
 			loaded.erase(key)
 			clear_bins()
+	for block in removed: distant_woods.rebuild(self,block)
 
 func stream_rank(id:Vector2i,p:Vector2,lead:Vector2)->float:
 	var offset=Vector2(id)*256.+Vector2(128,128)-p
@@ -198,6 +203,7 @@ func update_lod(id,p):
 func apply_quality(p):
 	# Keep the decoded district, collision rings and meshes across preset changes.
 	for id in loaded: update_lod(id,p)
+	distant_woods.preset(quality)
 
 func distant_cell(id:Vector2i)->bool:
 	return (Vector2(id)*256+Vector2(128,128)).distance_squared_to(anchor)>FULL_DISTANCE*FULL_DISTANCE
@@ -387,15 +393,18 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 		if not distant and seed_%4==0:
 			poses[2][maxi(tier,1)].append(Transform3D(Basis.from_scale(Vector3(2.8,1.7,2.8)),xf.origin+Vector3(1,-.5,1)))
 	if not await spending.checkpoint(): return
-	for i in 3:
-		var combined=[]
-		var counts=[]
-		for group in poses[i]:
-			combined.append_array(group)
-			counts.append(combined.size())
-		if counts[2]:
-			var grove=Models.instances(node,trees[i],combined)
-			entry.woods.append([grove,i,counts])
+	if distant:
+		entry.remote=poses
+	else:
+		for i in 3:
+			var combined=[]
+			var counts=[]
+			for group in poses[i]:
+				combined.append_array(group)
+				counts.append(combined.size())
+			if counts[2]:
+				var grove=Models.instances(node,trees[i],combined)
+				entry.woods.append([grove,i,counts])
 	if names and not distant:
 		for row in data[3].slice(0,8):
 			var pos=Vector2(row[0],row[1])
@@ -417,6 +426,8 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 	if existing: existing.node.queue_free()
 	clear_bins()
 	loaded[id]=entry
+	if distant or (existing and existing.has("remote")):
+		distant_woods.rebuild(self,distant_woods.key(id))
 	update_lod(id,Vector2(last)*64+Vector2(32,32))
 	add_child(node)
 	queue.pop_front()
