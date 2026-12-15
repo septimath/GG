@@ -1,4 +1,5 @@
 extends Node3D
+const Ped=preload("res://world/pedestrian.gd")
 const VehiclePack=preload("res://art/vehicle_pack.gd")
 const DividedRoad=preload("res://world/khachaturyana_road.gd")
 const Models=preload("res://art/models.gd")
@@ -182,7 +183,9 @@ func create(p,kind):
 			var stature=rng.randf_range(.91,1.083)
 			node.scale=Vector3(stature*rng.randf_range(.91,1.08),stature,stature)
 		var a={"bus":use_bus,"dwell":0.,"last_stop":Vector2.INF,"node":node,"route":route,"kind":kind,"lane":lane,"t":t,"speed":rng.randf_range(5.,10.) if not kind else rng.randf_range(.9,1.6),"pos":pos}
-		if kind: a.gait=rng.randf()*TAU
+		if kind:
+			a.gait=rng.randf()*TAU
+			Ped.init(a)
 		agents.append(a)
 		place(a)
 		break
@@ -224,9 +227,6 @@ func place(a):
 		var s=smoothstep(0., minf(.6,7./maxf(1.,route[0].distance_to(route[1]))),a.t)
 		a.pos=a.join.lerp(a.pos,s)
 		if s>=1.: a.erase("join")
-	if a.kind and game.city.obstacle(a.pos):
-		a.pos=old
-		a.t=1.
 	var width:float=DividedRoad.WIDTH if route[3] else route[2]
 	a.node.position=game.region.point(a.pos,.05+width*.009)
 	var facing=atan2(-dir.x,-dir.y)
@@ -322,9 +322,13 @@ func tick(p,dt):
 			var delta=game.city.District.ROAD-nose
 			if dir.x>0.: delta+=Vector2(3.96,14.06)
 			if absf(dir.cross(delta))<5.25 and dir.dot(delta)>6.5 and dir.dot(delta)<8.1: continue
-		if not a.kind and (_lane_blocked(nose+dir*3.,i) or p.distance_squared_to(nose+dir*3.)<2.5*2.5): continue
-		a.t+=dt*a.speed/maxf(.1,r[0].distance_to(r[1]))
-		if a.t>=1.:
+		if not a.kind:
+			var probe:Vector2=nose+dir*3.
+			if _lane_blocked(probe,i) or (game.lift<2. and p.distance_squared_to(probe)<2.5*2.5): continue
+			if game.car.visible and game.car_pos.distance_squared_to(probe)<36. and game.drivetrain.occupies(game,probe,1.12): continue
+			a.t+=dt*a.speed/maxf(.1,r[0].distance_to(r[1]))
+		var arrived:bool=Ped.walk(game,a,dt) if a.kind else a.t>=1.
+		if arrived:
 			var next=outgoing(r[1],a.kind)
 			var chosen=null
 			var best=-10.
@@ -340,14 +344,19 @@ func tick(p,dt):
 					best=score
 					chosen=alt
 			if chosen==null:
+				if a.kind:
+					Ped.reverse(a)
+					_centres[i]=a.pos
+					continue
 				a.node.queue_free()
 				agents.remove_at(i)
 				_centres.remove_at(i)
 				continue
-			a.join=a.pos
+			if not a.kind: a.join=a.pos
+			elif dir.dot(chosen[0].direction_to(chosen[1]))<-.68: a.wait=.19
 			a.route=chosen
 			a.t=0.
-		place(a)
+		if not a.kind: place(a)
 		_centres[i]=a.pos
 	for kind in 2:
 		if count[kind]<limits[kind]: create(p,kind)

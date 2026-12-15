@@ -1,6 +1,7 @@
 extends RefCounted
 ## Compact horizontal arcade simulation. Metres, seconds, forward = local -Z.
 ## The direction the tyres point and the direction of travel remain independent.
+const Ped=preload("res://world/pedestrian.gd")
 const Pack=preload("res://art/vehicle_pack.gd")
 const SPORT=2
 # Sedan, 4×4, coupé, pickup, formula racer, loaded tipper, rally hatch.
@@ -287,7 +288,11 @@ func _agent_contact(g,q:Vector2,front:Vector2,model:int)->bool:
 		if normal==Vector2.ZERO: normal=front
 		var closing:=velocity.dot(normal)
 		if a.kind:
-			if closing<1.2 or a.has("impact") or a.get("recovered",0.)>0.: continue
+			if closing<1.25 or a.has("impact") or a.get("recovered",0.)>0.: continue
+			if closing<3.15:
+				Ped.scare(a,normal,1.48)
+				a.recovered=1.12
+				continue
 			_bump(g,a,normal,closing)
 			velocity*=.89
 			continue
@@ -306,6 +311,12 @@ func _bump(g,a,normal:Vector2,closing:float):
 	if g.city.obstacle(a.pos+offset): offset=Vector2.ZERO
 	a.impact={"pos":a.pos,"rot":a.node.rotation,"basis":a.node.basis,"elapsed":0.,"normal":normal,
 		"offset":offset,"scale":scale,"duration":2.25 if a.kind else .83}
+	if a.kind:
+		var energy:=smoothstep(2.8,19.,closing)
+		a.impact.duration=1.58+.74*energy
+		a.impact.air=.255+.39*energy
+		a.impact.launch=normal*(1.62+energy*3.03)
+		a.impact.energy=energy
 	if a.kind and a.node is MeshInstance3D and a.node.mesh:
 		# A private pose keeps the three index buffers and the atlas shared.
 		if not a.node.material_override:
@@ -333,23 +344,31 @@ func recover_agent(g,a,dt:float)->bool:
 	var t:float=minf(1.,hit.elapsed/hit.duration)
 	if t>=1.:
 		a.node.basis=hit.basis
-		a.pos=hit.pos
+		if not a.kind: a.pos=hit.pos
 		a.node.position=g.region.point(a.pos,.07 if a.kind else .16)
 		if hit.has("pose"): hit.pose.set_shader_parameter(&"fold",0.)
-		if a.kind: a.recovered=1.5
+		if a.kind:
+			a.recovered=1.65
+			if a.has("gait"): Ped.scare(a,hit.normal,2.06)
 		a.erase("impact")
 		return false
 	var settle:=1.-smoothstep(.59,1.,t)
 	var launch:=1.-exp(-13.*t)
-	a.pos=hit.pos+hit.offset*launch*settle
 	if a.kind:
-		var slump:float=clampf(launch+.15*sin(t*24.)*exp(-5.*t),0.,1.)*settle
+		var phase:float=clampf(hit.elapsed/hit.air,0.,1.)
+		var throw:Vector2=hit.launch*hit.air*(phase-.41*phase*phase)
+		var next:Vector2=a.pos.move_toward(hit.pos+throw,dt*hit.launch.length())
+		if not g.city.obstacle(next) and not g.city.obstacle(a.pos.lerp(next,.5)): a.pos=next
+		var slump:float=clampf(launch+.1*sin(t*24.)*exp(-5.*t),0.,1.)*settle
 		if hit.has("pose"): hit.pose.set_shader_parameter(&"fold",slump)
 		var axis:=Vector3(hit.normal.y,0.,-hit.normal.x)
 		var lean:=Basis(axis,slump*(1.17+.28*hit.scale))
-		a.node.basis=lean*hit.basis
-		a.node.position=g.region.point(a.pos,.07+slump*.15)
+		var twist:=Basis(Vector3.UP,sin(phase*PI)*.23*hit.scale)
+		a.node.basis=twist*lean*hit.basis
+		var arc:float=(.061+.46*hit.energy)*4.*phase*(1.-phase)
+		a.node.position=g.region.point(a.pos,.075+arc+slump*.225)
 	else:
+		a.pos=hit.pos+hit.offset*launch*settle
 		var wobble:float=sin(t*12.)*exp(-4.2*t)*hit.scale
 		a.node.rotation=hit.rot+Vector3(.06,.12,.04)*wobble
 		a.node.position=g.region.point(a.pos,.16+.04*absf(wobble))
