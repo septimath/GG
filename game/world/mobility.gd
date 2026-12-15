@@ -4,6 +4,9 @@ const DividedRoad=preload("res://world/khachaturyana_road.gd")
 const Models=preload("res://art/models.gd")
 var game
 var agents=[]
+# The innermost traffic query reads 25 × 50 (or up to 60 × 260)
+# positions per tick. Keep contiguous XZs in exactly the same update order.
+var _centres:=PackedVector2Array()
 var cars=[]
 var bus_mesh
 var trunk_routes=[]
@@ -174,6 +177,21 @@ func blocked(p:Vector2,who,r:float)->bool:
 		elif pos.distance_squared_to(p)<r2: return true
 	return false
 
+func _lane_blocked(probe:Vector2,own:int)->bool:
+	const GAP2=2.45*2.45
+	const BUS_LIMIT2=(3.14+2.45)*(3.14+2.45)
+	for j in _centres.size():
+		if j==own: continue
+		var centre:=_centres[j]
+		var d2:=probe.distance_squared_to(centre)
+		if d2<GAP2: return true
+		if d2>=BUS_LIMIT2 or not agents[j].bus: continue
+		var route:Array=agents[j].route
+		var axis:Vector2=route[0].direction_to(route[1])*3.14
+		if probe.distance_squared_to(Geometry2D.get_closest_point_to_segment(probe,centre-axis,centre+axis))<GAP2:
+			return true
+	return false
+
 func place(a):
 	var route=a.route
 	var dir=route[0].direction_to(route[1])
@@ -257,14 +275,20 @@ func tick(p,dt):
 	if last.distance_to(p)>70 or (last_cells!=game.city.loaded.size() and frame%8==0): collect(p)
 	var count=[0,0]
 	var limits=[auto_count,ped_count]
+	_centres.resize(agents.size())
+	for i in agents.size(): _centres[i]=agents[i].pos
 	for i in range(agents.size()-1,-1,-1):
 		var a=agents[i]
-		if p.distance_to(a.pos)>275 or count[a.kind]>=limits[a.kind]:
+		if p.distance_squared_to(a.pos)>275.*275. or count[a.kind]>=limits[a.kind]:
 			a.node.queue_free()
 			agents.remove_at(i)
+			_centres.remove_at(i)
 			continue
 		count[a.kind]+=1
-		if game.drivetrain.recover_agent(game,a,dt): continue
+		if game.drivetrain.recover_agent(game,a,dt):
+			_centres[i]=a.pos
+			continue
+		_centres[i]=a.pos
 		var r=a.route
 		var dir=r[0].direction_to(r[1])
 		if a.bus and at_stop(a,dir,dt): continue
@@ -275,7 +299,7 @@ func tick(p,dt):
 			var delta=game.city.District.ROAD-nose
 			if dir.x>0.: delta+=Vector2(3.96,14.06)
 			if absf(dir.cross(delta))<5.25 and dir.dot(delta)>6.5 and dir.dot(delta)<8.1: continue
-		if not a.kind and (blocked(nose+dir*3.,a,2.45) or p.distance_to(nose+dir*3.)<2.5): continue
+		if not a.kind and (_lane_blocked(nose+dir*3.,i) or p.distance_squared_to(nose+dir*3.)<2.5*2.5): continue
 		a.t+=dt*a.speed/maxf(.1,r[0].distance_to(r[1]))
 		if a.t>=1.:
 			var next=outgoing(r[1],a.kind)
@@ -295,10 +319,12 @@ func tick(p,dt):
 			if chosen==null:
 				a.node.queue_free()
 				agents.remove_at(i)
+				_centres.remove_at(i)
 				continue
 			a.join=a.pos
 			a.route=chosen
 			a.t=0.
 		place(a)
+		_centres[i]=a.pos
 	for kind in 2:
 		if count[kind]<limits[kind]: create(p,kind)
