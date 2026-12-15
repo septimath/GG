@@ -15,8 +15,18 @@
   const V = 1, ID = /^[a-f0-9-]{36}$/, ROOM = /^[1-9][0-9]{3}$/;
   let session = null, events = [], snapshots = new Map();
   const now = () => performance.now();
-  const slot=(id,s)=>["car","air"].includes(s?.mode)&&s.space>0?id+"/"+s.mode:id;
-  const forget=id=>{snapshots.delete(id);snapshots.delete(id+"/air");snapshots.delete(id+"/car");};
+  // Keep wreck, empty vehicle and actor separate across a slow render frame.
+  // Refresh insertion order so a newer boarding sample always wins.
+  function queue(id,state) {
+    const vehicle=state?.mode==="air"||state?.mode==="car";
+    if(vehicle&&state.space!==1)snapshots.delete(id+"/"+state.mode+"/1");
+    const key=vehicle&&(state.space===1||state.space===2)?id+"/"+state.mode+"/"+state.space:id;
+    snapshots.delete(key);
+    snapshots.set(key,{type:"snapshot",id,state});
+  }
+  function forget(id) {
+    for(const key of snapshots.keys())if(key===id||key.startsWith(id+"/"))snapshots.delete(key);
+  }
   const push = event => { if (events.length >= 96) events.shift(); events.push(event); };
   const status = (phase, message) => push({type:"status",phase,message});
   function send(s, value) {
@@ -90,7 +100,7 @@
       } else if (m.type==="peer_leave" && s.peers.delete(m.id)) {
         forget(m.id);push(m);
       } else if (m.type==="snapshot" && s.peers.has(m.id)) {
-        snapshots.set(slot(m.id,m.state),m);
+        queue(m.id,m.state);
       } else if (m.type==="impact" && m.target===s.id && s.peers.has(m.id)) {
         push(m);
       }

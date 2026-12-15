@@ -3,8 +3,18 @@
   "use strict";
   const V=1, PREFIX="earthwalk-svao-v1-room-", MAX=6, TTL=20_000, LINK_TTL=60_000;
   let session=null, events=[], snapshots=new Map();
-  const slot=(id,s)=>["car","air"].includes(s?.mode)&&s.space>0?id+"/"+s.mode:id;
-  const forget=id=>{snapshots.delete(id);snapshots.delete(id+"/air");snapshots.delete(id+"/car");};
+  // Keep wreck, empty vehicle and actor separate across a slow render frame.
+  // Refresh insertion order so a newer boarding sample always wins.
+  function queue(id,state) {
+    const vehicle=state?.mode==="air"||state?.mode==="car";
+    if(vehicle&&state.space!==1)snapshots.delete(id+"/"+state.mode+"/1");
+    const key=vehicle&&(state.space===1||state.space===2)?id+"/"+state.mode+"/"+state.space:id;
+    snapshots.delete(key);
+    snapshots.set(key,{type:"snapshot",id,state});
+  }
+  function forget(id) {
+    for(const key of snapshots.keys())if(key===id||key.startsWith(id+"/"))snapshots.delete(key);
+  }
   const push=e=>{if(events.length>=128)events.shift(); events.push(e);};
   const status=(phase,info={})=>push({type:"status",phase,...info});
   const now=()=>performance.now();
@@ -48,6 +58,16 @@
     s.phase="connected";
     status("connected",{code:s.code,id:s.id,host:s.host});
   }
+  function cache(s,id,state) {
+    let frames=s.states.get(id);
+    if(!frames){frames=new Map();s.states.set(id,frames);}
+    if(state.mode==="air"||state.mode==="car"){
+      if(state.space!==1)frames.delete(state.mode);
+      if(state.space===2)return;
+      if(state.space===1){frames.set(state.mode,{state,t:now()});return;}
+    }
+    frames.set("actor",{state,t:now()});
+  }
   function remove(s,id) {
     if(!s.names.delete(id))return;
     forget(id); s.states.delete(id);
@@ -86,7 +106,8 @@
         const roster=[{id:s.id,nick:s.nick}];
         for(const [pid,nick] of s.names)if(pid!==id)roster.push({id:pid,nick});
         send(link,"welcome",{id,roster});
-        for(const p of roster)if(s.states.has(p.id))send(link,"state",{id:p.id,state:s.states.get(p.id)});
+        for(const p of roster)for(const frame of s.states.get(p.id)?.values()||[])
+          if(time-frame.t<2000)send(link,"state",{id:p.id,state:frame.state});
         broadcast(s,"present",{id,nick:s.names.get(id)},id);
         return;
       }
@@ -95,7 +116,7 @@
         const state=clean(m.state);
         if(!state)return;
         link.lastState=time;
-        s.states.set(id,state); snapshots.set(slot(id,state),{type:"snapshot",id,state});
+        cache(s,id,state); queue(id,state);
         broadcast(s,"state",{id,state},id);
       }else if(m.t==="impact"&&time-link.lastHit>=1000){
         link.lastHit=time; impact(s,id,m.target);
@@ -115,7 +136,7 @@
     else if(m.t==="gone"&&validId(m.id))remove(s,m.id);
     else if(m.t==="state"&&s.names.has(m.id)){
       const state=clean(m.state);
-      if(state)snapshots.set(slot(m.id,state),{type:"snapshot",id:m.id,state});
+      if(state)queue(m.id,state);
     }else if(m.t==="impact"&&m.target===s.id&&s.names.has(m.id)){
       push({type:"impact",id:m.id,target:s.id});
     }
@@ -202,7 +223,7 @@
       try{state=clean(JSON.parse(raw));}catch(_){return;}
       if(!state||time-s.lastPublish<(state.teleport?32:95))return;
       s.lastPublish=time;
-      if(s.host){s.states.set(s.id,state);broadcast(s,"state",{id:s.id,state});}
+      if(s.host){cache(s,s.id,state);broadcast(s,"state",{id:s.id,state});}
       else send(s.links.get(PREFIX+s.code),"state",{state});
     },
     impact(target) {

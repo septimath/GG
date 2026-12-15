@@ -2,7 +2,8 @@ extends Node3D
 ## Ephemeral co-op. No game logic relies on the connection in Singleplayer.
 
 const PeerView=preload("res://world/online_peer.gd")
-var channel=preload("res://world/vehicle_channel.gd").new()
+const Channel=preload("res://world/vehicle_channel.gd")
+var channel=Channel.new()
 const SEND_INTERVAL=.105
 const MAX_PLAYERS=6
 const AIR_TOLERANCE=5.4
@@ -69,8 +70,7 @@ func clear_session() -> void:
 	last_air_transition=0.
 	last_air_frame=0.
 	for v in peers.values():
-		v.hide()
-		v.queue_free()
+		v.depart()
 	peers.clear()
 	if game.ui.has_method("set_roster"): game.ui.call("set_roster",[])
 
@@ -81,7 +81,7 @@ func space_id() -> int:
 	return game.mall.level+1 if game.mall.active else 0
 
 func player_position() -> Vector3:
-	if not game.active: return game.region.point(game.p)
+	if not game.active and not game.map_paused: return game.region.point(game.p)
 	if game.plane.active: return game.plane.position
 	if game.driving: return game.car.position
 	if game.seating.active: return game.seating.world(game,game.seating.seat)
@@ -97,7 +97,7 @@ func local_sample(now:float) -> Dictionary:
 	var speed:=0.
 	var air:=false
 	var boost:=false
-	if game.active and game.ready_ms>=0:
+	if (game.active or game.map_paused) and game.ready_ms>=0:
 		mode="walk"
 		if game.plane.active:
 			mode="air"
@@ -123,6 +123,10 @@ func local_sample(now:float) -> Dictionary:
 			model=3
 			direction.x=game.hand_action.strike
 	if mode=="car": boost=game.drivetrain.nitro
+	if game.map_paused:
+		speed=0.
+		boost=false
+		air=false
 	var jump:=mode!=last_mode or p.distance_to(last_position)>52.
 	if jump and mode=="walk": speed=0.
 	last_sample=now
@@ -221,6 +225,7 @@ func consume(message,now:float) -> void:
 				id=String(message.get("id",""))
 				code=String(message.get("code",""))
 				if id.is_empty() or code.length()!=4 or not code.is_valid_int(): return
+				channel=Channel.new()
 				connected=true
 				state("ready","",code)
 				next_roster=0.
@@ -246,8 +251,7 @@ func consume(message,now:float) -> void:
 		"peer_leave":
 			var other=String(message.get("id",""))
 			if not peers.has(other): return
-			peers[other].hide()
-			peers[other].queue_free()
+			peers[other].depart()
 			peers.erase(other)
 			next_roster=0.
 		"snapshot":

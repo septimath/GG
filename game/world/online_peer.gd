@@ -36,8 +36,7 @@ var gait_blend:=0.
 
 func configure(g,id:String,nick:String) -> void:
 	game=g
-	add_child(props)
-	props.top_level=true
+	get_parent().add_child(props)
 	props.transform=Transform3D.IDENTITY
 	remote_id=id
 	nickname=nick
@@ -55,16 +54,21 @@ func configure(g,id:String,nick:String) -> void:
 	add_child(visor)
 	hide()
 
+func depart():
+	props.hide()
+	props.queue_free()
+	hide()
+	queue_free()
+
 func ingest(state:Dictionary,now:float) -> void:
 	if state.mode in ["air","car"]:
 		if state.space>0:
 			props.receive(self,state,now)
 			return
 		props.clear(state.mode)
-	elif not packet.is_empty() and packet.mode in ["car","air"] and state.mode=="walk" and state.space==0:
-		var previous_vehicle:=packet.duplicate()
-		previous_vehicle.space=1
-		props.receive(self,previous_vehicle,now)
+	# Only explicit empty frames can create vehicles. On lossy connections a
+	# walk packet following a wreck must never synthesize another vehicle.
+	if state.mode!="air" or not state.airborne: last_air.clear()
 	if state.mode=="car":
 		steering=clampf(angle_difference(previous_yaw,state.yaw)*7.,-1.,1.) if packet.get("mode","")=="car" else 0.
 		previous_yaw=state.yaw
@@ -151,10 +155,15 @@ func redraw(at:Vector3,space:int,world_active:bool,dt:float,now:float) -> void:
 		position=position.lerp(next,weight)
 		basis=basis.orthonormalized().slerp(target,weight)
 	show()
-	visor.pixel_size=clampf(range_m*.00028,.005,.046)
+	var eye_distance:float=game.cam.global_position.distance_to(position)
+	visor.pixel_size=clampf(eye_distance*.00039,.0027,.046)
 	# Keep the name upright while the model rolls.
 	visor.global_basis=Basis.IDENTITY
-	visor.global_position=position+Vector3.UP*(2.15 if mode=="walk" else (2.52 if mode=="car" else 2.95))
+	var elevation:=2.15 if mode=="walk" else (2.52 if mode=="car" else 2.95)
+	if mode=="walk" and model==1: elevation+=4.65*clampf(packet.pitch,0.,1.)
+	elif mode=="walk" and model==2: elevation=1.74
+	elif mode=="car" and model==Vehicle.TRUCK: elevation=3.76
+	visor.global_position=position+Vector3.UP*elevation
 	visor.visible=range_m<235.
 	var pace=float(packet.speed)
 	if person!=null:

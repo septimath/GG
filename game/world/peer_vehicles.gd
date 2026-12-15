@@ -7,7 +7,8 @@ const Aircraft=preload("res://art/aircraft_pack.gd")
 const Wreck=preload("res://world/aircraft_wreck.gd")
 var slots:={}
 var effects:={}
-var cooldown:={}
+var last_serial:={}
+var legacy_until:={}
 
 func clear(kind:String):
 	if not slots.has(kind): return
@@ -23,15 +24,25 @@ func receive(peer,s:Dictionary,now:float):
 	var rotation:=Basis.from_euler(Vector3(s.pitch,s.yaw,s.roll))
 	var id:=int(s.model)
 	if s.space==2:
+		var serial:=roundi(s.roll*8192.)
+		if serial>0:
+			if last_serial.get(kind,0)==serial: return
+			last_serial[kind]=serial
+		else:
+			# Previous clients have no serial. Debounce those frames only.
+			if now<legacy_until.get(kind,0.): return
+			legacy_until[kind]=now+4.8
 		clear(kind)
-		if now<cooldown.get(kind,0.) or g.region.point(g.p,g.lift).distance_squared_to(target)>1100.*1100.: return
-		cooldown[kind]=now+4.8
+		if g.region.point(g.p,g.lift).distance_squared_to(target)>1100.*1100.: return
 		if not effects.has(kind):
 			effects[kind]=Wreck.new()
 			add_child(effects[kind])
 		effects[kind].start(g.region,g.city,target,-rotation.z,id if kind=="air" else 0,s.speed,false,
 			peer.skin if kind=="car" else Color.TRANSPARENT,.54 if kind=="car" else 1.)
 		print("EW ONLINE WRECK ",kind," ",id)
+		return
+	if g.region.point(g.p,g.lift).distance_squared_to(target)>1100.*1100.:
+		clear(kind)
 		return
 	var item:Dictionary=slots.get(kind,{})
 	if item and item.id!=id:
