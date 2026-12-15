@@ -151,6 +151,8 @@ static func decode_state(candidate) -> Dictionary:
 	if mode=="car" and candidate.get("airborne",false)==true:
 		result.model+=4
 		if result.model>6: return {}
+	if mode=="car" and Channel.valid_finish(candidate.get("finish")):
+		result.finish=candidate.finish
 	result.mode=mode
 	result.teleport=candidate.get("teleport",false)==true
 	result.airborne=candidate.get("airborne",false)==true

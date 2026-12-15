@@ -27,6 +27,11 @@ function snapshot(s) {
   const result = { mode:s.mode, airborne:s.airborne===true, boost:s.boost===true,
     teleport:s.teleport===true, space:[0,1,2].includes(s.space)?s.space:0 };
   for (const k of fields) result[k]=s[k];
+  // RGB24, signed wheel angle, lamp bits, damage, four dents and four offsets.
+  const limits=[0xffffff,127,7,255,0xffffffff,0xffffffff];
+  if(s.mode==="car"&&Array.isArray(s.finish)&&s.finish.length===limits.length&&
+     s.finish.every((n,i)=>Number.isInteger(n)&&n>=(i===1?-127:0)&&n<=limits[i]))
+    result.finish=s.finish.slice();
   return result;
 }
 

@@ -1,6 +1,8 @@
 extends Node3D
 ## Each peer owns at most one unoccupied road vehicle and one aircraft.
 ## They have independent sample clocks and stay outside player prediction.
+const Channel=preload("res://world/vehicle_channel.gd")
+const Incident=preload("res://world/car_incident.gd")
 const Car=preload("res://art/vehicle_pack.gd")
 const Biplane=preload("res://art/biplane.gd")
 const Aircraft=preload("res://art/aircraft_pack.gd")
@@ -9,6 +11,48 @@ var slots:={}
 var effects:={}
 var last_serial:={}
 var legacy_until:={}
+
+static func paint(s:Dictionary)->Color:
+	return Color.hex((Channel.paint(s)<<8)|255)
+
+# Apply replicated finish only on changed snapshots. The wheel spin and
+# warning plume run locally, also when the driver has left the car.
+static func road(node:MeshInstance3D,s:Dictionary,dt:float,steer:float,night:bool,now:float):
+	var kit:Dictionary=node.get_meta(&"road_pack")
+	var speed:float=s.speed
+	var brake:=false
+	if s.has("finish"):
+		var data:Array=s.finish
+		if kit.get("paint",-1)!=int(data[0]) and now>=kit.get("repaint",0.):
+			if (node.get_meta(&"paint").to_rgba32()>>8)!=int(data[0]):
+				Car.mount(node,paint(s),int(s.model))
+				kit=node.get_meta(&"road_pack")
+			kit.paint=int(data[0])
+			kit.repaint=now+.5
+		if kit.get("finish")!=data:
+			kit.finish=data
+			if kit.get("dents",-1)!=int(data[4]) or kit.get("offsets",-1)!=int(data[5]):
+				kit.dents=int(data[4])
+				kit.offsets=int(data[5])
+				kit.damage=Channel.vector(kit.dents,255.,0)
+				kit.crease=Channel.vector(kit.offsets,127.,128)
+				kit.mat.set_shader_parameter(&"damage",kit.damage)
+				kit.mat.set_shader_parameter(&"crease",kit.crease)
+		steer=float(data[1])*.67/(127.*.48)
+		var flags:=int(data[2])
+		night=bool(flags&1)
+		brake=bool(flags&2)
+		if flags&4: speed=-speed
+		if data[3]>=158:
+			if not node.has_meta(&"plume"):
+				var plume=Incident.new()
+				node.add_child(plume)
+				node.set_meta(&"plume",plume)
+			node.get_meta(&"plume").warning_at(Vector3.ZERO,0.,int(s.model),dt)
+	if node.has_meta(&"plume") and (not s.has("finish") or s.finish[3]<158):
+		var plume=node.get_meta(&"plume")
+		if plume.age>0.: plume.reset()
+	Car.animate(node,dt,speed,steer,brake,night,s.boost)
 
 func clear(kind:String):
 	if not slots.has(kind): return
@@ -38,7 +82,7 @@ func receive(peer,s:Dictionary,now:float):
 			effects[kind]=Wreck.new()
 			add_child(effects[kind])
 		effects[kind].start(g.region,g.city,target,-rotation.z,id if kind=="air" else 0,s.speed,false,
-			peer.skin if kind=="car" else Color.TRANSPARENT,.54 if kind=="car" else 1.)
+			paint(s) if kind=="car" else Color.TRANSPARENT,(.68 if id==Car.TRUCK else .46) if kind=="car" else 1.)
 		print("EW ONLINE WRECK ",kind," ",id)
 		return
 	if g.region.point(g.p,g.lift).distance_squared_to(target)>1100.*1100.:
@@ -53,7 +97,7 @@ func receive(peer,s:Dictionary,now:float):
 		var aircraft
 		if kind=="car":
 			body=MeshInstance3D.new()
-			Car.mount(body,peer.skin,id)
+			Car.mount(body,paint(s),id)
 		else:
 			body=Node3D.new()
 			aircraft=Biplane.new() if id==0 else Aircraft.new()
@@ -72,8 +116,9 @@ func receive(peer,s:Dictionary,now:float):
 	item.t=now
 	item.r=rotation
 	item.speed=s.speed
+	item.state=s
 
-func update(eye:Vector3,space:int,playing:bool,dt:float,now:float):
+func update(eye:Vector3,space:int,playing:bool,dt:float,now:float,night:=false):
 	visible=playing and space==0
 	for kind in slots.keys():
 		var item=slots[kind]
@@ -88,4 +133,4 @@ func update(eye:Vector3,space:int,playing:bool,dt:float,now:float):
 		node.position=node.position.lerp(item.p+item.v*minf(.245,age),weight)
 		node.basis=node.basis.orthonormalized().slerp(item.r,weight)
 		if item.air: item.air.animate(dt,item.speed,.05,0.,0.)
-		else: Car.animate(node,dt,item.speed,0.,false,false,false)
+		else: road(node,item.state,dt,0.,night,now)

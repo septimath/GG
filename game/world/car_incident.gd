@@ -14,6 +14,9 @@ func reset():
 	age=0.
 
 func warning(g,dt):
+	warning_at(g.region.point(g.car_pos,.14),g.car_yaw,g.ui.settings.model,dt)
+
+func warning_at(origin:Vector3,yaw:float,id:int,dt:float):
 	if steam.is_empty():
 		var sphere=SphereMesh.new()
 		sphere.radial_segments=8
@@ -29,10 +32,9 @@ func warning(g,dt):
 			steam.append(puff)
 			add_child(puff)
 	age+=dt
-	var id:int=g.ui.settings.model
 	var engine:=Vector3(.31,Pack.CABINS[id][4],-Pack.HALF_LENGTH[id]*.74)
 	if id==Pack.FORMULA: engine=Vector3(.14,.68,1.15)
-	var base:Vector3=g.region.point(g.car_pos,.14)+engine.rotated(Vector3.UP,g.car_yaw)
+	var base:Vector3=origin+engine.rotated(Vector3.UP,yaw)
 	for i in 3:
 		var t:=fposmod(age*.67+i/3.,1.)
 		var puff=steam[i]
@@ -55,7 +57,7 @@ func tick(g,dt):
 	var id:int=g.ui.settings.model
 	var center:Vector3=g.region.point(pos,.63)
 	var direction=Vector3.FORWARD.rotated(Vector3.UP,g.car_yaw)
-	var color:Color=g.ui.paint.color
+	var color:Color=g.car.get_meta(&"paint",g.ui.paint.color)
 	if driven:
 		var exit:Vector2=drive.exit_point(g)
 		g.p=exit if exit.is_finite() else pos
@@ -68,7 +70,7 @@ func tick(g,dt):
 		wreck=Wreck.new()
 		add_child(wreck)
 	event+=1
-	last_blast={"position":center,"yaw":g.car_yaw,"id":event,"model":id,"time":Time.get_ticks_msec(),"paint":color}
+	last_blast={"position":center,"yaw":g.car_yaw,"id":event,"model":id,"time":Time.get_ticks_msec(),"paint":color,"speed":drive.impact_speed}
 	wreck.start(g.region,g.city,center,direction,0,drive.impact_speed,false,color,.68 if id==Pack.TRUCK else .46)
 	g.remove_car()
 	if driven: g.tell("Машина разбита  ·  G  выбрать другую")

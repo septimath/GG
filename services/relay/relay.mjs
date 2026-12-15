@@ -88,6 +88,11 @@ function clean(s) {
       s.speed<0 || s.speed>340 || !Number.isInteger(s.model) || s.model<0 || s.model>(s.mode==="air"?2:3)) return null;
   const state = {mode:s.mode,teleport:s.teleport===true,airborne:s.airborne===true,boost:s.boost===true,space:[0,1,2].includes(s.space)?s.space:0};
   for (const key of fields) state[key]=s[key];
+  // RGB24, signed wheel angle, lamp bits, damage, four dents and four offsets.
+  const limits=[0xffffff,127,7,255,0xffffffff,0xffffffff];
+  if(s.mode==="car"&&Array.isArray(s.finish)&&s.finish.length===limits.length&&
+     s.finish.every((n,i)=>Number.isInteger(n)&&n>=(i===1?-127:0)&&n<=limits[i]))
+    state.finish=s.finish.slice();
   return state;
 }
 
@@ -157,7 +162,7 @@ export class Room {
     const time=Date.now(), sockets=this.sweep(time), member=ws.deserializeAttachment();
     if (!member || !sockets.includes(ws)) return;
     if (typeof data!=="string" || data.length>PAYLOAD) return this.end(ws,"Пакет слишком большой.",4009);
-    const entry=this.recent.get(ws)||{window:time,n:0,stateAt:0,impactAt:0,state:null};
+    const entry=this.recent.get(ws)||{window:time,n:0,stateAt:0,impactAt:0,state:null,actorAt:0,parked:new Map()};
     this.recent.set(ws,entry);
     if (time-entry.window>1000) { entry.window=time; entry.n=0; }
     if (++entry.n>35) return this.end(ws,"Слишком много сообщений.",4009);
@@ -170,14 +175,16 @@ export class Room {
       member.nick=nick;
       ws.serializeAttachment(member);
       const {id,code,host}=member;
-      this.send(ws,"status",{phase:"connected",id,code,host});
+      this.send(ws,"status",{phase:"connected",id,code,host,finish:1});
       for (const other of sockets) {
         if (other===ws) continue;
         const p=other.deserializeAttachment();
         if (!p?.nick) continue;
         this.send(ws,"peer_join",{id:p.id,nick:p.nick});
-        const state=this.recent.get(other)?.state;
-        if (state) this.send(ws,"snapshot",{id:p.id,state});
+        const frames=this.recent.get(other);
+        if (frames?.state && time-frames.actorAt<2000) this.send(ws,"snapshot",{id:p.id,state:frames.state});
+        for(const item of frames?.parked.values()||[])
+          if(time-item.t<2000)this.send(ws,"snapshot",{id:p.id,state:item.state});
       }
       this.broadcast(sockets,ws,"peer_join",{id,nick});
       return;
@@ -186,10 +193,16 @@ export class Room {
       const state=clean(message.state);
       if (!state) return;
       entry.stateAt=time;
-      entry.state=state;
+      const vehicle=state.mode==="air"||state.mode==="car";
+      if(vehicle&&state.space!==1)entry.parked.delete(state.mode);
+      if(vehicle&&state.space===1)entry.parked.set(state.mode,{state,t:time});
+      if(!vehicle||state.space===0){
+        entry.state=state;
+        entry.actorAt=time;
+      }
       this.broadcast(sockets,ws,"snapshot",{id:member.id,state});
     } else if (message.type==="impact" && entry.state?.mode==="air" && entry.state.airborne &&
-               time-entry.stateAt<800 && time-entry.impactAt>=850 &&
+               time-entry.actorAt<800 && time-entry.impactAt>=850 &&
                typeof message.target==="string" && ID.test(message.target) && member.id!==message.target) {
       const other=sockets.find(socket=>socket.deserializeAttachment()?.id===message.target && socket.deserializeAttachment()?.nick);
       if (!other) return;

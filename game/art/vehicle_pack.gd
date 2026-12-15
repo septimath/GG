@@ -56,6 +56,7 @@ static func mount(car:MeshInstance3D, color:Color, model:int):
 	var vehicle=new()
 	vehicle.make(color,model,true)
 	vehicle.install(car)
+	car.set_meta(&"paint",color)
 
 static func traffic(color:Color,model:int) -> ArrayMesh:
 	var vehicle=new()

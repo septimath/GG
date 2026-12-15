@@ -37,6 +37,44 @@ func run():
 		if not valid(v.visible and v.rendered==mode+str(state.model) and v.visor.text=="Друг","visible labeled "+mode): return
 		v.redraw(p,2,true,.02,3.)
 		if not valid(not v.visible,"cannot see through interior floors"): return
+	# Check the actual v1 JSON round-trip, including an upper-bit RGB value,
+	# transient damage, a hidden owner, a duplicate burst and a later exit.
+	var frames=preload("res://world/vehicle_channel.gd")
+	var pack=preload("res://art/vehicle_pack.gd")
+	pack.mount(g.car,Color("ea1635"),6)
+	pack.dent(g.car,.81,Vector2(.2,-1.))
+	g.drivetrain.damage=.7
+	g.drivetrain.braking=true
+	g.drivetrain.wheel_angle=-.41
+	g.lamp.visible=true
+	g.speed=-2.
+	var car=frames.finish(g,frames.pack("car",0,6,p,Vector3.ZERO,g.speed))
+	var round_trip=Online.decode_state(JSON.parse_string(JSON.stringify(car)))
+	if not valid(round_trip.model==6 and round_trip.finish[0]==0xea1635 and round_trip.finish[2]==7,"replicated paint and lamps"): return
+	var broken=car.duplicate(true)
+	broken.finish[1]=128
+	if not valid(not Online.decode_state(broken).has("finish"),"reject malformed finish independently"): return
+	v.ingest(round_trip,3.1)
+	v.redraw(p,0,true,.02,3.1)
+	var kit=v.car_model.get_meta(&"road_pack")
+	if not valid(kit.damage.x>.67 and kit.crease.x>.3 and kit.lights==Vector4(1,1,1,0) and v.car_model.has_meta(&"plume"),"damage, lights and smoke"): return
+	round_trip.space=1
+	v.ingest(round_trip,3.2)
+	v.ingest(Online.decode_state(frames.pack("walk",2,2,p,Vector3.ZERO,0.)),3.2)
+	v.redraw(p,0,true,.02,3.2)
+	if not valid(not v.visible and v.props.slots.car.body.is_visible_in_tree(),"parked car while owner is in FORT"): return
+	var wreck=Online.decode_state(frames.pack("car",2,6,p,Vector3(0.,.4,frames.serial(9)),32.))
+	v.ingest(wreck,3.3)
+	if not valid(v.props.slots.is_empty() and v.props.effects.has("car"),"clear empty vehicle on crash"): return
+	v.ingest(round_trip,3.4)
+	v.ingest(wreck,3.5)
+	if not valid(v.props.slots.has("car"),"a repeated crash cannot remove the replacement"): return
+	v.ingest(Online.decode_state(car),3.6)
+	if not valid(v.props.slots.is_empty(),"re-entry removes the parked instance"): return
+	v.ingest(round_trip,3.7)
+	v.redraw(p,0,true,.02,7.3)
+	if not valid(v.props.slots.is_empty(),"empty vehicle expires"): return
+	g.remove_car()
 	for i in range(300):
 		await process_frame
 		if g.ready_ms>=0: break

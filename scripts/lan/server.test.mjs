@@ -59,3 +59,21 @@ test('polls preserve bursts separately from actors, parked vehicles and later ar
   time+=1451;
   assert.deepEqual(step(join()),[]);
 });
+
+test('optional vehicle finish accepts exactly six bounded integers on road frames',()=>{
+  let time=9000;
+  const relay=makeRooms(()=>time);
+  const host=relay.handle('create',{nick:'A'});
+  const guest=relay.handle('join',{nick:'B',code:host.events[0].code});
+  const car={x:2,y:135,z:0,yaw:0,pitch:0,roll:0,speed:1,mode:'car',model:0};
+  function receive(finish,mode='car'){
+    time+=110;
+    relay.handle('step',{token:host.token,state:{...car,mode,finish}});
+    return relay.handle('step',{token:guest.token}).events.find(e=>e.type==='snapshot').state.finish;
+  }
+  const pack=[0xa23315,-127,7,255,0xffffffff,0x12345678];
+  assert.deepEqual(receive(pack),pack);
+  assert.equal(receive(pack,'walk'),undefined);
+  for(const invalid of [null,{},[1],pack.concat(0),...[0x1000000,-128,8,256,0.5,0x100000000].map((v,i)=>pack.map((x,j)=>i===j?v:x))])
+    assert.equal(receive(invalid),undefined);
+});

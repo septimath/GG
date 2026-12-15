@@ -1,7 +1,8 @@
 extends Node3D
 
 const Chute=preload("res://art/parachute.gd")
-var props=preload("res://world/peer_vehicles.gd").new()
+const Props=preload("res://world/peer_vehicles.gd")
+var props=Props.new()
 var wing:MeshInstance3D
 var seated:=0.
 var steering:=0.
@@ -116,7 +117,7 @@ func rebuild(mode:String,model:int) -> void:
 		"car":
 			car_model=MeshInstance3D.new()
 			appearance.add_child(car_model)
-			Vehicle.mount(car_model,skin,model)
+			Vehicle.mount(car_model,Props.paint(packet),model)
 			var occupant=MeshInstance3D.new()
 			occupant.mesh=Models.human(game.city.mat,skin,true,variant)
 			occupant.visibility_range_end=30.
@@ -129,7 +130,7 @@ func rebuild(mode:String,model:int) -> void:
 	print("EW ONLINE REMOTE ",mode," ",model)
 
 func redraw(at:Vector3,space:int,world_active:bool,dt:float,now:float) -> void:
-	props.update(at,space,world_active,dt,now)
+	props.update(at,space,world_active,dt,now,game.sky.night>.45)
 	if packet.is_empty() or not world_active or packet.mode=="hidden" or int(packet.space)!=space or now-sample_time>2.5:
 		hide()
 		return
@@ -181,7 +182,7 @@ func redraw(at:Vector3,space:int,world_active:bool,dt:float,now:float) -> void:
 			print("EW ONLINE PARACHUTE")
 		if wing: Chute.deploy(wing,Vector3.ZERO,0.,inflation,clampf(packet.roll,-1.,1.),now)
 	elif car_model!=null:
-		Vehicle.animate(car_model,dt,pace,steering,false,game.sky.night>.45,packet.boost)
+		Props.road(car_model,packet,dt,steering,game.sky.night>.45,now)
 	elif aircraft!=null:
 		aircraft.animate(dt,absf(pace),.25+clampf(pace/120.,0.,1.)*.75,0.,0.)
 		if model==1: aircraft.set_afterburner(1. if packet.boost else 0.)

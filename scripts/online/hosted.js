@@ -80,6 +80,7 @@
         clearTimeout(s.timeout);
         s.connected=true;
         s.id=m.id;
+        s.finish=m.finish===1;
         s.code=m.code;
         s.lastPong=now();
         s.lastPublish=-1e9;
@@ -141,6 +142,9 @@
       if (!state || time-s.lastPublish < (raw===s.lastRaw ? 1400 : state.teleport===true ? 66 : 95)) return;
       s.lastPublish=time;
       s.lastRaw=raw;
+      // Existing v1 relays advertise no extensions. Continue using their
+      // original allowlist until the Worker explicitly opts in.
+      if(!s.finish)delete state.finish;
       send(s,{type:"state",state});
     },
     impact(target) {
