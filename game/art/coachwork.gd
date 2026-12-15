@@ -81,12 +81,14 @@ static func pane(v,a:Vector3,b:Vector3,c:Vector3,d:Vector3,n:Vector3,curve:float
 			ruled(v.panes,points,normals,Color("183645"),1.)
 
 static func mirror(v,p:Vector3,s:float):
-	var axis=X.rotated(UP,s*.2)
-	var n=Z.rotated(UP,s*.2)
+	var axis=X.rotated(UP,s*.26)
+	var n=Z.rotated(UP,s*.26)
 	pod(v,v.shell,p+n*.011,axis*.112,UP*.06,n,.045,INK,4,INK)
 	pod(v,v.shell,p+n*.055,axis*.096,UP*.046,n,.006,Color("687b87"),1,BLACK)
 	pod(v,v.shell,p+n*.012,axis*.114,UP*.061,-n,.078,v.paint,0,v.paint)
+	v.stroke(p-axis*s*.103-UP*.013,p+axis*s*.089-UP*.008,.014,INK)
 	pod(v,v.shell,p-n*.068,axis*.086,UP*.007,-n,.003,LIGHT,3,ALLOY,10)
+	v.stroke(p-n*.065+axis*s*.083,p-n*.025+axis*s*.109,.013,LIGHT,3)
 
 static func handle(v,p:Vector3,s:float):
 	var n=X*s
@@ -107,7 +109,9 @@ static func trim(v,s:float):
 		var last=Vector3.ZERO
 		for t in ts:
 			var at=z+(1.-t)*(.092 if z<0 else -.066)
-			var pt=Vector3(s*v.shape(at).x*(.993+.013*t),lerpf(low,high,t),at)
+			var flare=1.-smoothstep(v.radius+.008,v.radius+.342,minf(absf(at-v.axles[0]),absf(at-v.axles[1])))
+			var reach=lerpf(.995,1.009,minf(1.,t*1.56))+.027*flare
+			var pt=Vector3(s*v.shape(at).x*reach,lerpf(low,high,t),at)
 			if not last.is_zero_approx(): v.stroke(last,pt,.006,INK)
 			last=pt
 	var rear=v.axles[1]+v.radius+.055
@@ -195,11 +199,12 @@ static func grille(v,height:float,width:float,y:float,z:float):
 		var half=width*(.454-.003*pow(absf(i-3.5),2.))
 		var a=Vector3(-half,ry,z-.055)
 		var b=Vector3(half,ry,z-.055)
-		v.stroke(a,b,.008,STEEL if v.kind!=1 else ALLOY,2)
-	for i in range(-10,11):
+		v.stroke(a,b,.021 if v.kind==3 else .009,STEEL if v.kind in [0,2] else ALLOY,2)
+	for i in range(-10,11,2 if v.kind==3 else 1):
 		var delta=height*(.447 if abs(i)<9 else .372)
 		var p=Vector3(i*width*.043,y,z-.057)
-		v.stroke(p-UP*delta,p+UP*delta,.005 if v.kind!=1 else .011,INK if v.kind in [0,2] else STEEL,2)
+		var rake=.027 if v.kind==2 else 0.
+		v.stroke(p-UP*delta-X*rake,p+UP*delta+X*rake,.019 if v.kind==1 else .007,INK if v.kind in [0,2] else STEEL,2)
 	pod(v,v.shell,center-Z*.061+UP*(height*.293),X*.082,UP*.045,-Z,.009,INK,2,STEEL,20,.82)
 
 static func wheel(v):
@@ -230,6 +235,10 @@ static func wheel(v):
 			var pt=head-n*.037
 			v.face(b,pt,pt+u*(alloy-.009),pt+d*(alloy-.009),pt,INK,4,n)
 			v.face(b,head+u*(alloy-.017),head+d*(alloy-.017),pt+d*(alloy-.017),pt+u*(alloy-.017),BLACK,4,-rad)
+			if i%3==0:
+				var barb=head+n*.001+rad*(alloy-.006)
+				var tangent=n.cross(rad)*.005
+				v.face(b,barb-rad*.002-tangent,barb+rad*.002-tangent,barb+rad*.002+tangent,barb-rad*.002+tangent,EDGE,2,n)
 			if i%2==0:
 				var bolt=head-n*.026+rad*(steel-.016)
 				v.face(b,bolt+Z*.005,bolt+UP*.005,bolt-Z*.005,bolt-UP*.005,BLACK,4,n)
@@ -239,13 +248,15 @@ static func wheel(v):
 			var is_split=v.kind!=3
 			for sign_ in ([-1.,1.] if is_split else [1.]):
 				var angle=.176*sign_ if is_split else 0.
-				var ray=radial.rotated(X,angle)
+				var ray=radial.rotated(X,angle+(.14 if v.kind==2 else .075 if v.kind==0 else .0))
 				var perp=ray.cross(X)
-				var l=head+n*.004+radial*.048
-				var r=head-n*.006+ray*(alloy-.011)
+				var l=head+n*.006+radial*.048
+				var r=head-n*.003+ray*(alloy-.011)
 				var p=perp*(.018 if is_split else .027)
 				var q=perp*(.010 if is_split else .031)
-				v.face(b,l-p,l+p,r+q,r-q,ALLOY if v.kind!=2 else Color("87939c"),2,(n+ray*.081).normalized())
+				var crest=(n+ray*.081).normalized()
+				v.face(b,l,l+p,r+q,r,ALLOY if v.kind!=2 else Color("87939c"),2,(crest+perp*.25).normalized())
+				v.face(b,l-p,l,r,r-q,EDGE if v.kind!=2 else STEEL,2,(crest-perp*.25).normalized())
 				for sign2 in [-1.,1.]:
 					var a=l+p*sign2
 					var c=r+q*sign2
@@ -381,3 +392,79 @@ static func traffic_lods(v):
 	mesh.surface_set_material(0,v.material())
 	mesh.set_meta(&"distant_faces",distant.size()/3)
 	return mesh
+
+# Continuous two-direction roof crown, with a recessed glass panel determined by
+# the same patch. No separate floating lid. Pillars close against the patch edge.
+static func crown(p:Vector3,q:Vector3,r:Vector3,t:Vector3,u:float,w:float,arch:float)->Vector3:
+	var at=p.lerp(q,u).lerp(t.lerp(r,u),w)
+	at.y+=arch*(1.-pow(1.-u,3.))+.058*w*(1.-w)*(1.+u)
+	return at
+
+static func roof(v,b:Vector3,f:Vector3,g:Vector3,c:Vector3,side:float):
+	var arch=.048 if v.kind!=2 else .068
+	var us=[0.,.062,.30,.328,.55,.79,1.]
+	var ws=[0.,.18,.195,.387,.601,.82,.836,1.]
+	for j in range(1,ws.size()):
+		var left=ws[j-1]
+		var right=ws[j]
+		var rail=crown(b,f,g,c,0.,left,arch)
+		var next=crown(b,f,g,c,0.,right,arch)
+		v.stroke(rail,next,.052,v.paint,0)
+		var inlay=v.kind in [0,1,2] and left>=.195 and right<=.82
+		for i in range(1,us.size()):
+			var start=us[i-1]
+			var end=us[i]
+			var pts=[]
+			var norms=[]
+			for w in [Vector2(start,left),Vector2(end,left),Vector2(end,right),Vector2(start,right)]:
+				pts.append(crown(b,f,g,c,w.x,w.y,arch))
+				norms.append(Vector3(side*.55*(1.-w.x)*(1.-w.x),1.,(w.y-.5)*.17).normalized())
+			var glazed=inlay and start>=.315
+			var seal=(inlay and i==3 or j in [2,6] and start>=.30) and v.kind in [0,1,2]
+			ruled(v.shell,pts,norms,Color("1a2e3e") if glazed else (INK if seal else v.paint),1 if glazed else (4 if seal else 0))
+			if j==1: v.face(v.shell,pts[0],pts[1],b.lerp(f,end)-UP*.02,b.lerp(f,start)-UP*.02,v.paint,0,-Z)
+			if j==ws.size()-1: v.face(v.shell,pts[2],pts[3],c.lerp(g,start)-UP*.02,c.lerp(g,end)-UP*.02,v.paint,0,Z)
+
+# Roll the lower valance around both corners with a recessed dark diffuser,
+# a body-coloured shoulder and a polished return rather than a straight slab.
+static func valance(v,s:float,y:float,half:float):
+	var z=v.zmax*s
+	var high=v.kind in [1,3]
+	var ys=[y-.009,y+.025,y+.067,y+.116,y+.178 if high else y+.153]
+	var depths=[.01,.093,.095,.07,.0]
+	var xs=[0.,.30,.53,.72,.845,.928,.977,1.,1.028]
+	for sign_x in [-1.,1.]:
+		var last=[]
+		for u in xs:
+			var row=[]
+			var bend=pow(u,9.)*.127
+			for j in ys.size():
+				var swell=1.-.007*pow(j-2.,2.)
+				row.append(Vector3(sign_x*half*u*swell,ys[j],z+s*(depths[j]-bend)))
+			if last:
+				for j in range(1,row.size()):
+					var tint=INK if j<=2 else (STEEL if high and j==3 else v.paint)
+					if s>0 and u<.72 and j==3: tint=BLACK
+					var n=Vector3(sign_x*pow(u,7.)*1.55,[-.8,-.34,0.,.26,.57][j],s).normalized()
+					v.face(v.shell,last[j-1],row[j-1],row[j],last[j],tint,0 if tint==v.paint else 4,n)
+			last=row
+
+# Fit a closed liner behind the rotating tyre. The arch silhouette stays put
+# while the front wheel turns and the springs compress.
+static func liner(v,s:float,z:float,r:float,sill:float):
+	var base=Vector3(s*(v.w-.331),v.radius,z)
+	var outer=Vector3(s*(v.w-.011),v.radius,z)
+	var center=base+UP*.012
+	for i in 18:
+		var a=UP.rotated(X,PI*(i/18.-.5))
+		var b=UP.rotated(X,PI*((i+1)/18.-.5))
+		v.shell.tint=BLACK
+		v.shell.kind=Vector2(4,0)
+		v.shell.tri(center,base+a*r,base+b*r)
+		v.face(v.shell,base+a*r,outer+a*r,outer+b*r,base+b*r,INK,4,-(a+b).normalized())
+	for d in [-1.,1.]:
+		var lower=Vector3(0,sill-v.radius-.034,0)
+		var a=base+Z*d*r
+		var b=outer+Z*d*r
+		v.face(v.shell,a,a+lower,b+lower,b,INK,4,-Z*d)
+	v.face(v.shell,base-Z*r,base+Z*r,base+Z*r-UP*(v.radius-sill),base-Z*r-UP*(v.radius-sill),BLACK,4,X*s)

@@ -17,10 +17,13 @@ void fragment(){
 		float sky = smoothstep(.08,.81,ray.y);
 		vec3 cold=mix(vec3(.074,.104,.121),vec3(.79,.87,.93),horizon);
 		cold=mix(cold,vec3(.39,.6,.8),sky);
-		ALBEDO=mix(vec3(.084,.159,.219),cold,.13+.40*fresnel);
+		float pattern=sin(23.*ray.x+sin(ray.z*31.)*.7);
+		float skyline=smoothstep(.019,.028,ray.y+.033*pattern);
+		cold*=.71+.29*skyline;
+		ALBEDO=mix(vec3(.057,.109,.161),cold,.145+.424*fresnel);
 		ROUGHNESS=.115;
 		METALLIC=.22;
 		SPECULAR=.54;
-		ALPHA=FRONT_FACING?.56+.34*fresnel:.084;
+		ALPHA=FRONT_FACING?.51+.38*fresnel:.078;
 	}
 }

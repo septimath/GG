@@ -12,10 +12,10 @@ const HALF_LENGTH=[2.33,2.40,2.21,2.57]
 const RADIUS=[.333,.388,.34,.387]
 const AXLES=[[-1.40,1.38],[-1.42,1.43],[-1.33,1.34],[-1.58,1.57]]
 # Windshield foot, front roof, rear roof, tail glass foot, belt and roof.
-const CABINS=[[-1.17,-.41,.84,1.54,.959,1.485],
-	[-1.11,-.54,1.66,2.05,1.094,1.805],
-	[-1.18,-.21,.53,1.48,.852,1.232],
-	[-1.16,-.63,.69,.79,1.115,1.779]]
+const CABINS=[[-1.24,-.427,.716,1.603,.949,1.464],
+	[-1.23,-.598,1.56,2.134,1.087,1.789],
+	[-1.268,-.284,.487,1.655,.858,1.229],
+	[-1.198,-.65,.651,.883,1.103,1.752]]
 const TYRE=Color("181d24")
 const GRILLE=Color("121923")
 const TRIM=Color("323b44")
@@ -150,6 +150,7 @@ func make(color:Color,model:int,near:bool):
 		[[-2.21,.822,.568],[-2.04,.968,.678],[-1.45,1.,.849],[-1.08,.988,.856],[.15,.948,.843],[1.28,1.,.931],[1.98,.988,.871],[2.21,.88,.768]],
 		[[-2.57,.895,.954],[-2.4,.983,1.037],[-1.8,1.,1.134],[-1.11,.992,1.118],[.7,.986,1.139],[1.1,1.,1.122],[2.4,.99,1.123],[2.57,.922,1.071]]
 	][kind]
+	if detail: contour()
 	body()
 	cabin()
 	ends()
@@ -182,6 +183,43 @@ func stroke(p:Vector3,q:Vector3,thick:float,col,tag=4,b=null):
 		var a=section[i-1]
 		var c=section[i]
 		face(b,p+a,p+c,q+c,q+a,col,tag,(a+c).normalized())
+
+# Centripetal highlight lines on the fenders. Keep the original anchors for
+# low-poly traffic and add three rounded transitions at each full-size end.
+func contour():
+	for end in [-1.,1.]:
+		var i=0 if end<0. else profile.size()-1
+		var row=profile[i]
+		var next=profile[1 if end<0. else -2]
+		var dz=absf(next[0]-row[0])
+		var factor=.024 if kind in [1,3] else .044
+		row[1]-=factor
+		for w in [.13,.37,.73]:
+			var u=sqrt(w)
+			var point=[row[0]-end*dz*w,lerpf(row[1],next[1],u),lerpf(row[2],next[2],u)]
+			if end<0.: i+=1
+			profile.insert(i,point)
+	# A rising belt and a softer tumblehome over both wheel shoulders.
+	var out=[]
+	for k in profile.size()-1:
+		var a=profile[k]
+		var b=profile[k+1]
+		out.append(a)
+		if b[0]-a[0]<.255: continue
+		var start=profile[maxi(0,k-1)]
+		var finish=profile[mini(profile.size()-1,k+2)]
+		var splits=2 if kind==3 and b[0]-a[0]<1.8 else 4
+		for j in range(1,splits):
+			var t=float(j)/splits
+			var pt=[lerpf(a[0],b[0],t)]
+			for h in [1,2]:
+				var da=(b[h]-start[h])/(b[0]-start[0])*(b[0]-a[0])
+				var db=(finish[h]-a[h])/(finish[0]-a[0])*(b[0]-a[0])
+				var s=t*t*(3.-2.*t)
+				pt.append(clampf(lerpf(a[h],b[h],s)+t*(1.-t)*((1.-t)*da-t*db),minf(a[h],b[h])-.008,maxf(a[h],b[h])+.008))
+			out.append(pt)
+	out.append(profile[-1])
+	profile=out
 
 func shape(z:float) -> Vector2:
 	for i in range(1,profile.size()):
@@ -226,7 +264,11 @@ func body():
 			var col=[Vector3(edge,base,z),Vector3(s*.989,lerpf(base,y,.206),z),Vector3(s*1.002,lerpf(base,y,.734),z),
 				Vector3(s,y-.065,z),Vector3(s*.959,y,z),Vector3(s*.733,y+.029,z),Vector3(0,y+.045,z)]
 			if detail:
-				col.insert(2,Vector3(s*.992,lerpf(base,y,.56),z))
+				var flare=1.-smoothstep(arc-.04,arc+.294,delta)
+				col[1].x=s*(.977+.018*flare)
+				col[2].x=s*(1.003+.026*flare)
+				col[3].x=s*(.989+.021*flare)
+				col.insert(2,Vector3(s*(.987+.023*flare),lerpf(base,y,.533),z))
 				col.insert(5,Vector3(s*.991,y-.025,z))
 				col.insert(7,Vector3(s*.873,y+.022,z))
 				col.insert(9,Vector3(s*.614,y+.043,z))
@@ -264,9 +306,9 @@ func body():
 			for k in range(1,steps+1):
 				var end=UP.rotated(SIDE,PI*(k*1./steps-.5))
 				face(shell,pt+start*arc,pt+end*arc,pt+end*(arc+lip),pt+start*(arc+lip),TRIM if kind in [1,3] else paint,0,SIDE*side)
-				if detail: face(shell,pt+start*arc,pt+end*arc,pt+end*arc-SIDE*.24*side,pt+start*arc-SIDE*.24*side,TYRE)
 				start=end
 			if detail:
+				Coach.liner(self,side,z,arc,sill)
 				for sign_z in [-1,1]:
 					stroke(pt+BACK*sign_z*(arc+lip*.48),pt+BACK*sign_z*(arc+lip*.48)-UP*(radius-sill),lip,TRIM if kind in [1,3] else paint)
 		if kind in [1,3]:
@@ -315,13 +357,18 @@ func cabin():
 		for pair in [[a,b],[c,d]]:
 			stroke(pair[0],pair[1],.077,paint,0)
 		stroke(a,d,.049,TRIM)
-		stroke(b,c,.084,paint,0)
+		if not detail: stroke(b,c,.084,paint,0)
 		stroke(e,f.lerp(e,.92),.024,TRIM)
 		stroke(a,e,.061,TRIM)
 		stroke(d,h,.055,TRIM)
-		stroke(b,f,.076,paint,0)
-		stroke(c,g,.078,paint,0)
-		var rear_pillar=.17 if kind==0 else .115
+		stroke(b,f,.047 if detail else .076,paint,0)
+		stroke(c,g,.051 if detail else .078,paint,0)
+		if detail:
+			for edge in [[a,b],[c,d],[b,c]]:
+				stroke(edge[0]-SIDE*s*.016,edge[1]-SIDE*s*.016,.053,GRILLE)
+			stroke(a.lerp(b,.053)+SIDE*s*.037,b.lerp(a,.055)+SIDE*s*.037,.012,TRIM)
+			stroke(a+UP*.023,d+UP*.023,.027,TRIM)
+		var rear_pillar=.159 if kind==0 else (.175 if kind==2 else .11)
 		face(shell,d+SIDE*s*.006,c+SIDE*s*.006,c.lerp(b,rear_pillar)+SIDE*s*.006,d.lerp(a,rear_pillar)+SIDE*s*.006,paint,0,SIDE*s)
 		if kind!=2:
 			var divider=[.125,.054,.03,.127][kind]
@@ -329,13 +376,15 @@ func cabin():
 			if kind==1: stroke(a.lerp(d,.718),b.lerp(c,.779),.087,GRILLE)
 		else:
 			stroke(a.lerp(d,.61),b.lerp(c,.92),.075,TRIM)
-		# Slightly crowned roof with a longitudinal crease and a separate inset.
-		var roof_side=b.lerp(f,.13)+UP*.05
-		var roof_end=c.lerp(g,.13)+UP*.05
-		face(shell,b,roof_side,roof_end,c,paint,0,Vector3(s*.6,.8,0))
-		face(shell,roof_side,f+UP*.039,g+UP*.039,roof_end,paint,0,UP)
-		face(shell,b,f,f+UP*.039,roof_side,paint,0)
-		face(shell,c,g,g+UP*.039,roof_end,paint,0)
+		if detail: Coach.roof(self,b,f,g,c,s)
+		else:
+			# Slightly crowned roof with a longitudinal crease and a separate inset.
+			var roof_side=b.lerp(f,.13)+UP*.05
+			var roof_end=c.lerp(g,.13)+UP*.05
+			face(shell,b,roof_side,roof_end,c,paint,0,Vector3(s*.6,.8,0))
+			face(shell,roof_side,f+UP*.039,g+UP*.039,roof_end,paint,0,UP)
+			face(shell,b,f,f+UP*.039,roof_side,paint,0)
+			face(shell,c,g,g+UP*.039,roof_end,paint,0)
 		if not detail:
 			var tip=a+Vector3(s*.148,.137,.212)
 			box(tip,.211,.109,.124,paint,s*.17)
@@ -375,8 +424,6 @@ func cabin():
 	if detail:
 		box(Vector3(0,sill-.054,front+.18),1.52,.157,.42,GRILLE)
 		Coach.cockpit(self)
-		if kind in [0,1,2]:
-			box(Vector3(0,roof+.017,(back+top)*.5),top_w*1.25,.027,(back-top)*.626,GLASS)
 		if kind==3:
 			for i in range(-5,6):
 				box(Vector3(i*.131,1.138,1.677),.029,.026,1.421,TRIM)
@@ -387,7 +434,13 @@ func cabin():
 			box(Vector3(0,1.037,1.989),1.913,.049,.147,GRILLE)
 			box(Vector3(0,1.062,2.054),1.898,.023,.021,paint)
 		if kind==1:
-			box(Vector3(0,roof,2.),1.702,.058,.222,paint)
+			# A roof spoiler follows the top of the backlight.
+			for i in [-1.,1.]:
+				var top_edge=Vector3(i*.85,roof-.043,back+.025)
+				var foot=Vector3(0.,roof+.02,back+.074)
+				face(shell,foot,top_edge,top_edge+BACK*.244+UP*.019,foot+BACK*.199+UP*.02,paint,0,UP)
+				stroke(foot+BACK*.199,top_edge+BACK*.244,.036,TRIM)
+				stroke(top_edge,top_edge+BACK*.244,.036,paint,0)
 
 func plate(y,z,s):
 	box(Vector3(0,y,z),.553,.139,.028,GRILLE)
@@ -408,7 +461,8 @@ func ends():
 		var section=shape(end)
 		var x=section.x
 		var y=section.y
-		box(Vector3(0,floor_y+.041,end),x*1.954,.117,.075,TYRE)
+		if detail: Coach.valance(self,side,floor_y,x)
+		else: box(Vector3(0,floor_y+.041,end),x*1.954,.117,.075,TYRE)
 		if side<0:
 			var grille_height=[.214,.398,.158,.365][kind]
 			var gy=y-.148-grille_height*.48
@@ -446,11 +500,10 @@ func ends():
 			if detail:
 				if kind in [1,3]:
 					lens(s*x*.874,y-.226,end+side*.062,.086,.118,Color("ee8e2c") if front else RED,6 if front else 5,side)
-				stroke(Vector3(s*x*.917,y-.079,end+side*.032),Vector3(s*shape(end-side*.28).x,y+.036,end-side*.28),.035,tint,tag)
-				if front:
-					var fog=Vector3(s*x*.784,floor_y+.136,end-.044)
+				if front and kind in [1,3]:
+					var fog=Vector3(s*x*.784,floor_y+.136,end-.073)
 					box(fog,.219,.094,.035,TYRE)
-					lens(fog.x,fog.y,end-.068,.141,.029,WHITE,3,-1.)
+					lens(fog.x,fog.y,end-.102,.141,.029,WHITE,3,-1.)
 		if detail:
 			# Paired body-colour chevrons, not an actual manufacturer's badge.
 			for s in [-1,1]:
@@ -486,7 +539,7 @@ func signature():
 		var last=Vector3.ZERO
 		for row in profile:
 			var z=minf(cab[0],row[0])
-			var point=Vector3(s*shape(z).x*.71,shape(z).y+.033,z)
+			var point=Vector3(s*shape(z).x*(.68-.128*absf(z-nose)),shape(z).y+.044,z)
 			if not last.is_zero_approx():
 				stroke(last,point,.011,paint.darkened(.63),0)
 			last=point
@@ -495,25 +548,36 @@ func signature():
 		for sign_z in [-1,1]:
 			var p=sign_z*zmax
 			var edge=shape(p)
-			var q=p-sign_z*.184
-			var q2=p-sign_z*.346
+			var q=p-sign_z*.114
+			var q2=p-sign_z*.28
 			var a=Vector3(s*(edge.x+.004),edge.y-.079,p)
-			var b=Vector3(s*(shape(q).x+.014),shape(q).y-.083,q)
 			var c=Vector3(s*(shape(q2).x+.014),shape(q2).y-.071,q2)
 			var color=WHITE if sign_z<0 else RED
 			var tag=3 if sign_z<0 else 5
-			face(shell,a-UP*.044,a+UP*.049,b+UP*.028,b-UP*.032,GRILLE,4,SIDE*s)
-			face(shell,a+SIDE*s*.014,a+UP*.026+SIDE*s*.014,b+UP*.023+SIDE*s*.004,b+SIDE*s*.004,color,tag,SIDE*s)
-			face(shell,b,b+UP*.023,c+UP*.011,c,color,tag,SIDE*s)
+			var prev=a
+			for fraction in [.18,.42,.72,1.]:
+				var z1=lerpf(p,q,fraction)
+				var corner=shape(z1)
+				var edge_pt=Vector3(s*(corner.x*1.012),corner.y-.081,z1)
+				face(shell,prev-UP*.042,prev+UP*.038,edge_pt+UP*.038,edge_pt-UP*.042,GRILLE,4,SIDE*s)
+				stroke(prev+SIDE*s*.006,edge_pt+SIDE*s*.006,.021,color,tag)
+				prev=edge_pt
+			var beyond=q-sign_z*.136
+			var cap=Vector3(s*shape(beyond).x*1.021,shape(beyond).y-.081,beyond)
+			stroke(prev+SIDE*s*.006,cap,.018,color,tag)
+			stroke(cap,c+SIDE*s*.012,.014,color,tag)
 		# Recessed rocker panels. Three-dimensional splitters on the coupe;
 		# textured bed steps and tail lamps on the pickup.
 		if kind==2:
-			var x=s*.975
+			var x=s*1.001
 			var a=Vector3(x,.725,.813)
 			var b=Vector3(x,.355,.704)
-			var c=Vector3(x*.992,.403,.25)
-			var d=Vector3(x*.992,.674,.197)
+			var c=Vector3(x*.965,.403,.25)
+			var d=Vector3(x*.965,.674,.197)
 			face(shell,a,b,c,d,GRILLE,4,SIDE*s)
+			face(shell,c,d,d-SIDE*s*.079,c-SIDE*s*.041,TRIM,4,-BACK)
+			face(shell,a,d,d-SIDE*s*.079,a-SIDE*s*.062,paint,0,UP)
+			face(shell,b,c,c-SIDE*s*.041,b-SIDE*s*.062,paint,0,-UP)
 			stroke(a,b,.048,TRIM)
 			stroke(c,d,.029,paint,0)
 			for k in range(1,5):
@@ -530,8 +594,8 @@ func signature():
 			stroke(edge,edge+Vector3(s*.142,.025,.303),.045,GRILLE)
 			stroke(Vector3(s*.316,.182,tail+.046),Vector3(s*.307,.348,tail+.055),.044,TYRE)
 		elif kind==1:
-			var pos=Vector3(s*.577,.946,tail+.038)
-			box(pos,.133,.361,.057,GRILLE)
+			var pos=Vector3(s*.56,.84,tail+.035)
+			box(pos,.133,.308,.052,GRILLE)
 			for i in 3: lens(pos.x,.706+i*.064,tail+.074,.107,.041,RED,5,1.)
 			for j in 3:
 				var z=-.913+j*.071
@@ -550,11 +614,11 @@ func signature():
 		# Vary the location and proportions of the lower intakes by model.
 		if kind in [0,2]:
 			var yc=[.382,.0,.308,.0][kind]
-			var vent=Vector3(s*.613,yc,nose-.072)
-			box(vent,.253,.129,.022,GRILLE)
+			var vent=Vector3(s*.587,yc,nose-.056)
+			box(vent,.253,.129,.124,GRILLE)
 			for row in [-1,1]:
-				box(vent+Vector3(0,row*.022,-.016),.214,.01,.015,TRIM)
-			lens(vent.x,yc+.041,nose-.09,.201,.012,WHITE,3,-1.)
+				box(vent+Vector3(0,row*.022,-.065),.214,.01,.015,TRIM)
+			lens(vent.x,yc+.041,nose-.122,.201,.012,WHITE,3,-1.)
 	if kind==2:
 		box(Vector3(0,.177,nose-.065),1.649,.055,.137,TYRE)
 		box(Vector3(0,.348,tail+.018),1.473,.177,.04,TRIM)

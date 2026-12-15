@@ -51,10 +51,15 @@ void fragment() {
     vec3 light=vec3(0.);
     if (tag<.5) {
         float clean=smoothstep(.20,.54,pos.y);
-        col=mix(col*mix(.64,1.02,clean),sky,.075+.21*edge+.057*dome);
-        col*=.94+.061*dome+.094*bright;
-        metal=.32;
-        rough=.185+.22*(1.-clean);
+        // Clear coat picks up the sky and a narrow reflected street line.
+        float horizon=smoothstep(-.07,.07,ray.y+wave);
+        float ribbon=1.-smoothstep(.0,.095,abs(ray.y+wave-.21));
+        float clear=.058+.24*edge+.078*dome;
+        col=mix(col*mix(.55,1.01,clean),sky,clear);
+        col*=.85+.15*horizon+.135*bright;
+        col+=vec3(.08,.104,.134)*ribbon*(.3+edge);
+        metal=.35;
+        rough=.158+.24*(1.-clean);
     } else if (tag<1.5) {
         col=mix(col,sky,.164+.22*dome+.22*edge);
         metal=.25;
