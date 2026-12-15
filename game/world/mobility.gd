@@ -51,18 +51,53 @@ func lane_shift(width:float,dirflag:bool,lane:int)->float:
 func route_key(point:Vector2,kind:int)->Vector2i:
 	return key(point) if kind==0 else Vector2i((point/1.6).round())
 
-func register(a:Vector2,b:Vector2,w:float,kind:int,directed:bool,player:Vector2):
-	var k=route_key(a,kind)
-	if not graph[kind].has(k): graph[kind][k]=[]
-	var list:Array=graph[kind][k]
-	# Road geometry can straddle two cells; avoid doubling the navigation edge.
-	for edge in list:
-		if edge[0].distance_squared_to(a)<.03 and edge[1].distance_squared_to(b)<.03: return
-	var len2=a.distance_squared_to(b)
+# Topology does not change while the source cell is resident. Cache by
+# original row, keeping both the endpoint filter and the insertion order of
+# the graph. Agents may hold an old edge across an LOD swap.
+func segment(list:Array,a:Vector2,b:Vector2,w:float,kind:int,directed:bool):
+	var length_squared:=a.distance_squared_to(b)
+	list.append([kind,route_key(a,kind),[a,b,w,directed],length_squared])
+
+func expand(entry,a:Vector2,b:Vector2,w:float)->Array:
+	var list:=[]
+	if w<3.:
+		segment(list,a,b,w,1,false)
+		segment(list,b,a,w,1,false)
+		return list
+	var flag=direction_for(a,b,w)
+	if not flag: flag=entry.directed.get(Vector4(a.x,a.y,b.x,b.y),0)
+	if flag>=0: segment(list,a,b,w,0,flag!=0)
+	if flag<=0: segment(list,b,a,w,0,flag!=0)
+	if w<6.: return list
+	# On divided roads only the outer edge is a pavement.
+	var dir:=a.direction_to(b)
+	var n:=Vector2(-dir.y,dir.x)
+	var edge=(DividedRoad.WIDTH if flag!=0 else w)*.5+.87
+	for side in ([flag] if flag!=0 else [-1,1]):
+		var off=n*(side*edge)
+		segment(list,a+off,b+off,w,1,false)
+		segment(list,b+off,a+off,w,1,false)
+	return list
+
+func register(record:Array,player:Vector2):
+	var kind:int=record[0]
+	var k:Vector2i=record[1]
+	var r:Array=record[2]
+	var len2:float=record[3]
+	var a:Vector2=r[0]
+	var b:Vector2=r[1]
+	var lane_graph:Dictionary=graph[kind]
+	var list=lane_graph.get(k)
+	if list==null:
+		list=[]
+		lane_graph[k]=list
+	else:
+		# Road geometry can straddle two cells.
+		for edge in list:
+			if edge[0].distance_squared_to(a)<.03 and edge[1].distance_squared_to(b)<.03: return
 	if len2<.4: return
-	var r=[a,b,w,directed]
 	list.append(r)
-	if kind==0 and w>=8. and len2>17.*17. and a.distance_squared_to(player)<175.*175.: trunk_routes.append(r)
+	if kind==0 and r[2]>=8. and len2>17.*17. and a.distance_squared_to(player)<175.*175.: trunk_routes.append(r)
 	if len2>8.*8. and Geometry2D.get_closest_point_to_segment(player,a,b).distance_squared_to(player)<220.*220.:
 		routes[kind].append(r)
 
@@ -84,30 +119,18 @@ func collect(p):
 		# too far for ANY endpoint to reach 360 m (including rounding).
 		var outside:Vector2=(p-(Vector2(id)*256.+Vector2(128,128))).abs()-Vector2(128,128)
 		if outside.x>394. or outside.y>394.: continue
-		for row in entry.roads:
-			var a=Vector2(row[0],row[1])
-			var b=Vector2(row[2],row[3])
+		if not entry.has("edges"):
+			entry.edges=[]
+			entry.edges.resize(entry.roads.size())
+		var cache:Array=entry.edges
+		var source:Array=entry.roads
+		for i in source.size():
+			var row:Array=source[i]
+			var a:=Vector2(row[0],row[1])
+			var b:=Vector2(row[2],row[3])
 			if a.distance_squared_to(p)>360.*360. and b.distance_squared_to(p)>360.*360.: continue
-			var w:float=row[4]
-			if w<3.:
-				register(a,b,w,1,false,p)
-				register(b,a,w,1,false,p)
-				continue
-			var flag=direction_for(a,b,w)
-			if not flag: flag=entry.directed.get(Vector4(a.x,a.y,b.x,b.y),0)
-			if flag>=0: register(a,b,w,0,flag!=0,p)
-			if flag<=0: register(b,a,w,0,flag!=0,p)
-			if w<6.: continue
-			# Foot traffic uses the pavement edge, never vehicle centerlines.
-			# On a mapped divided road only the outer pavement is a sidewalk.
-			var dir=a.direction_to(b)
-			var n=Vector2(-dir.y,dir.x)
-			var sides=[flag] if flag!=0 else [-1,1]
-			var edge=(DividedRoad.WIDTH if flag!=0 else w)*.5+.87
-			for side in sides:
-				var off=n*(side*edge)
-				register(a+off,b+off,w,1,false,p)
-				register(b+off,a+off,w,1,false,p)
+			if cache[i]==null: cache[i]=expand(entry,a,b,row[4])
+			for record in cache[i]: register(record,p)
 
 func outgoing(point:Vector2,kind:int)->Array:
 	var k=route_key(point,kind)
