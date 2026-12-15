@@ -68,7 +68,7 @@ func update(g):
 		hide()
 		last_cell=Vector2i.MAX
 		return
-	if g.avatar.visible and not g.plane.active and not g.flying and not g.plane.pilot_fall.active:
+	if g.avatar.visible and not g.plane.active and not g.flying and not g.plane.pilot_fall.active and not g.seating.active:
 		if g.lift<.35:
 			var level:=ground(g,g.p)
 			g.avatar.position.y+=maxf(0.,level-g.lift)

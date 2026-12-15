@@ -95,8 +95,10 @@ static func build(district,b,bins:Dictionary)->void:
 		table(r,b,bins,x,0.)
 	# Two backless timber benches and one low lamp line frame the long strip.
 	for x in [-5.2,10.24,17.2]:
+		# Bench faces the central strip.
 		var z:=5.96 if x<0. else -5.98
 		for s in [-1.,1.]:
+			if s<0.: b.seat_line(point(r,x,z,.464),0. if z>0. else PI,3)
 			b.box(point(r,x+s*.76,z,.23),Vector3(.16,.31,.44),BLACK)
 			StreetSolids.put(bins,q(x+s*.76,z),.37)
 		for i in 5:

@@ -9,6 +9,7 @@ const BLUE=Color("237da1")
 const GOLD=Color("efad40")
 
 static func bench(b,p):
+	b.seat_line(p+Vector3(0.,.504,.059),PI,3)
 	for side in [-.83,.83]:
 		b.box(p+Vector3(side,.22,0),Vector3(.095,.44,.53),STEEL)
 		b.box(p+Vector3(side,.64,-.24),Vector3(.08,.6,.08),STEEL)
@@ -134,4 +135,6 @@ static func prop(key,mat):
 					b.box(Vector3((i*.3+3)*s,y*.5,0),Vector3(.31,y,5),Color("9eabae"))
 			b.box(Vector3(0,.62,1),Vector3(4,.08,.09),STEEL)
 			for x in [-1,1]: b.box(Vector3(x,.3,1),Vector3(.09,.6,.09),STEEL)
-	return b.mesh(mat)
+	var result=b.mesh(mat)
+	if result and b.seats.size(): result.set_meta(&"cushions",b.seats)
+	return result

@@ -147,6 +147,7 @@ static func loggia(f,x,w,h,pitch,levels,tint):
 	for v in [pitch,h-.131]: f.box(x,v,.54,w,.143,1.251,tint)
 
 static func bench(f,x,y):
+	f.b.seat_line(f.at(x,y+.59,.923),f.yaw+PI,3)
 	f.box(x,y+1.63,.122,1.765,1.086,.135,DARK)
 	f.panel(x,y+1.614,.205,1.648,.923,MILK)
 	for j in 4:

@@ -85,6 +85,7 @@ static func seat(b,region,bins,center:Vector2,r:float):
 		b.box(v(region,wp,.212),Vector3(.49,.38,.62),CONCRETE,-ANGLE-t)
 		b.box(v(region,wp,.421),Vector3(.615,.062,.18),WOOD,-ANGLE-t)
 		b.box(v(region,wp,.421)+Vector3(.208,0,0).rotated(Vector3.UP,-ANGLE-t),Vector3(.12,.06,.185),WOOD.lightened(.09),-ANGLE-t)
+		if i%3==1: b.seat_line(v(region,wp,.452),-ANGLE-t-PI*.5)
 		if i%2==0: StreetSolids.put(bins,wp,.34)
 
 static func lamp(b,region,bins,local:Vector2):
@@ -113,6 +114,7 @@ static func populate(district,b,bins):
 		var local=Vector2(-2.5+i*.12,-7.25-i*.74)
 		var wp=q(local.x,local.y)
 		var ht=.28+.24*i
+		b.seat_line(v(r,wp,ht+.058),PI-ANGLE,8,.72)
 		b.box(v(r,wp,ht*.5),Vector3(6.,ht,.69),CONCRETE,-ANGLE)
 		for slat in 3:
 			var pp=q(local.x,local.y+(slat-1)*.188)

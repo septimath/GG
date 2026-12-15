@@ -152,6 +152,7 @@ func wayfinding(s):
 	word(0,3.43,.103,s,.235,4.39,LAMP)
 
 func bench(x,z):
+	for i in 4: cushion(x+(i-1.5)*.68,.533,z-.077)
 	box(x,.46,z,2.85,.12,.66,WOOD,true)
 	for u in [-1,1]: box(x+u,.24,z,.13,.47,.59,INK)
 	for j in 6: box(x,.527,z-.27+j*.109,2.85,.012,.013,INK)
@@ -216,6 +217,7 @@ func food_court():
 			for s in [-1,1]:
 				for u in [-.61,.61]:
 					var cy=y-.33
+					cushion(x+u,cy+.0415,z+s*.798,PI if s<0 else 0.)
 					box(x+u,cy,z+s*.84,.49,.083,.45,swatch(i))
 					box(x+u,cy+.19,z+s*1.04,.49,.37,.08,swatch(i))
 					for a in [-1,1]:

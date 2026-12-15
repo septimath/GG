@@ -36,6 +36,7 @@ func available() -> bool:
 	return enabled and game.active and not game.ui.options.visible and not game.ui.transport_picker.visible and not game.ui.guide.visible and not game.ui.hud.get_node("Facade").visible
 
 func current_mode() -> int:
+	if game.seating.active: return 9
 	if game.plane.pilot_fall.active: return 8
 	if game.plane.active: return 4+game.plane.selected
 	if game.driving: return 3
@@ -75,7 +76,7 @@ func action_button(key:int,title:String,r:Rect2,hold:=false):
 	buttons.append({"key":key,"title":title,"rect":r,"hold":hold})
 
 func stick_count() -> int:
-	return 2 if mode in [4,5] else 1
+	return 0 if mode==9 else (2 if mode in [4,5] else 1)
 
 func place():
 	# Same stick centers, diameter, hit range and response as before.
@@ -84,6 +85,7 @@ func place():
 	var top:Array=[["Карта",KEY_M],["Вид",KEY_V],["Сесть" if mode in [1,2] else ("Вход" if mode==7 else "Выйти"),KEY_E]]
 	if mode==7: top.append(["FORT",KEY_J])
 	if mode==8: top.pop_back()
+	if mode==9: top[2][0]="Встать"
 	var hit_h:=maxf(44.,40.*unit)
 	var gap:=4.*unit
 	var utility_count:=top.size()
@@ -231,6 +233,7 @@ func _draw():
 		draw_circle(knob,22.*unit,INK,false,1.15*unit,true)
 		var labels=["Ход","Обзор"] if mode in [1,2,7] else (["Руль · газ","Обзор"] if mode==3 else (["Ход · сдвиг",""] if mode==6 else ["Тяга · курс","Нос · крен"]))
 		if mode==8: labels[0]="Курс · спуск"
+		if mode==9: labels[0]="Обзор"
 		centered(pt+Vector2(0.,68.)*unit,labels[i],roundi(11.*unit),INK)
 	var pressed_ids:=button_ids.values()
 	for i in buttons.size():

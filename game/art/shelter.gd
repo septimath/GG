@@ -40,6 +40,7 @@ static func draw(b):
 		f.panel(-.792,y,-.499,.19,.059,Color("216696") if k%3 else Color("e88427"))
 		f.panel(-.46,y,-.499,.352,.022,STEEL)
 		f.panel(-.473,y-.042,-.499,.329,.016,SILVER)
+	b.seat_line(Vector3(.9,.5405,-.254),PI,3,.601)
 	# Perforated seat on two dark legs. Keep the open curb unobstructed.
 	for sign_ in [-1,1]:
 		f.box(.9+sign_*.743,.257,-.365,.103,.514,.424,STEEL)

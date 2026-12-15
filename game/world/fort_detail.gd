@@ -154,6 +154,7 @@ func posters(start,count):
 	var center=start+(count-1)*.785
 	var w=count*1.57
 	for j in 4:
+		if j==0: b.seat_line(at(center,.651,.64),yaw+PI,maxi(1,int(w/.71)),.71)
 		box(center,.61,.41+j*.13,w,.081,.099,FRAME)
 	for u in [center-w*.46,center,center+w*.46]:
 		box(u,.31,.61,.11,.61,.43,REVEAL)

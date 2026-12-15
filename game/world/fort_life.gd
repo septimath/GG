@@ -23,6 +23,7 @@ static func assign(m,person,i):
 		var k=DINERS.find(i)
 		if k>=m.seats.size(): return
 		var chair=m.seats[k]
+		if m.reserved_level==1 and m.reserved.distance_squared_to(chair[0])<.34: return
 		person.role="eat"
 		person.level=1
 		person.pos=chair[0]

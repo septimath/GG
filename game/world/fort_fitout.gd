@@ -39,6 +39,10 @@ func face(x,z,angle=0.):
 func at(x,y,z):
 	return origin+right*x+Vector3.UP*y+out*z
 
+func cushion(x:float,y:float,z:float,facing:=0.):
+	var pos:Vector3=at(x,y,z)
+	hall.cushions[level].append(Vector4(pos.x,pos.y-level*HEIGHT,pos.z,turn+facing))
+
 func block(x,z,w,d):
 	var c=at(x,0,z)
 	var size=Vector2(w,d) if absf(right.x)>.5 else Vector2(d,w)
@@ -192,6 +196,7 @@ func cinema(w,d):
 			for seat in 6:
 				var x=u+(seat-2.5)*1.17
 				var z=-lobby-6.-row*3.45
+				cushion(x,.65,z-.067)
 				box(x,.38,z,.84,.54,.85,Color("892c44"))
 				box(x,.84,z+.34,.86,.99,.22,Color("652139"))
 			block(u,-lobby-6.-row*3.45,6.8,.92)

@@ -137,10 +137,18 @@ func populate(id,entry,data,layer:Dictionary={},streets=null):
 		if key in ["light","bus_stop"]:
 			for pose in groups[key]: StreetSolids.fixture(entry.solids,key,pose)
 		if not props.has(key): props[key]=Street.prop(key,mat)
+		if props[key].has_meta(&"cushions"):
+			var row:PackedVector4Array=props[key].get_meta(&"cushions")
+			for pose:Transform3D in groups[key]:
+				var angle:=atan2(pose.basis.z.x,pose.basis.z.z)
+				for seat in row:
+					b.seat_line(pose*Vector3(seat.x,seat.y,seat.z),angle+seat.w)
 		var node=Models.instances(parent,props[key],groups[key])
 		if key=="shelter_glass": node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visibility_range_end=240
 		node.visibility_range_end_margin=24
+	entry.get_or_add("seats",PackedVector4Array())
+	entry.seats.append_array(b.seats)
 	b.support.finish(entry,b.attach(parent,mat))
 
 # Paving follows the DEM. Subdivision prevents the forecourts cutting through slopes.

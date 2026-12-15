@@ -21,7 +21,10 @@ var side=1
 var progress=0.
 var travel=0.
 var units=[]
-var seats=[]
+var seats=[] # preferred by diners
+var cushions=[PackedVector4Array(),PackedVector4Array()]
+var reserved=Vector2.INF
+var reserved_level=-1
 var counters=[]
 var belts=[]
 var finish_material
@@ -230,7 +233,7 @@ func camera_limit(eye,desired):
 	for i in range(1,23):
 		var p=start.lerp(finish,i/22.)
 		if p.y<elevation+.32 or p.y>elevation+4.04: break
-		if not ride and blocked(Vector2(p.x,p.z),level,.19): break
+		if not ride and blocked(Vector2(p.x,p.z),level,.19) and (reserved_level<0 or p.distance_to(start)>1.26): break
 		if ride and (absf(p.z-pos.y)>1.77 or p.y>H-.12 and absf(p.x)>34.): break
 		previous=to_global(p)
 	return previous

@@ -11,6 +11,7 @@ var tint := Color.WHITE
 var stride := 0.
 const Support=preload("res://world/walk_surface.gd")
 var support:Support
+var seats:=PackedVector4Array()
 var paving # Only set for near buildings with handmade school/chapel aprons.
 
 func _init():
@@ -90,6 +91,14 @@ func box(p:Vector3,size:Vector3,col:Color,yaw:=0.0,lit:=false):
 	quad(d-y,a-y,a+y,d+y,-x.normalized())
 	quad(a+y,b+y,c+y,d+y,Vector3.UP)
 	quad(d-y,c-y,b-y,a-y,Vector3.DOWN)
+
+# Cushion centre in the same coordinates as the authored furniture.
+# Forward is local -Z. A row marker has no rendering or physics instances.
+func seat_line(cushion:Vector3,yaw:float,places:=1,gap:=.687):
+	var step:=Vector3.RIGHT.rotated(Vector3.UP,yaw)*gap
+	for i in places:
+		var p:=cushion+step*(i-(places-1)*.5)
+		seats.append(Vector4(p.x,p.y,p.z,yaw))
 
 func mesh(mat):
 	if not count: return null

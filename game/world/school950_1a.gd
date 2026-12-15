@@ -86,6 +86,7 @@ static func apply(b,entry:Dictionary,polys:Array,region,edits:Dictionary,distant
 			var point:=Vector2(-937.4+side*6.35,1120.3)
 			var bench=F.new(b,region.point(point),.03)
 			var slat:=Color("9d6542") if side<0. else Color("343c48")
+			b.seat_line(bench.at(0.,.523,.061),bench.yaw+PI,3,.595)
 			for x in [-.79,.79]: bench.box(x,.25,0.,.18,.47,.49,Color("c7cac4"))
 			for k in 3:
 				bench.box(0.,.49,-.16+k*.13,1.86,.066,.11,slat)

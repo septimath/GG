@@ -367,6 +367,8 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 	if distant and skyline: skyline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not distant:
 		if not await spending.checkpoint(): return
+		entry.seats=buildings.seats
+		entry.seats.append_array(entry.detail.seats)
 		var kit=entry.detail.attach(node,mat)
 		entry.erase("detail")
 		if kit:

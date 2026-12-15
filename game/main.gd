@@ -4,6 +4,7 @@ const Surface=preload("res://world/walk_surface.gd")
 const Region=preload("res://world/region.gd")
 const Models=preload("res://art/models.gd")
 const Walks=preload("res://world/walks.gd")
+var seating=preload("res://world/seating.gd").new()
 var contacts=preload("res://world/ground_contact.gd").new()
 var lawn=preload("res://world/lawn.gd").new()
 var mall=preload("res://world/fort_walk.gd").new()
@@ -290,6 +291,7 @@ func release():
 
 func enter(pos,route:=""):
 	discard_walk()
+	seating.reset(self)
 	helipad={}
 	mall.requested=route
 	plane.pilot_fall.cancel()
@@ -555,16 +557,25 @@ func reset_car():
 
 func interact():
 	if plane.pilot_fall.active: return
+	if seating.active:
+		seating.stand(self)
+		return
 	if plane.active:
 		plane.exit_here(self)
 	elif driving:
 		vehicle()
-	elif mall.active or (not flying and lift<.5 and mall.nearby(p,9.)>=0):
-		mall.interact(self)
+	elif mall.active:
+		if not seating.sit(self,seating.closest(self)): mall.interact(self)
 	elif not flying and plane.can_board(self):
 		plane.board(self)
 	elif drivetrain.can_board(self):
 		vehicle()
+	elif seating.sit(self,seating.closest(self)):
+		return
+	elif not flying and lift<.5 and mall.nearby(p,9.)>=0:
+		mall.interact(self)
+	elif seating.closest(self,true).is_finite():
+		tell("Место занято")
 	else:
 		transport("choose")
 
@@ -718,6 +729,9 @@ func command(k:int):
 		interact()
 		get_viewport().set_input_as_handled()
 		return
+	if seating.active and k in [KEY_B,KEY_F,KEY_G,KEY_C,KEY_SPACE]:
+		tell("E  встать")
+		return
 	if mall.active and k in [KEY_B,KEY_F,KEY_G,KEY_C,KEY_SPACE]:
 		tell("Внутри FORT доступна пешая прогулка   ·   V камера")
 		return
@@ -764,6 +778,7 @@ func _unhandled_input(e):
 		pitch=clampf(pitch-e.relative.y*.0027,-1.42,1.42)
 
 func walk(dt):
+	if seating.active: return
 	if plane.pilot_fall.active:
 		plane.pilot_fall.step(self,dt)
 		return
@@ -823,6 +838,7 @@ func drive(dt):
 func camera():
 	var point=region.point(p,lift)
 	if mall.active: point.y=mall.position.y+mall.elevation+.029
+	if seating.active or seating.mix_pose>0.: point=seating.feet(self)
 	sky.flakes.position=point+Vector3(0,10,0)
 	sky.rain.position=point+Vector3(0,12,0)
 	avatar.visible=third and not driving and not plane.active
@@ -841,7 +857,7 @@ func camera():
 	if plane.active: plane.camera(self);return
 	cam.rotation=Vector3(pitch,yaw,0)
 	var back=cam.basis.z
-	cam.position=point+Vector3.UP*1.67
+	cam.position=point+Vector3.UP*(1.67-.41*seating.mix_pose)
 	if driving:
 		road_camera.update(self,minf(get_process_delta_time(),.085))
 	elif mall.active:
@@ -926,6 +942,7 @@ func _process(delta):
 			else: walk(dt)
 		car_incident.tick(self,dt)
 		pose(before,dt)
+		seating.update(self,dt)
 		if mall.active: mall.animate(dt,self)
 		else: traffic.tick(p,dt)
 	camera()
@@ -949,7 +966,9 @@ func _process(delta):
 	if ready_ms>=0 and now-last_stats>400:
 		last_stats=now
 		var name_="Авто" if driving else ("Полёт" if flying else "Прогулка")
-		if plane.pilot_fall.jump: name_=("Парашют" if plane.pilot_fall.inflate>.1 else "Спуск")+"  %d м"%roundi(plane.pilot_fall.clearance)
+		if seating.active: name_="Сидя  ·  E встать"
+		elif seating.closest(self).is_finite() and not (drivetrain.can_board(self) or plane.can_board(self)): name_="E  сесть"
+		elif plane.pilot_fall.jump: name_=("Парашют" if plane.pilot_fall.inflate>.1 else "Спуск")+"  %d м"%roundi(plane.pilot_fall.clearance)
 		elif plane.active: name_=plane.NAMES[plane.selected]
 		elif mall.active: name_="FORT   /   "+("Эскалатор" if mall.ride else "Этаж 0"+str(mall.level+1))
 		elif not flying and not driving and lift<.5 and mall.nearby(p,9.)>=0: name_="FORT   ·   E войти"

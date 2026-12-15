@@ -156,6 +156,7 @@ func bars():
 			for x in [-4.25,-3.78]: box(x,.229,z+s*.75,.086,.466,.086,DARK)
 			box(-4.015,.43,z+s*.75,.612,.064,.071,RED)
 		for i in 4: box(-4.22+i*.14,.472,z,.129,.044,1.92,WOOD)
+		b.seat_line(at(-4.015,.494,z),yaw-PI*.5,3,.603)
 		solid(-4.015,z,.58,1.92,"park-fitness-bench",.5)
 	var sign=pos(-2.4,10.54)
 	park.instance("light",pos(-4.7,10.44))

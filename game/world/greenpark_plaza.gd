@@ -60,6 +60,7 @@ static func plaza(district,b,entry)->void:
 			for leg in [-1.,1.]:
 				b.box(point(region,x+leg*.77,z,.241),Vector3(.22,.45,.56),DARK,AXIS)
 				StreetSolids.put(bins,q(x+leg*.62,z),.39)
+			b.seat_line(point(region,x,z,.489),AXIS+(0. if side>0. else PI),3)
 			for slat in 5:
 				b.box(point(region,x,z+(slat-2)*.13,.457),Vector3(2.18,.063,.117),WOOD.lightened(slat*.026),AXIS)
 	# The north side has paired simple black promenade lights.
@@ -74,6 +75,7 @@ static func plaza(district,b,entry)->void:
 		var ht=.26+.17*step_id
 		var z=9.29+step_id*.7
 		for x in [-11.,10.]:
+			b.seat_line(point(region,x,z,ht+.052),AXIS,10,.714)
 			b.box(point(region,x,z,ht*.5),Vector3(7.4,ht,.65),STONE[3],AXIS)
 			for slat in 4:
 				b.box(point(region,x,z+(slat-1.5)*.139,ht+.026),Vector3(7.32,.052,.127),WOOD,AXIS)
