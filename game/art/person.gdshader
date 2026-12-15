@@ -11,6 +11,7 @@ uniform float winter;
 uniform float falling;
 uniform float canopy;
 uniform float fold;
+uniform float punch;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 dye;
 uniform float style;
@@ -34,7 +35,7 @@ void vertex(){
 	float side=sign(UV2.y);
 	float swing=sin(phase)*side;
 	float bend=cos(phase)*side;
-	float roll=.064*sin(phase)*moving;
+	float roll=.064*sin(phase)*moving+.31*punch;
 	float torso=.116*run*moving;
 	// At full stride the pelvis is lower than over the planted foot. The
 	// shorter ground-contact phase of a run includes a brief aerial interval.
@@ -80,6 +81,8 @@ void vertex(){
 			float reach=side>0.?.16*gesture:smoothstep(.60,.98,gesture);
 			arm=mix(arm,2.38+.056*side*sin(phase),canopy);
 			elbow=mix(elbow,1.087,canopy);
+			arm=mix(arm,side>0.?1.52:.61,punch);
+			elbow=mix(elbow,side>0.?.087:1.39,punch);
 			arm=mix(arm,.56+side*.26,fold);
 			elbow=mix(elbow,.71-side*.14,fold);
 			arm=mix(arm,.31+.24*reach,sitting);
@@ -91,7 +94,7 @@ void vertex(){
 			elbow=mix(elbow,.58,piloting);
 			// Smooth wrist roll and curl at the fingertips, before elbow rotation.
 			float fingers=1.-smoothstep(.705,.827,VERTEX.y);
-			float grasp=clamp(.1+.18*run+.16*gesture+.54*piloting,0.,.94);
+			float grasp=clamp(.1+.18*run+.16*gesture+.54*piloting+.93*punch,0.,.99);
 			mat2 wrist=rot(side*(.072*breath-.234*grasp)*(1.-smoothstep(.804,.92,VERTEX.y)));
 			VERTEX.xy=wrist*(VERTEX.xy-vec2(side*.266,.87))+vec2(side*.266,.87);
 			NORMAL.xy=wrist*NORMAL.xy;

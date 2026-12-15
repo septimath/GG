@@ -4,6 +4,7 @@ const Surface=preload("res://world/walk_surface.gd")
 const Region=preload("res://world/region.gd")
 const Models=preload("res://art/models.gd")
 const Walks=preload("res://world/walks.gd")
+var hand_action=preload("res://world/hand_action.gd").new()
 var seating=preload("res://world/seating.gd").new()
 var contacts=preload("res://world/ground_contact.gd").new()
 var lawn=preload("res://world/lawn.gd").new()
@@ -291,6 +292,7 @@ func release():
 
 func enter(pos,route:=""):
 	discard_walk()
+	hand_action.cancel(self)
 	seating.reset(self)
 	helipad={}
 	mall.requested=route
@@ -342,6 +344,7 @@ func refresh():
 	city.update_area(p)
 
 func show_map():
+	hand_action.cancel(self)
 	if not active: return
 	set_photo_loading(false)
 	# Freeze simulation and the 3D pass, but keep the scene and network alive.
@@ -394,6 +397,7 @@ func discard_walk():
 	city.reset()
 
 func menu(on):
+	if on: hand_action.cancel(self)
 	if on: set_photo_loading(false)
 	print("EW SETTINGS MENU ",on)
 	if ui.guide.visible: ui.guide.toggle()
@@ -556,6 +560,7 @@ func reset_car():
 	return true
 
 func interact():
+	hand_action.cancel(self)
 	if plane.pilot_fall.active: return
 	if seating.active:
 		seating.stand(self)
@@ -580,6 +585,7 @@ func interact():
 		transport("choose")
 
 func transport(kind:String):
+	hand_action.cancel(self)
 	if kind=="air" and plane.coasting:
 		tell("Дождитесь посадки самолёта")
 		return
@@ -725,6 +731,9 @@ func command(k:int):
 		get_viewport().set_input_as_handled()
 		return
 	if ui.options.visible or ui.hud.get_node("Facade").visible: return
+	if k==hand_action.TOUCH:
+		hand_action.start(self)
+		return
 	if k==KEY_E:
 		interact()
 		get_viewport().set_input_as_handled()
@@ -773,6 +782,7 @@ func _unhandled_input(e):
 	if not active or ui.guide.visible or ui.options.visible or ui.transport_picker.visible or ui.hud.get_node("Facade").visible: return
 	if e is InputEventMouseButton and e.pressed and e.button_index==1 and not DisplayServer.is_touchscreen_available():
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+		if not ui.touch_control.enabled: hand_action.start(self)
 	if (e is InputEventMouseMotion and (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or (not ui.touch_control.enabled and e.button_mask&1))) or (e is InputEventScreenDrag and not ui.touch_control.enabled):
 		yaw-=e.relative.x*.0027
 		pitch=clampf(pitch-e.relative.y*.0027,-1.42,1.42)
@@ -943,6 +953,7 @@ func _process(delta):
 		car_incident.tick(self,dt)
 		pose(before,dt)
 		seating.update(self,dt)
+		hand_action.update(self,dt)
 		if mall.active: mall.animate(dt,self)
 		else: traffic.tick(p,dt)
 	camera()

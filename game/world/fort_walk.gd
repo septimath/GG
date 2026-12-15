@@ -275,6 +275,21 @@ func visitors(dt):
 		var body=person.body
 		body.visible=person.level==level or ride!=0 or absf(person.pos.y+17.)<7.
 		if person.role in ["eat","serve"]: continue
+		if person.get("flee",0.)>0.:
+			person.flee=maxf(0.,person.flee-dt)
+			var away:Vector2=person.away
+			for angle in [0.,.72,-.72,1.53,-1.53]:
+				var step:=away.rotated(angle)
+				var q:Vector2=person.pos+step*dt*(1.83 if person.flee>2.18 else 3.62)
+				if not blocked(q,person.level,.54):
+					person.away=step
+					person.pos=q
+					break
+			if person.flee<2.18: body.rotation.y=rotate_toward(body.rotation.y,atan2(-away.x,-away.y),dt*6.4)
+			person.phase+=dt*8.46
+			Person.drive(body,person.phase,1.,smoothstep(0.,.5,person.flee))
+			body.position=Vector3(person.pos.x,person.level*H+.03,person.pos.y)
+			continue
 		if person.pause>0.:
 			person.pause-=dt
 			Person.drive(body,person.phase,0.)

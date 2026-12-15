@@ -57,6 +57,35 @@ func run():
 		height=maxf(height,h)
 		if h<0.: check(false,"below pavement")
 	check(height>.4 and not a.has("impact") and a.recovered>0. and a.flee>0.,"short fall and protected recovery")
+	var action=g.hand_action
+	g.p=a.pos+Vector2.DOWN
+	g.yaw=0.
+	g.vertical=0.
+	g.lift=0.
+	a.flee=0.
+	a.recovered=0.
+	var mouse=InputEventMouseButton.new()
+	mouse.button_index=MOUSE_BUTTON_LEFT
+	mouse.pressed=true
+	g.menu(true)
+	g._unhandled_input(mouse)
+	check(action.elapsed==action.RESET,"menu guard")
+	g.menu(false)
+	g._unhandled_input(mouse)
+	action.update(g,.09)
+	check(action.landed==0 and action.strike>0. and action.hand.visible,"wind-up")
+	action.update(g,.08)
+	check(action.landed==1 and a.flee>1. and a.recoil>0.,"single close reaction")
+	g._unhandled_input(mouse)
+	check(action.elapsed>.1,"recovery window")
+	action.update(g,.62)
+	g.p=a.pos+Vector2.DOWN*3.
+	a.flee=0.
+	g.command(action.TOUCH)
+	action.update(g,.19)
+	check(action.landed==1 and action.strike>.9,"mobile gesture and reach")
+	g.show_map()
+	check(action.elapsed==action.RESET and not action.hand.visible,"cancel at map")
 	print("EW WALKERS ",samples," max m/s ",peak," peak rad/s ",turn," rise ",height," failures=",failed)
 	g.queue_free()
 	await process_frame

@@ -101,7 +101,7 @@ func place():
 	match mode:
 		1:
 			left=[["Авто",KEY_G],["Авиа",KEY_B],["Полёт",KEY_F]]
-			right=[["Прыжок",KEY_SPACE],["Бег",KEY_SHIFT,true]]
+			right=[["Прыжок",KEY_SPACE],["Бег",KEY_SHIFT,true],["Удар",game.hand_action.TOUCH]]
 		2:
 			left=[["На землю",KEY_F]]
 			right=[["Выше",KEY_SPACE,true],["Ниже",KEY_SHIFT,true],["Ускор.",KEY_CTRL,true]]
@@ -117,7 +117,7 @@ func place():
 			left=[["Посадка",KEY_L],["Висеть",KEY_X]]
 			right=[["Выше",KEY_W,true],["Ниже",KEY_S,true],["Вправо",KEY_D,true],["Влево",KEY_A,true]]
 		7:
-			right=[["Бег",KEY_SHIFT,true]]
+			right=[["Бег",KEY_SHIFT,true],["Удар",game.hand_action.TOUCH]]
 	for i in 2:
 		var group:Array=left if i==0 else right
 		var bw:=maxf(48.,62.*unit)
