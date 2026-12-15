@@ -11,6 +11,7 @@ var stack:VBoxContainer
 var heading:Label
 var subtitle:Label
 var shortcuts:Label
+var choices:=GridContainer.new()
 var rows:Array[Button]=[]
 var choose_button:Button
 var size_now:=Vector2.ZERO
@@ -30,8 +31,12 @@ func setup(interface_ui) -> void:
 	heading=ui.label(stack,"",27,ui.PAPER)
 	subtitle=ui.label(stack,"",14,ui.MUTED)
 	subtitle.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	choices.add_theme_constant_override("h_separation",6)
+	choices.add_theme_constant_override("v_separation",7)
+	stack.add_child(choices)
 	for i in CARS.size():
-		var row:Button=ui.button(stack,"",pick.bind(i))
+		var row:Button=ui.button(choices,"",pick.bind(i))
+		row.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		row.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		row.custom_minimum_size.y=43.
 		rows.append(row)
@@ -83,7 +88,7 @@ func redraw_rows() -> void:
 		row.visible=i<names.size()
 		if not row.visible: continue
 		row.text="%02d   %s"%[i+1,names[i]]
-		if notes[i]!="": row.text+="   /   "+notes[i]
+		if notes[i]!="" and choices.columns==1: row.text+="   /   "+notes[i]
 		row.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		if i==selection: row.text=("•  " if ui.touch_control.enabled else "✓  ")+row.text
 
@@ -127,8 +132,13 @@ func _relayout() -> void:
 	# A fixed outer viewport avoids a wrap/scrollbar feedback loop when
 	# the subtitle or shortcut line wraps on a small screen.
 	var h:=minf(234.+50.*count+(42. if size_now.x<410. else 0.),size_now.y-22.)
+	var columns:=2 if kind=="car" and size_now.y<560. and size_now.x>=535. else 1
+	if choices.columns!=columns:
+		choices.columns=columns
+		if count>0: redraw_rows()
 	if ui.touch_control.enabled:
 		var compact:=size_now.y<480.
+		choices.add_theme_constant_override("v_separation",5 if compact else 7)
 		stack.add_theme_constant_override("separation",5 if compact else 7)
 		heading.add_theme_font_size_override("font_size",23 if compact else 27)
 		for row in rows: row.custom_minimum_size.y=41. if compact else 46.
