@@ -260,7 +260,9 @@ func consume(message,now:float) -> void:
 			var other=String(message.get("id",""))
 			if not peers.has(other): return
 			var sample=decode_state(message.get("state"))
-			if not sample.is_empty(): peers[other].ingest(sample,now)
+			if not sample.is_empty():
+				peers[other].ingest(sample,now)
+				if sample.mode=="walk" and sample.model==2: game.seating.reconcile(game,peers[other])
 		"impact":
 			if message.get("target")==id: incoming_impact(String(message.get("id","")),now)
 

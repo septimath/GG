@@ -43,7 +43,23 @@ func try_row(g,row:PackedVector4Array,label:String)->bool:
 			g.show_map()
 			g.resume_from_map()
 			check(seats.active and g.p.distance_to(Vector2(goal.x,goal.z))<.01,label+" map keeps seat")
-			g.command(KEY_E)
+			if label=="outside":
+				var online=g.online
+				online.consume({"type":"status","phase":"connected","code":"1691","id":"b"},1.)
+				online.consume({"type":"peer_join","id":"a","nick":"Guest"},1.)
+				var claim={"mode":"walk","model":2,"space":0,"x":goal.x,"y":goal.y,"z":goal.z,"yaw":0,"roll":0,"pitch":0,"speed":0}
+				var peer=online.peers.a
+				var instant:=Time.get_ticks_msec()*.001
+				peer.ingest(online.decode_state(claim),instant)
+				online.id="0"
+				seats.reconcile(g,peer)
+				check(seats.active,"lower id keeps contested seat")
+				online.id="b"
+				online.consume({"type":"snapshot","id":"a","state":claim},instant)
+				check(not seats.active,"higher id vacates contested seat")
+				online.clear_session()
+			else:
+				g.command(KEY_E)
 			check(not seats.active and g.p.distance_to(old)<2.2,label+" stand nearby")
 			check(not (m.blocked(m.pos,m.level) if m.active else g.city.obstacle(g.p)),label+" free stand")
 			seats.update(g,.45)
