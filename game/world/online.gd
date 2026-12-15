@@ -2,6 +2,7 @@ extends Node3D
 ## Ephemeral co-op. No game logic relies on the connection in Singleplayer.
 
 const PeerView=preload("res://world/online_peer.gd")
+var channel=preload("res://world/vehicle_channel.gd").new()
 const SEND_INTERVAL=.105
 const MAX_PLAYERS=6
 const AIR_TOLERANCE=5.4
@@ -82,7 +83,8 @@ func space_id() -> int:
 func player_position() -> Vector3:
 	if not game.active: return game.region.point(game.p)
 	if game.plane.active: return game.plane.position
-	if game.driving: return game.region.point(game.car_pos,.115)
+	if game.driving: return game.car.position
+	if game.seating.active: return game.seating.world(game,game.seating.seat)
 	var pos:Vector3=game.region.point(game.p,game.lift)
 	if game.mall.active: pos.y=game.mall.position.y+game.mall.elevation+.029
 	return pos
@@ -111,6 +113,16 @@ func local_sample(now:float) -> Dictionary:
 			speed=absf(game.speed)
 		elif last_mode=="walk" and now-last_sample>.02:
 			speed=clampf(Vector2(p.x-last_position.x,p.z-last_position.z).length()/(now-last_sample),0.,25.)
+	if mode=="walk":
+		if game.plane.pilot_fall.active:
+			model=1
+			direction.x=game.plane.pilot_fall.inflate
+			direction.z=game.plane.pilot_fall.bank
+		elif game.seating.active: model=2
+		elif game.hand_action.strike>.035:
+			model=3
+			direction.x=game.hand_action.strike
+	if mode=="car": boost=game.drivetrain.nitro
 	var jump:=mode!=last_mode or p.distance_to(last_position)>52.
 	if jump and mode=="walk": speed=0.
 	last_sample=now
@@ -132,6 +144,9 @@ static func decode_state(candidate) -> Dictionary:
 	var mode=candidate.get("mode")
 	if not (mode is String) or mode not in ["walk","car","air","hidden"]: return {}
 	if result.model<0 or result.model>3 or result.model!=floorf(result.model) or (mode=="air" and result.model>2): return {}
+	if mode=="car" and candidate.get("airborne",false)==true:
+		result.model+=4
+		if result.model>6: return {}
 	result.mode=mode
 	result.teleport=candidate.get("teleport",false)==true
 	result.airborne=candidate.get("airborne",false)==true
@@ -263,7 +278,7 @@ func _process(dt:float) -> void:
 	collisions(now)
 	if now>=next_send:
 		next_send=now+SEND_INTERVAL
-		bridge.publish(JSON.stringify(local_sample(now)))
+		bridge.publish(JSON.stringify(channel.next(self,now)))
 	if now>=next_roster:
 		next_roster=now+.32
 		roster(p,now)

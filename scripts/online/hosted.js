@@ -15,6 +15,8 @@
   const V = 1, ID = /^[a-f0-9-]{36}$/, ROOM = /^[1-9][0-9]{3}$/;
   let session = null, events = [], snapshots = new Map();
   const now = () => performance.now();
+  const slot=(id,s)=>["car","air"].includes(s?.mode)&&s.space>0?id+"/"+s.mode:id;
+  const forget=id=>{snapshots.delete(id);snapshots.delete(id+"/air");snapshots.delete(id+"/car");};
   const push = event => { if (events.length >= 96) events.shift(); events.push(event); };
   const status = (phase, message) => push({type:"status",phase,message});
   function send(s, value) {
@@ -86,9 +88,9 @@
       if (m.type==="peer_join" && typeof m.nick==="string" && s.peers.size<5 && !s.peers.has(m.id)) {
         s.peers.add(m.id);s.lastRaw="";push(m);
       } else if (m.type==="peer_leave" && s.peers.delete(m.id)) {
-        snapshots.delete(m.id);push(m);
+        forget(m.id);push(m);
       } else if (m.type==="snapshot" && s.peers.has(m.id)) {
-        snapshots.set(m.id,m);
+        snapshots.set(slot(m.id,m.state),m);
       } else if (m.type==="impact" && m.target===s.id && s.peers.has(m.id)) {
         push(m);
       }

@@ -3,6 +3,8 @@
   "use strict";
   const V=1, PREFIX="earthwalk-svao-v1-room-", MAX=6, TTL=20_000, LINK_TTL=60_000;
   let session=null, events=[], snapshots=new Map();
+  const slot=(id,s)=>["car","air"].includes(s?.mode)&&s.space>0?id+"/"+s.mode:id;
+  const forget=id=>{snapshots.delete(id);snapshots.delete(id+"/air");snapshots.delete(id+"/car");};
   const push=e=>{if(events.length>=128)events.shift(); events.push(e);};
   const status=(phase,info={})=>push({type:"status",phase,...info});
   const now=()=>performance.now();
@@ -48,7 +50,7 @@
   }
   function remove(s,id) {
     if(!s.names.delete(id))return;
-    snapshots.delete(id); s.states.delete(id);
+    forget(id); s.states.delete(id);
     push({type:"peer_leave",id});
   }
   function remember(s,id,raw) {
@@ -93,7 +95,7 @@
         const state=clean(m.state);
         if(!state)return;
         link.lastState=time;
-        s.states.set(id,state); snapshots.set(id,{type:"snapshot",id,state});
+        s.states.set(id,state); snapshots.set(slot(id,state),{type:"snapshot",id,state});
         broadcast(s,"state",{id,state},id);
       }else if(m.t==="impact"&&time-link.lastHit>=1000){
         link.lastHit=time; impact(s,id,m.target);
@@ -113,7 +115,7 @@
     else if(m.t==="gone"&&validId(m.id))remove(s,m.id);
     else if(m.t==="state"&&s.names.has(m.id)){
       const state=clean(m.state);
-      if(state)snapshots.set(m.id,{type:"snapshot",id:m.id,state});
+      if(state)snapshots.set(slot(m.id,state),{type:"snapshot",id:m.id,state});
     }else if(m.t==="impact"&&m.target===s.id&&s.names.has(m.id)){
       push({type:"impact",id:m.id,target:s.id});
     }

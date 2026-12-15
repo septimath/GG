@@ -1,5 +1,11 @@
 extends Node3D
 
+const Chute=preload("res://art/parachute.gd")
+var props=preload("res://world/peer_vehicles.gd").new()
+var wing:MeshInstance3D
+var seated:=0.
+var steering:=0.
+var previous_yaw:=0.
 const Models=preload("res://art/models.gd")
 const Vehicle=preload("res://art/vehicle_pack.gd")
 const Biplane=preload("res://art/biplane.gd")
@@ -30,6 +36,9 @@ var gait_blend:=0.
 
 func configure(g,id:String,nick:String) -> void:
 	game=g
+	add_child(props)
+	props.top_level=true
+	props.transform=Transform3D.IDENTITY
 	remote_id=id
 	nickname=nick
 	var index=posmod(id.hash(),PALETTE.size())
@@ -47,6 +56,18 @@ func configure(g,id:String,nick:String) -> void:
 	hide()
 
 func ingest(state:Dictionary,now:float) -> void:
+	if state.mode in ["air","car"]:
+		if state.space>0:
+			props.receive(self,state,now)
+			return
+		props.clear(state.mode)
+	elif not packet.is_empty() and packet.mode in ["car","air"] and state.mode=="walk" and state.space==0:
+		var previous_vehicle:=packet.duplicate()
+		previous_vehicle.space=1
+		props.receive(self,previous_vehicle,now)
+	if state.mode=="car":
+		steering=clampf(angle_difference(previous_yaw,state.yaw)*7.,-1.,1.) if packet.get("mode","")=="car" else 0.
+		previous_yaw=state.yaw
 	var next:=Vector3(float(state.x),float(state.y),float(state.z))
 	var old=packet
 	old_sample_time=sample_time
@@ -78,6 +99,7 @@ func rebuild(mode:String,model:int) -> void:
 		appearance.hide()
 		appearance.queue_free()
 	person=null
+	if wing: wing.hide()
 	car_model=null
 	aircraft=null
 	appearance=Node3D.new()
@@ -103,6 +125,7 @@ func rebuild(mode:String,model:int) -> void:
 	print("EW ONLINE REMOTE ",mode," ",model)
 
 func redraw(at:Vector3,space:int,world_active:bool,dt:float,now:float) -> void:
+	props.update(at,space,world_active,dt,now)
 	if packet.is_empty() or not world_active or packet.mode=="hidden" or int(packet.space)!=space or now-sample_time>2.5:
 		hide()
 		return
@@ -112,13 +135,13 @@ func redraw(at:Vector3,space:int,world_active:bool,dt:float,now:float) -> void:
 		return
 	var mode:String=packet.mode
 	var model:=int(packet.model)
-	var key:=mode+str(model)
+	var key:=mode+str(0 if mode=="walk" else model)
 	if key!=rendered:
 		rendered=key
 		rebuild(mode,model)
 		jump=true
 	var next:=predicted(now)
-	var target:=Basis.from_euler(Vector3(float(packet.pitch),float(packet.yaw),float(packet.roll)))
+	var target:=Basis(Vector3.UP,packet.yaw) if mode=="walk" else Basis.from_euler(Vector3(float(packet.pitch),float(packet.yaw),float(packet.roll)))
 	var weight=1.-exp(-maxf(0.,dt)*13.)
 	if jump or position.distance_to(next)>52.:
 		position=next
@@ -137,9 +160,19 @@ func redraw(at:Vector3,space:int,world_active:bool,dt:float,now:float) -> void:
 	if person!=null:
 		gait=fposmod(gait+pace*dt*TAU/(2.55 if pace>3.7 else 1.64),TAU)
 		gait_blend=lerpf(gait_blend,clampf(pace/.7,0.,1.),weight)
-		Models.Person.drive(person,gait,gait_blend,float(pace>3.7))
+		seated=move_toward(seated,1. if model==2 else 0.,dt*3.2)
+		Models.Person.drive(person,gait,gait_blend if model in [0,3] else 0.,float(pace>3.7))
+		var inflation:=clampf(packet.pitch,0.,1.) if model==1 else 0.
+		person.material_override.set_shader_parameter("canopy",inflation)
+		person.material_override.set_shader_parameter("falling",.74*(1.-inflation) if model==1 else 0.)
+		person.material_override.set_shader_parameter("sitting",seated)
+		person.material_override.set_shader_parameter("punch",clampf(packet.pitch,0.,1.) if model==3 else 0.)
+		if inflation>.01 and not wing:
+			wing=Chute.equip(self,game.city.mat)
+			print("EW ONLINE PARACHUTE")
+		if wing: Chute.deploy(wing,Vector3.ZERO,0.,inflation,clampf(packet.roll,-1.,1.),now)
 	elif car_model!=null:
-		Vehicle.animate(car_model,dt,pace,0.,false,false,false)
+		Vehicle.animate(car_model,dt,pace,steering,false,game.sky.night>.45,packet.boost)
 	elif aircraft!=null:
 		aircraft.animate(dt,absf(pace),.25+clampf(pace/120.,0.,1.)*.75,0.,0.)
 		if model==1: aircraft.set_afterburner(1. if packet.boost else 0.)
