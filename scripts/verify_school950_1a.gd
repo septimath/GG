@@ -2,6 +2,7 @@ extends SceneTree
 const City=preload("res://world/city.gd")
 const Region=preload("res://world/region.gd")
 const School=preload("res://world/school950_1a.gd")
+const Batch=preload("res://world/batch.gd")
 
 func _initialize():
 	verify.call_deferred()
@@ -12,9 +13,19 @@ func require(condition:bool,msg:String)->bool:
 		quit(1)
 	return condition
 
+func fin_bounds(distant:bool,observed:bool)->AABB:
+	var batch=Batch.new()
+	var frame=School.F.new(batch)
+	School.fin(frame,0.,0.,School.COLORS[0],distant,observed)
+	return batch.st.commit().get_aabb()
+
 func verify():
 	var region=Region.new()
 	if not require(region.read(),"regional map"): return
+	var near:=fin_bounds(false,true)
+	var far_fin:=fin_bounds(true,true)
+	var unobserved:=fin_bounds(false,false)
+	if not require(near.size.x>.58 and near.size.z>.29 and far_fin.size.x>.34 and unobserved.size.x<.40,"observed arm fins are broad in both LODs; other walls unchanged"): return
 	var city=City.new()
 	root.add_child(city)
 	city.setup(region)

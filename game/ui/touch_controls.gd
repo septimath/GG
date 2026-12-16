@@ -33,7 +33,7 @@ func setup(root,available:bool):
 	hide()
 
 func available() -> bool:
-	return enabled and game.active and not game.ui.options.visible and not game.ui.transport_picker.visible and not game.ui.guide.visible and not game.ui.hud.get_node("Facade").visible
+	return enabled and game.active and not game.ui.pause_menu.visible and not game.ui.transport_picker.visible and not game.ui.guide.visible and not game.ui.hud.get_node("Facade").visible
 
 func current_mode() -> int:
 	if game.seating.active: return 9

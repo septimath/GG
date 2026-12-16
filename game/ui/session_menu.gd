@@ -9,16 +9,16 @@ const PRIMARY=Color("212326f2")
 const BROWN=Color("9b2949")
 const SKYLINE=preload("res://ui/landing_skyline.svg")
 const SKY_PAPER=Color("eff1ea")
-var aurora:=ShaderMaterial.new()
-var sky:ColorRect
+const SERVER_IDS=["otradnoye-1","otradnoye-2","otradnoye-3"]
+const CAPACITY=10
+const NICK_PREF="user://online_nick.cfg"
+const ONLINE_ACCENT=Color("285b56")
 var landing_sky:=ColorRect.new()
 var skyline:=TextureRect.new()
-var lens_pending:=false
-var sheet:ColorRect
 var subtitle:Label
 var place:Label
 const FONT=preload("res://ui/golos/GolosText.ttf")
-enum Page { HOME, CHOICE, HOST, JOIN }
+enum Page { HOME, CHOICE, PRIVATE, HOST, JOIN }
 
 var ui
 var scroller:=ScrollContainer.new()
@@ -39,17 +39,22 @@ var retry:Button
 var bold:=FontVariation.new()
 var page:=Page.HOME
 var pending:=false
+var nick_row:=HBoxContainer.new()
+var catalogue:=BoxContainer.new()
+var server_controls:Dictionary={}
+var server_data:Dictionary={}
+var directory_hint:Label
+var private_link:Button
+var section:Label
+var back_button:Button
+var joining_id:=""
+var saved_nick:=""
+var directory_answered:=false
 
 func setup(owner_ui) -> void:
 	ui=owner_ui
 	bold.base_font=FONT
 	bold.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("weight"):650.}
-	sky=ColorRect.new()
-	aurora.shader=preload("res://ui/aurora.gdshader")
-	sky.material=aurora
-	sky.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	add_child(sky)
-	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	landing_sky.color=SKY_PAPER
 	landing_sky.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(landing_sky)
@@ -58,7 +63,6 @@ func setup(owner_ui) -> void:
 	skyline.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	skyline.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	landing_sky.add_child(skyline)
-	sheet=Glass.pane(self,34.,Color("ffffff66"))
 	add_child(scroller)
 	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	scroller.follow_focus=true
@@ -101,55 +105,62 @@ func setup(owner_ui) -> void:
 	home.add_child(pair)
 	pair.add_theme_constant_override("separation",20)
 	tile(false,"Играть одному","Пешком, за рулём или в полёте",ui.open_singleplayer)
-	tile(true,"С друзьями","Создать комнату или войти по коду",show_lobby)
+	tile(true,"Игра на сервере","Выберите один из трёх серверов",show_lobby)
 	build_lobby()
 	column.minimum_size_changed.connect(place_column)
-	# The sky bends around the final container layout, never around a shadow
-	# sampled from a previously drawn card. Only update these bounds on change.
-	for control in [sheet,column,scroller]:
-		control.item_rect_changed.connect(queue_lenses)
-	visibility_changed.connect(queue_lenses)
+	visibility_changed.connect(func():
+		if not visible and page==Page.CHOICE: ui.request_public_directory(false))
 	show_landing()
-
-func queue_lenses() -> void:
-	if lens_pending or not is_visible_in_tree(): return
-	lens_pending=true
-	sync_lenses.call_deferred()
-
-func bounds_of(control:Control) -> Vector4:
-	var rect:=control.get_global_rect()
-	var center:=rect.get_center()-global_position
-	return Vector4(center.x,center.y,rect.size.x*.5,rect.size.y*.5)
-
-func sync_lenses() -> void:
-	lens_pending=false
-	if not is_visible_in_tree() or page==Page.HOME: return
-	aurora.set_shader_parameter("pane_a",bounds_of(sheet))
-	aurora.set_shader_parameter("clip_y",Vector2(0.,size.y))
 
 func build_lobby() -> void:
 	column.add_child(lobby)
 	lobby.add_theme_constant_override("separation",18)
 	var nav:=HBoxContainer.new()
 	lobby.add_child(nav)
-	var back:=action(nav,"←  Назад",go_back,PAPER)
-	back.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
-	back.custom_minimum_size.y=40
-	var section:=make_label("OTRADES   ·   ОНЛАЙН",12,true)
+	back_button=action(nav,"←  Назад",go_back,PAPER)
+	back_button.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	back_button.custom_minimum_size.y=40
+	var spring:=Control.new()
+	spring.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	nav.add_child(spring)
+	private_link=text_action(nav,"Приватная комната  →",func(): switch_page(Page.PRIVATE))
+	private_link.custom_minimum_size.y=40
+	section=make_label("OTRADES   ·   ОНЛАЙН",12,true)
 	section.add_theme_color_override("font_color",Glass.MUTED)
 	section.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	section.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	section.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	nav.add_child(section)
-	heading=make_label("С друзьями",42,true)
+	heading=make_label("Игра на сервере",42,true)
 	lobby.add_child(heading)
+	lobby.add_child(nick_row)
+	nick_row.add_theme_constant_override("separation",12)
+	var nick_caption:=make_label("Никнейм",15,true)
+	nick_caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	nick_row.add_child(nick_caption)
+	entry(nick_row,nick,"Игрок "+str(randi_range(10,99)),22)
+	nick.accessibility_name="Никнейм"
+	nick.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	nick.custom_minimum_size.y=44
+	var prefs:=ConfigFile.new()
+	if prefs.load(NICK_PREF)==OK:
+		saved_nick=str(prefs.get_value("online","nick","")).left(22)
+		nick.text=saved_nick
+	nick.focus_exited.connect(save_nick)
 	lobby.add_child(choice)
 	choice.add_theme_constant_override("separation",12)
-	choice.add_child(make_label("Никнейм",17,true))
-	entry(choice,nick,"Игрок "+str(randi_range(10,99)),22)
-	choice.add_child(roles)
+	directory_hint=make_label("",14)
+	directory_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	directory_hint.add_theme_color_override("font_color",Glass.MUTED)
+	choice.add_child(directory_hint)
+	choice.add_child(catalogue)
+	catalogue.add_theme_constant_override("separation",14)
+	for i in SERVER_IDS.size():
+		build_server_card(SERVER_IDS[i],"Отрадное №"+str(i+1))
+	lobby.add_child(roles)
 	roles.add_theme_constant_override("separation",12)
-	action(roles,"Создать комнату",start_host,SECONDARY)
-	action(roles,"Вступить по коду",start_join,SECONDARY)
+	action(roles,"Создать комнату",start_host,PAPER)
+	action(roles,"Вступить по коду",start_join,PAPER)
 	lobby.add_child(room)
 	room.add_theme_constant_override("separation",14)
 	entry(room,code,"",4)
@@ -167,6 +178,175 @@ func build_lobby() -> void:
 	hint=make_label("",16)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	room.add_child(hint)
+
+func text_action(parent:Control,caption:String,routine:Callable) -> Button:
+	var b:=Button.new()
+	b.text=caption
+	b.add_theme_font_override("font",bold)
+	b.add_theme_font_size_override("font_size",14)
+	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	b.custom_minimum_size.y=42
+	var normal:=StyleBoxEmpty.new()
+	normal.content_margin_left=3
+	normal.content_margin_right=3
+	for state in ["normal","hover","pressed","disabled"]:
+		b.add_theme_stylebox_override(state,normal)
+	var focus:=Glass.surface(Color.TRANSPARENT,4,3)
+	focus.draw_center=false
+	focus.border_color=ONLINE_ACCENT
+	focus.set_border_width_all(2)
+	b.add_theme_stylebox_override("focus",focus)
+	for state in ["font_color","font_hover_color","font_focus_color","font_pressed_color"]:
+		b.add_theme_color_override(state,ONLINE_ACCENT if state!="font_hover_color" else INK)
+	b.pressed.connect(routine)
+	parent.add_child(b)
+	return b
+
+func build_server_card(id:String, name:String) -> void:
+	var card:=PanelContainer.new()
+	card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var panel:=Glass.surface(Color("ffffffa6"),16,16)
+	panel.border_color=Color(INK,.13)
+	panel.shadow_size=0
+	card.add_theme_stylebox_override("panel",panel)
+	catalogue.add_child(card)
+	var content:=VBoxContainer.new()
+	content.add_theme_constant_override("separation",9)
+	card.add_child(content)
+	var top:=HBoxContainer.new()
+	top.add_theme_constant_override("separation",8)
+	content.add_child(top)
+	var title_label:=make_label(name,18,true)
+	title_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	top.add_child(title_label)
+	var count:=make_label("—/10",16,true)
+	count.custom_minimum_size.x=45
+	count.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	top.add_child(count)
+	var ping:=make_label("Пинг  —",13)
+	ping.add_theme_color_override("font_color",Glass.MUTED)
+	content.add_child(ping)
+	var rule:=ColorRect.new()
+	rule.color=Color(INK,.15)
+	rule.custom_minimum_size.y=1
+	rule.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	content.add_child(rule)
+	var roster_scroll:=ScrollContainer.new()
+	roster_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	roster_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
+	roster_scroll.custom_minimum_size.y=210
+	content.add_child(roster_scroll)
+	var list:=VBoxContainer.new()
+	list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation",0)
+	roster_scroll.add_child(list)
+	var roster_hint:=make_label("",14)
+	roster_hint.add_theme_color_override("font_color",Glass.MUTED)
+	list.add_child(roster_hint)
+	var rows:Array[HBoxContainer]=[]
+	for i in CAPACITY:
+		var line:=HBoxContainer.new()
+		line.custom_minimum_size.y=21
+		line.add_theme_constant_override("separation",8)
+		list.add_child(line)
+		var sign:=Control.new()
+		sign.custom_minimum_size=Vector2(13,16)
+		sign.mouse_filter=Control.MOUSE_FILTER_PASS
+		sign.tooltip_text="Администратор"
+		sign.accessibility_name="Администратор"
+		sign.draw.connect(draw_admin_sign.bind(sign))
+		line.add_child(sign)
+		var label:=make_label("",14)
+		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		line.add_child(label)
+		rows.append(line)
+	var b:=action(content,"Войти",join_public.bind(id),PRIMARY)
+	b.custom_minimum_size.y=44
+	b.add_theme_font_size_override("font_size",15)
+	server_controls[id]={"title":title_label,"default_name":name,"count":count,"ping":ping,
+		"roster_hint":roster_hint,"rows":rows,"button":b,"scroll":roster_scroll,
+		"content":content,"panel":panel}
+
+func draw_admin_sign(item:Control) -> void:
+	var y:=item.size.y*.5
+	item.draw_polyline(PackedVector2Array([
+		Vector2(1,y-4),Vector2(4,y-1),Vector2(6.5,y-5),Vector2(9,y-1),
+		Vector2(12,y-4),Vector2(10.5,y+4),Vector2(2.5,y+4),Vector2(1,y-4)
+	]),ONLINE_ACCENT,1.15,true)
+
+func directory_state(servers:Array) -> void:
+	if page!=Page.CHOICE or not visible: return
+	server_data.clear()
+	directory_answered=true
+	for raw in servers:
+		if not raw is Dictionary: continue
+		var id:=str(raw.get("id",""))
+		if id in SERVER_IDS: server_data[id]=raw
+	render_directory()
+
+func render_directory() -> void:
+	for id in SERVER_IDS:
+		var data:Dictionary=server_data.get(id,{})
+		var card:Dictionary=server_controls[id]
+		var fallback:="offline" if directory_answered else "loading"
+		if data.get("available",false)==true: fallback="online"
+		var state:=str(data.get("status",fallback))
+		var available:=state=="online"
+		var raw_count=data.get("count",null)
+		var has_count:bool=raw_count is int or raw_count is float
+		var count:=clampi(int(raw_count),0,CAPACITY) if has_count else 0
+		card.title.text=str(data.get("name",card.default_name)).strip_edges().left(36)
+		if card.title.text.is_empty(): card.title.text=card.default_name
+		card.count.text=(str(count) if available and has_count else "—")+"/"+str(CAPACITY)
+		var rtt=data.get("ping",null)
+		var measured:bool=available and (rtt is int or rtt is float) and rtt>=0.0 and rtt<60000.0
+		card.ping.text="Пинг  "+(str(roundi(float(rtt)))+" мс" if measured else "—")
+		var people:Array=[]
+		if available and data.get("players",[]) is Array: people=data.get("players",[])
+		card.roster_hint.visible=people.is_empty()
+		card.roster_hint.text="Пока никого" if available else ("Нет связи" if state=="offline" else "Загрузка…")
+		for i in CAPACITY:
+			var row:HBoxContainer=card.rows[i]
+			row.visible=i<people.size() and people[i] is Dictionary
+			if not row.visible: continue
+			var guest:Dictionary=people[i]
+			var label:Label=row.get_child(1)
+			label.text=str(guest.get("nick","")).replace("
+"," ").replace("
+"," ").left(24)
+			var is_admin:bool=bool(guest.get("admin",false))
+			row.get_child(0).visible=is_admin
+			label.accessibility_name=label.text+(", администратор" if is_admin else "")
+		var b:Button=card.button
+		var full:=available and count>=CAPACITY
+		b.disabled=pending or not available or full
+		b.mouse_default_cursor_shape=Control.CURSOR_ARROW if b.disabled else Control.CURSOR_POINTING_HAND
+		b.text="Подключение…" if pending and joining_id==id else ("Заполнен" if full else ("Войти" if available else ("Недоступен" if state=="offline" else "Проверяем…")))
+		b.accessibility_name=b.text+", "+card.title.text
+	private_link.disabled=pending
+	nick.editable=not pending
+	directory_hint.visible=not directory_hint.text.is_empty()
+
+func join_public(id:String) -> void:
+	if page!=Page.CHOICE or pending or not id in SERVER_IDS: return
+	if (server_controls[id].button as Button).disabled: return
+	save_nick()
+	joining_id=id
+	pending=true
+	directory_hint.text="Подключение к серверу…"
+	directory_hint.add_theme_color_override("font_color",Glass.MUTED)
+	render_directory()
+	ui.request_public_online(nickname(),id)
+
+func save_nick() -> void:
+	var value:=nick.text.strip_edges()
+	if value==saved_nick: return
+	var prefs:=ConfigFile.new()
+	prefs.set_value("online","nick",value)
+	if prefs.save(NICK_PREF)==OK: saved_nick=value
+
 
 func make_label(value:String, font_size:int, heavy:=false) -> Label:
 	var l:=Label.new()
@@ -276,15 +456,23 @@ func entry(parent:Control,field:LineEdit,hint_text:String,max_chars:int) -> void
 	parent.add_child(field)
 
 func switch_page(next:Page) -> void:
+	var previous:=page
+	if previous==Page.CHOICE:
+		ui.request_public_directory(false)
 	page=next
 	pending=false
+	joining_id=""
 	home.visible=page==Page.HOME
-	landing_sky.visible=home.visible
-	sky.visible=not home.visible
 	lobby.visible=not home.visible
+	nick_row.visible=page in [Page.CHOICE,Page.PRIVATE]
+	nick.editable=true
 	choice.visible=page==Page.CHOICE
+	private_link.visible=page==Page.CHOICE
+	section.visible=page!=Page.CHOICE
+	private_link.disabled=false
+	roles.visible=page==Page.PRIVATE
 	room.visible=page in [Page.HOST,Page.JOIN]
-	heading.text=["","С друзьями","Ваш код","Введите код"][page]
+	heading.text=["","Игра на сервере","Приватная комната","Ваш код","Введите код"][page]
 	code.clear()
 	code.editable=page==Page.JOIN
 	code.placeholder_text="••••" if code.editable else "····"
@@ -293,9 +481,16 @@ func switch_page(next:Page) -> void:
 	set_connect_enabled(false)
 	scroller.scroll_vertical=0
 	fit(size.x,size.y)
+	if page==Page.CHOICE:
+		directory_answered=false
+		server_data.clear()
+		directory_hint.text=""
+		render_directory()
+		ui.request_public_directory(true)
 
 func show_landing() -> void:
 	var leave:=page!=Page.HOME
+	save_nick()
 	switch_page(Page.HOME)
 	if leave: ui.close_online_lobby()
 	print("EW MODE MENU")
@@ -307,8 +502,10 @@ func show_lobby() -> void:
 func go_back() -> void:
 	if page==Page.CHOICE:
 		show_landing()
-	else:
+	elif page==Page.PRIVATE:
 		show_lobby()
+	else:
+		switch_page(Page.PRIVATE)
 		ui.close_online_lobby()
 
 func nickname() -> String:
@@ -316,10 +513,12 @@ func nickname() -> String:
 	return nick.placeholder_text if name_text.is_empty() else name_text
 
 func start_host() -> void:
+	save_nick()
 	switch_page(Page.HOST)
 	ui.request_online(true,nickname(),"")
 
 func start_join() -> void:
+	save_nick()
 	switch_page(Page.JOIN)
 	code_changed("")
 	code.grab_focus()
@@ -351,7 +550,24 @@ func connect_room() -> void:
 		ui.request_online(false,nickname(),code.text)
 
 func network_state(state:String,message:String,room_code:String="") -> void:
-	if not visible or page not in [Page.HOST,Page.JOIN]: return
+	if not visible: return
+	if page==Page.CHOICE:
+		if joining_id.is_empty(): return
+		pending=state=="connecting"
+		match state:
+			"connecting":
+				directory_hint.text="Подключение к серверу…"
+			"ready":
+				joining_id=""
+				ui.open_online_world()
+				return
+			_:
+				joining_id=""
+				directory_hint.text=message if not message.is_empty() else "Не удалось подключиться. Попробуйте ещё раз."
+				directory_hint.add_theme_color_override("font_color",BROWN)
+		render_directory()
+		return
+	if page not in [Page.HOST,Page.JOIN]: return
 	var hosting:=page==Page.HOST
 	pending=state=="connecting"
 	code.editable=not hosting and not pending
@@ -383,9 +599,22 @@ func fit(w:float,h:float) -> void:
 	var compact:=w<700 or h<550
 	pair.vertical=w<700
 	roles.vertical=w<530
+	var compact_catalogue:=w<735
+	var short:=h<535
+	catalogue.vertical=compact_catalogue
+	catalogue.add_theme_constant_override("separation",10 if short else 14)
+	lobby.add_theme_constant_override("separation",8 if short else 15)
+	choice.add_theme_constant_override("separation",6 if short else 11)
+	for card in server_controls.values():
+		card.scroll.custom_minimum_size.y=79 if short else (101 if compact_catalogue else 210)
+		card.content.add_theme_constant_override("separation",6 if short else 9)
+		card.panel.set_content_margin_all(10 if short else 16)
+		card.button.custom_minimum_size.y=43 if short else 44
+	nick_row.custom_minimum_size.y=40 if short else 44
+	nick.custom_minimum_size.y=40 if short else 44
 	title.add_theme_font_size_override("font_size",clampi(floori((w-46.)/4.9),36,66 if compact else (86 if h<740 else 102)))
 	subtitle.add_theme_font_size_override("font_size",18 if compact else 22)
-	heading.add_theme_font_size_override("font_size",32 if w<490 else 42)
+	heading.add_theme_font_size_override("font_size",30 if h<535 else (32 if w<490 else 42))
 	home.add_theme_constant_override("separation",6 if compact else 10)
 	pair.add_theme_constant_override("separation",14 if compact else 22)
 	for b in pair.get_children(): b.custom_minimum_size.y=145 if compact else (182 if h<740 else 202)
@@ -393,13 +622,12 @@ func fit(w:float,h:float) -> void:
 
 func place_column() -> void:
 	var landing:=page==Page.HOME
-	var space:=22. if size.x<530 else 34.
-	var width:=minf(size.x-(42. if landing else space*2.+28.),862. if landing else 502.)
+	var browse:=page==Page.CHOICE
+	var space:=16. if size.x<530 else 30.
+	var preferred:=862. if landing else (900. if browse else 514.)
+	var width:=minf(size.x-2.*space,preferred)
 	var height:=column.get_combined_minimum_size().y
-	var top:=maxf(14. if landing else space+12.,floorf((size.y-height)*.48))
+	var floor_top:=12. if landing or size.y<535 else 18.
+	var top:=maxf(floor_top,floorf((size.y-height)*(.42 if browse else .48)))
 	scroller.position=Vector2(floorf((size.x-width)*.5)-18.,top)
-	scroller.size=Vector2(maxf(width,1.)+36.,maxf(1.,size.y-top-(10. if landing else space+12.)))
-	sheet.visible=not landing
-	sheet.position=scroller.position+Vector2(18,0)-Vector2.ONE*space
-	sheet.size=Vector2(width,minf(scroller.size.y,height))+Vector2.ONE*space*2.
-	queue_lenses()
+	scroller.size=Vector2(maxf(width,1.)+36.,maxf(1.,size.y-top-10.))

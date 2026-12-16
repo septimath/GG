@@ -6,6 +6,11 @@ const FortNeighbors=preload("res://world/fort_neighbors.gd")
 const Alt12=preload("res://world/general_school_alt12.gd")
 const School950Otradnaya1A=preload("res://world/school950_1a.gd")
 const School956Zapovednaya=preload("res://world/school956_zapovednaya.gd")
+const YurlovPavilion=preload("res://world/yurlovskiy_17b.gd")
+const PestelyaPavilion=preload("res://world/pestelya_1a.gd")
+const MusorgskiyMall=preload("res://world/musorgskiy_1b.gd")
+const School950Beryozovaya=preload("res://world/school950_ber15b.gd")
+const School950Dekabristov=preload("res://world/school950_dekabristov40.gd")
 const School950Otradnaya=preload("res://world/school950_11a.gd")
 const SchoolWide=preload("res://world/school_wide.gd")
 const SchoolWest=preload("res://world/school962_west.gd")
@@ -20,6 +25,9 @@ const GreenInfill=preload("res://world/otradnoye_greens.gd")
 const Korsakova=preload("res://world/korsakova.gd")
 const Khachaturyana=preload("res://world/khachaturyana.gd")
 const Quarters=preload("res://world/quarters.gd")
+const Khachaturyana8Office=preload("res://world/khachaturyana_8_office.gd")
+const Kargopolskaya7=preload("res://world/kargopolskaya_7.gd")
+const OtradnoyeMarket=preload("res://world/otradnoye_market.gd")
 const Lowrise=preload("res://world/lowrise.gd")
 const KargopolskayaShop=preload("res://world/kargopolskaya_shop.gd")
 const Karg11=preload("res://world/kargopolskaya_11.gd")
@@ -32,6 +40,7 @@ const OtradnoyePalette=preload("res://world/otradnoye_far_palette.gd")
 const SannikovaPanels=preload("res://world/sannikova_panels.gd")
 const Malevich=preload("res://world/malevich.gd")
 const FlightPads=preload("res://world/flight_pads.gd")
+const Severny10=preload("res://world/severny_10.gd")
 const Seams=preload("res://world/building_seams.gd")
 var seams=Seams.new()
 var lowrise=Lowrise.new()
@@ -326,6 +335,16 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 		polys=School956Zapovednaya.apply(buildings,entry,polys,region,edits,distant,letters)
 	elif id==School950Otradnaya1A.CELL:
 		polys=School950Otradnaya1A.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==YurlovPavilion.CELL:
+		polys=YurlovPavilion.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==PestelyaPavilion.CELL:
+		polys=PestelyaPavilion.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==MusorgskiyMall.CELL:
+		polys=MusorgskiyMall.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==School950Beryozovaya.CELL:
+		polys=School950Beryozovaya.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==School950Dekabristov.CELL:
+		polys=School950Dekabristov.apply(buildings,entry,polys,region,edits,distant,letters)
 	if id==SchoolWide.CELL:
 		polys=SchoolWide.apply(buildings,entry,polys,region,edits,distant,letters)
 	if SchoolWest.CELLS.has(id):
@@ -342,6 +361,7 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 	if id==Malevich.CELL: polys=Malevich.apply(id,buildings,entry,polys,region,edits,distant)
 	var vdnh_cell:bool=id in Vdnh.CELLS
 	if vdnh_cell: Vdnh.own(id,buildings,entry,region,distant)
+	if id==Severny10.CELL: polys=Severny10.apply(buildings,entry,polys,region,edits,letters,distant)
 	var shape_patches:Dictionary=seams.patches.get(id,{})
 	var dormition_cell:bool=id==Dormition.CELL
 	for poly in polys:
@@ -397,7 +417,11 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 		Schools.scene_trees(id,poses,region,entry.solids)
 		district.greens(id,data[2])
 	green.populate(id,entry,region,district,data[2],quality)
-	green.extend_groves(id,entry,region,district,layer,quality,air_strips,poses)
+	var vegetation:Dictionary=layer
+	if entry.has("sannikova_hedges"):
+		vegetation=layer.duplicate()
+		vegetation.hedges=layer.get("hedges",[])+entry.sannikova_hedges
+	green.extend_groves(id,entry,region,district,vegetation,quality,air_strips,poses)
 	if not await spending.checkpoint(): return
 	var tree_index:=0
 	for row in data[2]:
@@ -431,7 +455,7 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 		for row in data[3].slice(0,8):
 			var pos=Vector2(row[0],row[1])
 			if pos.distance_to(Vector2(-1318,792))<26. or pos.distance_to(Vector2(-986,904))<34.: continue
-			if Schools.replaces_label(id,pos,row[2]) or Karg11.replaces_label(pos,row[2]): continue
+			if Schools.replaces_label(id,pos,row[2]) or Karg11.replaces_label(pos,row[2]) or YurlovPavilion.replaces_label(pos,row[2]): continue
 			var label=Label3D.new()
 			label.text=row[2]
 			label.position=region.point(pos,4.3)
@@ -501,6 +525,9 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 	if not distant and FortNeighbors.build(b,entry,pts,poly,key,region,edits,district): return
 	if not distant and Karg11.build(b,entry,pts,poly,key,region,edits): return
 	if not distant and KargopolskayaShop.build(b,entry,pts,poly,region,key,edits): return
+	if Kargopolskaya7.build(b,entry,pts,poly,region,key,edits,letters,distant): return
+	if OtradnoyeMarket.build(b,entry,pts,poly,region,key,edits,letters,distant): return
+	if Khachaturyana8Office.build(b,entry,pts,poly,region,key,edits,distant): return
 	if not distant and OtradnoyeNorth.build(b,entry,pts,poly,region,key,edits): return
 	if not distant and OtradnoyeSouth.build(b,entry,pts,poly,key,region,edits): return
 	if not distant and Schools.build(b,entry,pts,poly,key,region,edits): return

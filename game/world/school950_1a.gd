@@ -135,17 +135,22 @@ static func walls(b,region,ring:PackedVector2Array,inside:bool,base:float,paint:
 					f.panel(x+span*fraction,y,.218,.043,1.84,paint)
 				f.panel(x,y+.46,.220,span*.723,.047,paint)
 				if (inside or open or i%2==0) and (r!=0 or not open):
-					fin(f,border,y+.02,color,distant)
+					fin(f,border,y+.02,color,distant,inside or open)
 			f.panel(x,10.29,.042,span*.76,.40,Color("a5b8b6"))
 
-static func fin(f,x:float,y:float,color:Color,distant:bool):
+static func fin(f,x:float,y:float,color:Color,distant:bool,observed:=false):
+	# The exact south/courtyard photo shows the colored insert occupying
+	# roughly one fifth of a window bay. Do not transfer the wider profile
+	# to the unsupported side and rear elevations.
+	var half:=.30 if observed else .18
+	var tip:=.37 if observed else .30
 	if distant:
-		f.panel(x,y,.09,.21,2.44,color)
+		f.panel(x,y,.09,.37 if observed else .21,2.44,color)
 		return
 	var a:Vector3=f.at(x,y+1.40,.04)
 	var d:Vector3=f.at(x,y-1.39,.04)
 	f.b.kind=Vector2(4,0)
 	f.b.tint=color.lightened(.10)
-	f.b.tri(a,d,f.at(x-.18,y,.30))
+	f.b.tri(a,d,f.at(x-half,y,tip))
 	f.b.tint=color.darkened(.14)
-	f.b.tri(d,a,f.at(x+.18,y,.30))
+	f.b.tri(d,a,f.at(x+half,y,tip))

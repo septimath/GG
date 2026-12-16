@@ -67,12 +67,6 @@ func reset():
 	_charge_delay=0.
 	_arm_boost=true
 
-func meter(speed:float,model:int)->String:
-	var gear="R" if speed<-.15 else "D"
-	var tag="ДРИФТ" if drifting else ("N2O %d%%"%roundi(reserve*100.) if model==SPORT else "")
-	if damage>.03: tag+=("  АВАРИЯ %d%%" if damage>=WARNING else "  УР. %d%%")%roundi(damage*100.)
-	return "  %03d км/ч  %s  %s  "%[roundi(velocity.length()*3.6),gear,tag]
-
 func leave():
 	nitro=false
 	braking=false
@@ -94,7 +88,12 @@ func step(g,dt:float,throttle:float,turn:float,hand:bool,boost:bool):
 func _integrate(g,dt:float,throttle:float,turn:float,hand:bool,boost:bool,empty:bool):
 	var model:int=g.ui.settings.model
 	var season:int=g.ui.settings.season
-	var wet:bool=g.ui.settings.get("weather",1) in [3,5]
+	var weather:int=g.ui.settings.get("weather",1)
+	var online=g.get("online")
+	if online!=null:
+		season=int(online.effective("season",season))
+		weather=int(online.effective("weather",weather))
+	var wet:bool=weather in [3,5]
 	var road:=.65 if season>=3 else (.83 if wet else 1.)
 	if model==1: road=lerpf(road,1.,.30)
 	if model==Pack.RALLY: road=lerpf(road,1.,.52)

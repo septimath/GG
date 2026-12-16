@@ -1,9 +1,11 @@
 extends RefCounted
 ## Separate named records and architectural profiles. No globally guessed school.
 const F=preload("res://world/street_frame.gd")
+const Dekabristov=preload("res://world/school962_dekabristov.gd")
 const B25="school1411-bestuzhevyh25b"
 const O11="school950-otradnaya11b"
 const S33="school962-sannikova"
+const Sannikova=preload("res://world/school962_sannikova.gd")
 const D84="school962-dekabristov8k4"
 const B1="school1411-bestuzhevyh1"
 const B23="school1411-bestuzhevyh23"
@@ -11,7 +13,7 @@ const A42="school1411-altufyevskoye42b"
 const P={
 	B25:{"cell":Vector2i(-2,-1),"head":[-406.2,-215.0,-400.5,-193.9],"rings":[12],"height":11.,"base":Vector2(-394.4,-179.),"view":Vector2(-386.9,-151.0),"look":Vector2(-394.4,-179.),"door":4,"floors":3,"profile":0,"body":"deded3","trim":"934f44","plinth":"9b6973"},
 	O11:{"cell":Vector2i(-2,5),"head":[-361.3,1447.9,-359.6,1454.3],"rings":[16],"height":11.,"base":Vector2(-356.,1453.2),"view":Vector2(-365.50,1480.20),"look":Vector2(-356.,1453.2),"door":2,"floors":3,"profile":1,"body":"e6dbc3","trim":"ba7771","plinth":"7d6a62"},
-	S33:{"cell":Vector2i(-7,4),"head":[-1725.6,1164.8,-1715.2,1164.8],"rings":[12,4],"height":11.,"base":Vector2(-1690.,1166.),"view":Vector2(-1690.,1195.),"look":Vector2(-1690.,1166.),"door":-1,"floors":3,"profile":2,"body":"dce0d8","trim":"c9b555","plinth":"424944","bridge":[-1682.4,1161.8,-1697.5,1162.1],"bridge_x":Vector2(-1697.5,-1682.4),"bridge_z":Vector2(1161.8,1172.)},
+	S33:{"cell":Vector2i(-7,4),"head":[-1725.6,1164.8,-1715.2,1164.8],"rings":[12,4],"height":11.,"base":Vector2(-1690.,1166.),"view":Vector2(-1690.,1190.),"look":Vector2(-1690.,1166.),"door":-1,"floors":3,"profile":2,"body":"d1d3c8","trim":"c8bf77","plinth":"424944","bridge":[-1682.4,1161.8,-1697.5,1162.1],"bridge_x":Vector2(-1697.5,-1682.4),"bridge_z":Vector2(1161.8,1172.)},
 	D84:{"cell":Vector2i(-6,2),"head":[-1508.8,746.0,-1499.1,745.6],"rings":[12,4],"height":11.,"base":Vector2(-1474.,746.),"view":Vector2(-1473.,780.),"look":Vector2(-1473.,746.),"door":-1,"floors":3,"profile":2,"body":"dce2dd","trim":"77aab8","plinth":"444d50","bridge":[-1466.,741.3,-1481.4,741.3],"bridge_x":Vector2(-1481.4,-1466.),"bridge_z":Vector2(741.,751.7)},
 	B1:{"cell":Vector2i(-6,0),"head":[-1475.3,89.3,-1512.9,128.8],"rings":[12],"height":11.,"base":Vector2(-1462.78,149.93),"view":Vector2(-1439.7,172.0),"look":Vector2(-1462.78,149.93),"door":7,"door_x":-4.87,"floors":3,"profile":0,"body":"e1e3de","trim":"974d42","plinth":"a6b5aa","portico":"464d4b","portal_brick":"9b5142","rails":"4a7c68","ramp_sign":1.,"sill":"d9aa2d","gate_number":"1","gate_style":1},
 	B23:{"cell":Vector2i(-3,-1),"head":[-648.8,-249.5,-646.1,-227.7],"rings":[12],"height":11.,"base":Vector2(-639.79,-212.12),"view":Vector2(-636.0,-179.2),"look":Vector2(-639.79,-212.12),"door":4,"door_x":1.43,"floors":3,"profile":0,"body":"e0e2dc","trim":"a95547","plinth":"9b5b58","portico":"8e3d3b","portal_brick":"dedfd8","rails":"b8a260","ramp_sign":-1.,"sill":"e1b747","gate_number":"23","gate_style":2},
@@ -56,6 +58,7 @@ static func apply(id:Vector2i,b,entry:Dictionary,polys:Array,region,edits:Dictio
 		elif config.has("bridge") and p[0]==11. and p[1]==3. and p[3].size()==1 and p[3][0]==4 and p[4].slice(0,4)==config.bridge:
 			bridge=p
 	if body.is_empty() or (config.has("bridge") and bridge.is_empty()): return polys
+	if PER_CELL[id]==D84: return Dekabristov.build(b,entry,body,bridge,polys,region,edits,config,distant,letters)
 	if PER_CELL[id]==O11: return o11_wings(b,entry,body,polys,region,edits,config,distant,letters)
 	if PER_CELL[id]==A42: return alt42_wings(b,entry,body,polys,region,edits,config,distant,letters)
 	var points:=PackedVector2Array()
@@ -69,7 +72,8 @@ static func apply(id:Vector2i,b,entry:Dictionary,polys:Array,region,edits:Dictio
 	for ring_id in rings.size():
 		var ring:PackedVector2Array=rings[ring_id]
 		for i in ring.size():
-			face(b,entry,region,ring,i,ring_id!=0,datum,paint,trim,config,distant,letters)
+			if PER_CELL[id]==S33: Sannikova.face(b,region,ring,i,ring_id!=0,datum,paint,config,distant,letters)
+			else: face(b,entry,region,ring,i,ring_id!=0,datum,paint,trim,config,distant,letters)
 	var solids:Array=rings
 	if not bridge.is_empty():
 		var bx:Vector2=config.bridge_x
@@ -85,14 +89,21 @@ static func apply(id:Vector2i,b,entry:Dictionary,polys:Array,region,edits:Dictio
 		if merged.size()==1:
 			var split:=Geometry2D.clip_polygons(rings[0],merged[0])
 			if split.size()==1: solids=[split[0]]
-		var mid:=Vector2((bx.x+bx.y)*.5,(bz.x+bz.y)*.5)
-		b.box(Vector3(mid.x,datum+3.02,mid.y),Vector3(bx.y-bx.x,.28,bz.y-bz.x),paint)
-		for x in [bx.x+.38,bx.y-.38]:
-			for z in [bz.x+.35,bz.y-.36]:
-				b.box(Vector3(x,datum+1.50,z),Vector3(.42,3.04,.43),paint.darkened(.14))
-				if not distant:
-					preload("res://world/street_solids.gd").put(entry.solids,Vector2(x,z),.23)
-		if not distant: court(b,region,rings[1])
+		if PER_CELL[id]==S33:
+			Sannikova.bridge(b,entry,region,config,datum,paint,distant)
+			if not distant:
+				# Reuse the non-shadow-casting detail batch, or the supplied standalone test batch.
+				Sannikova.court(entry.get("detail",b),region,rings[1],config,b.paving)
+				entry.sannikova_hedges=Sannikova.approach_hedges(config)
+		else:
+			var mid:=Vector2((bx.x+bx.y)*.5,(bz.x+bz.y)*.5)
+			b.box(Vector3(mid.x,datum+3.02,mid.y),Vector3(bx.y-bx.x,.28,bz.y-bz.x),paint)
+			for x in [bx.x+.38,bx.y-.38]:
+				for z in [bz.x+.35,bz.y-.36]:
+					b.box(Vector3(x,datum+1.50,z),Vector3(.42,3.04,.43),paint.darkened(.14))
+					if not distant:
+						preload("res://world/street_solids.gd").put(entry.solids,Vector2(x,z),.23)
+			if not distant: court(b,region,rings[1])
 	entry.walls.append([solids,key,paint,body[0]])
 	var indices:Array=body[5]
 	b.kind=Vector2(4,0)

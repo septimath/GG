@@ -111,7 +111,8 @@ def verify(pw, url):
             until(lambda: sum(line.startswith("EW VIEW ") for line in lines) > view_count + i, "top row view button")
         tap(W / 2 - 68 * U, 36)
         log("EW MAP (")
-        tap(438, 43)
+        # Resume sits in the left half of the sticky map action row.
+        tap(104, 175)
         log("EW RESUME")
 
         # Free flight puts altitude under the right thumb, near its stick.

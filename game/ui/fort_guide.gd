@@ -135,7 +135,7 @@ func nearest(mall,point):
 
 func update_path():
 	var m=game.mall
-	open_button.visible=m.active and not game.ui.options.visible and not visible
+	open_button.visible=m.active and not game.ui.pause_menu.visible and not visible
 	var roster=game.ui.roster
 	if roster.visible:
 		roster.position.y=open_button.position.y+(48. if open_button.visible else 0.)

@@ -72,16 +72,15 @@ s=s.replace('</style>','''
  100% min(23.0005vw,41vh) no-repeat;
  font:16px system-ui,sans-serif;text-align:center;justify-content:center;align-items:center}
 #loading-card {width:min(424px,calc(100vw - 36px));box-sizing:border-box;padding:24px 22px;
- border-radius:30px;border:1px solid #fffc;background:#ffffff66;
  display:flex;flex-direction:column;align-items:center;gap:12px}
 #status small {font-size:12px;letter-spacing:.06em;font-weight:700;color:#42484d;
- border:1px solid #fffc;background:#ffffff73;border-radius:999px;padding:7px 15px}
+ padding:1px 0}
 #status strong {font-size:clamp(36px,8vw,72px);letter-spacing:-.042em;line-height:1.04}
 #loading-card #phase {font-size:14px;color:#42484d}
-@media (max-height:480px){#loading-card {padding:13px 16px;gap:7px;border-radius:23px}
+@media (max-height:480px){#loading-card {padding:13px 16px;gap:7px}
  #status strong {font-size:clamp(34px,7vw,54px)}}
-#status-progress {position:static;width:min(324px,72vw);height:7px;border:0;border-radius:10px;overflow:hidden;accent-color:#354146}
-#status-progress::-webkit-progress-bar {background:#ffffffb8}
+#status-progress {position:static;width:min(324px,72vw);height:3px;border:0;border-radius:2px;overflow:hidden;accent-color:#354146}
+#status-progress::-webkit-progress-bar {background:#69756c33}
 #status-progress::-moz-progress-bar {background:#48504e;border-radius:10px}
 #status-progress::-webkit-progress-value {background:#48504e;border-radius:10px}
 #status a {color:#333e43}

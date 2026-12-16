@@ -165,11 +165,40 @@ void fragment(){
 		cover=snow*max(0.,dot(NORMAL,VIEW_MATRIX[1].xyz));
 #include "res://art/fixture_light.gdshaderinc"
 		if(kind>7.5 && kind<8.5){
-			vec2 t=UV/vec2(3.25,3.05);
-			vec2 aa=clamp(fwidth(t)*.65,vec2(.004),vec2(.28));
-			col*=.56+.44*inset(fract(t)-.5,vec2(.491),aa);
-			col*=.86+.12*hash(floor(t));
-			if(concrete) col*=.68+.67*texture(concrete_diff,UV*.19).g;
+			if(UV2.y>3.5){
+				vec2 tile=UV/vec2(1.07,.81);
+				vec2 aa=clamp(fwidth(tile)*.69,vec2(.006),vec2(.32));
+				float field=inset(fract(tile)-.5,vec2(.483,.480),aa);
+				float detail=1.-smoothstep(.16,.43,max(aa.x,aa.y));
+				col*=mix(1.,.76+field*(.205+.061*hash(floor(tile))),detail);
+				rough=.84;
+			}else if(UV2.y>2.5){
+				// Filter fine vertical ribs without texture reads or added geometry.
+				float t=UV.x/.15;
+				float aa=clamp(fwidth(t)*.72,.006,.45);
+				float rib=1.-smoothstep(.24-aa,.24+aa,abs(fract(t)-.5));
+				col*=1.+(rib-.48)*.26*(1.-smoothstep(.13,.43,aa));
+				rough=.88;
+			}else if(UV2.y>.5){
+				// Addressed low brick work and profiled roof: analytic detail in
+				// metre UVs, faded before it goes below one pixel.
+				bool profile=UV2.y>1.5;
+				vec2 t=UV/(profile ? vec2(.205,.29) : vec2(.254,.076));
+				vec2 aa=clamp(fwidth(t)*.7,vec2(.004),vec2(.34));
+				float detail=1.-smoothstep(.16,.48,max(aa.x,aa.y));
+				if(!profile) t.x+=.5*mod(floor(t.y),2.);
+				float field=inset(fract(t)-.5,profile?vec2(.447,.471):vec2(.473,.437),aa);
+				float light=hash(floor(t));
+				vec3 joint=profile ? col*.72 : col*vec3(.69,.81,.89)+vec3(.025);
+				col=mix(col,mix(joint,col*(.89+.16*light),field),detail*.81);
+				rough=profile?.71:.91;
+			}else{
+				vec2 t=UV/vec2(3.25,3.05);
+				vec2 aa=clamp(fwidth(t)*.65,vec2(.004),vec2(.28));
+				col*=.56+.44*inset(fract(t)-.5,vec2(.491),aa);
+				col*=.86+.12*hash(floor(t));
+				if(concrete) col*=.68+.67*texture(concrete_diff,UV*.19).g;
+			}
 		}else if(kind>9.5 && kind<10.5){
 			vec2 t=uv*vec2(1.32,2.64);
 			t.x+=.5*mod(floor(t.y),2.);

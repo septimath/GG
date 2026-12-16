@@ -5,7 +5,10 @@ const PeerView=preload("res://world/online_peer.gd")
 const Channel=preload("res://world/vehicle_channel.gd")
 var channel=Channel.new()
 const SEND_INTERVAL=.105
-const MAX_PLAYERS=6
+const PRIVATE_MAX=6
+const PUBLIC_MAX=10
+const PUBLIC_IDS=["otradnoye-1","otradnoye-2","otradnoye-3"]
+const WORLD_LIMITS={"weather":5,"light":1,"season":4,"snow":3,"traffic":4,"people":7}
 const AIR_TOLERANCE=5.4
 var game
 var bridge
@@ -26,6 +29,15 @@ var local_air_now:=Vector3.ZERO
 var last_air_frame:=0.
 var last_air_transition:=0.
 var latest_hit:=0.
+var public_room:=false
+var public_admin:=false
+var world:Dictionary={}
+var world_revision:=-1
+var shared_hour_at_sync:=16.
+var world_synced_at:=0.
+var directory_active:=false
+var directory_due:=0.
+var directory_previous:=""
 
 func setup(g) -> void:
 	game=g
@@ -36,6 +48,85 @@ func setup(g) -> void:
 		game.ui.connect("online_host_requested",host)
 		game.ui.connect("online_join_requested",join)
 		game.ui.connect("online_leave_requested",leave)
+	if game.ui.has_signal("public_online_requested"):
+		game.ui.connect("public_online_requested",join_public)
+	if game.ui.has_signal("public_directory_requested"):
+		game.ui.connect("public_directory_requested",watch_directory)
+	if game.ui.has_signal("server_world_requested"):
+		game.ui.connect("server_world_requested",set_world)
+
+func watch_directory(active:bool) -> void:
+	directory_active=active
+	directory_due=0.
+	directory_previous=""
+	if bridge!=null and bridge.watchDirectory!=null:
+		bridge.watchDirectory(active)
+	elif active and game.ui.session_menu.has_method("directory_state"):
+		var rows:Array=[]
+		for server in PUBLIC_IDS:
+			rows.append({"id":server,"name":"Отрадное №"+server.right(1),"status":"offline","capacity":10,"players":[]})
+		game.ui.session_menu.call("directory_state",rows)
+
+func join_public(who:String,server:String) -> void:
+	if not server in PUBLIC_IDS: return
+	nick=who.strip_edges().left(22)
+	if bridge==null or bridge.joinPublic==null:
+		state("error","Публичные серверы в этой сборке недоступны.")
+		return
+	clear_session()
+	attempted=true
+	state("connecting","Подключаемся к серверу…")
+	bridge.joinPublic(nick,server)
+
+func effective(key:String,local):
+	return world.get(key,local) if connected and public_room else local
+
+func spawn_allowed(key:String) -> bool:
+	return effective(key,true)==true
+
+func synchronized_hour(now:float) -> float:
+	var elapsed:=maxf(0.,now-world_synced_at)
+	return fposmod(shared_hour_at_sync+(elapsed/30. if world.get("light",0)==1 else 0.),24.)
+
+func refresh_world_panel() -> void:
+	if not game.ui.has_method("set_public_world"): return
+	game.ui.call("set_public_world",{
+		"public":true,"name":"Отрадное №"+code.right(1),"admin":public_admin,"settings":world.duplicate()
+	} if connected and public_room else {})
+
+func set_world(key:String,value:Variant) -> void:
+	if not connected or not public_room or not public_admin or bridge==null or bridge.worldSet==null: return
+	var change:Dictionary={}
+	change[key]=value
+	bridge.worldSet(JSON.stringify(change))
+
+func consume_world(message:Dictionary,now:float) -> void:
+	if not connected or not public_room: return
+	var revision=int(message.get("revision",-1))
+	if revision<world_revision: return
+	var incoming=message.get("settings")
+	if not incoming is Dictionary: return
+	var checked:Dictionary={}
+	for key in WORLD_LIMITS:
+		var value=incoming.get(key)
+		if not (value is float or value is int) or not is_finite(float(value)) or value!=floorf(value) or value<0 or value>WORLD_LIMITS[key]: return
+		checked[key]=int(value)
+	for key in ["cars","aircraft"]:
+		if not incoming.get(key) is bool: return
+		checked[key]=incoming[key]
+	var hour=incoming.get("hour")
+	var server_time=message.get("serverTime")
+	var anchor=message.get("clockAt")
+	for value in [hour,server_time,anchor]:
+		if not (value is float or value is int) or not is_finite(float(value)): return
+	if hour<0. or hour>=24.: return
+	checked.hour=float(hour)
+	world=checked
+	world_revision=revision
+	shared_hour_at_sync=fposmod(float(hour)+(maxf(0.,server_time-anchor)/30000. if world.light==1 else 0.),24.)
+	world_synced_at=now
+	game.configure("server_world")
+	refresh_world_panel()
 
 func host(who:String) -> void:
 	nick=who.strip_edges().left(22)
@@ -61,7 +152,12 @@ func leave() -> void:
 	state("disconnected")
 
 func clear_session() -> void:
+	var restore_world:=not world.is_empty()
 	connected=false
+	public_room=false
+	public_admin=false
+	world.clear()
+	world_revision=-1
 	attempted=false
 	id=""
 	code=""
@@ -73,6 +169,8 @@ func clear_session() -> void:
 		v.depart()
 	peers.clear()
 	if game.ui.has_method("set_roster"): game.ui.call("set_roster",[])
+	refresh_world_panel()
+	if restore_world: game.configure("server_world")
 
 func state(phase:String,detail:="",room:="") -> void:
 	if game.ui.has_method("online_state"): game.ui.call("online_state",phase,detail,room)
@@ -224,12 +322,19 @@ func consume(message,now:float) -> void:
 		"status":
 			var phase=message.get("phase","")
 			if phase=="connected":
-				id=String(message.get("id",""))
-				code=String(message.get("code",""))
-				if id.is_empty() or code.length()!=4 or not code.is_valid_int(): return
+				var new_id=String(message.get("id",""))
+				var new_code=String(message.get("code",""))
+				var is_public:bool=message.get("public",false)==true
+				if new_id.is_empty() or not (new_code in PUBLIC_IDS if is_public else new_code.length()==4 and new_code.is_valid_int()): return
+				var returning:=connected and id==new_id and code==new_code
+				id=new_id
+				code=new_code
+				public_room=is_public
+				public_admin=is_public and message.get("admin",false)==true
 				channel=Channel.new()
 				connected=true
-				state("ready","",code)
+				if not returning: state("ready","",code)
+				refresh_world_panel()
 				next_roster=0.
 				print("EW ONLINE ROOM ",code)
 			elif phase=="error":
@@ -240,7 +345,7 @@ func consume(message,now:float) -> void:
 				clear_session()
 				state("disconnected",String(message.get("message","Лобби закрыто.")))
 		"peer_join":
-			if not connected or peers.size()>=MAX_PLAYERS-1: return
+			if not connected or peers.size()>=(PUBLIC_MAX if public_room else PRIVATE_MAX)-1: return
 			var other=String(message.get("id",""))
 			var name_=String(message.get("nick","Игрок")).strip_edges().left(20)
 			if other.is_empty() or other==id or peers.has(other): return
@@ -265,18 +370,44 @@ func consume(message,now:float) -> void:
 				if sample.mode=="walk" and sample.model==2: game.seating.reconcile(game,peers[other])
 		"impact":
 			if message.get("target")==id: incoming_impact(String(message.get("id","")),now)
+		"roster":
+			if not connected or not public_room: return
+			var players=message.get("players")
+			if not players is Array: return
+			var admins:Dictionary={}
+			for row in players.slice(0,PUBLIC_MAX):
+				if row is Dictionary and row.get("admin",false)==true: admins[str(row.get("id",""))]=true
+			var next_admin:=admins.has(id)
+			if public_admin!=next_admin:
+				public_admin=next_admin
+				refresh_world_panel()
+			for remote in peers.keys(): peers[remote].mark_admin(admins.has(remote))
+			next_roster=0.
+		"world":
+			consume_world(message,now)
+		"world_error":
+			if connected and public_room: game.tell(str(message.get("message","Настройка не применена.")).left(160))
 
 func roster(p:Vector3,now:float) -> void:
 	if not game.ui.has_method("set_roster"): return
-	var list=[{"name":nick,"distance":0.,"local":true}]
+	var list=[{"name":nick,"distance":0.,"local":true,"admin":public_admin}]
 	for v in peers.values():
 		var d=v.pos.distance_to(p) if not v.packet.is_empty() and v.packet.mode!="hidden" and now-v.sample_time<2.5 else -1.
-		list.append({"name":v.nickname,"distance":d,"local":false})
+		list.append({"name":v.nickname,"distance":d,"local":false,"admin":v.is_admin})
 	game.ui.call("set_roster",list)
 
 func _process(dt:float) -> void:
-	if game==null or bridge==null or not attempted: return
+	if game==null or bridge==null: return
 	var now=Time.get_ticks_msec()*.001
+	if directory_active and now>=directory_due and bridge.directory!=null:
+		directory_due=now+.36
+		var raw=String(bridge.directory())
+		if raw!=directory_previous:
+			directory_previous=raw
+			var rows=JSON.parse_string(raw)
+			if rows is Array and game.ui.session_menu.has_method("directory_state"):
+				game.ui.session_menu.call("directory_state",rows)
+	if not attempted: return
 	var incoming=JSON.parse_string(String(bridge.drain()))
 	if incoming is Array:
 		for message in incoming: consume(message,now)

@@ -1,5 +1,6 @@
 extends CanvasLayer
 const DRAW_METERS=[320,490,700,1000,2000,4000,8000]
+const WORLD_KEYS=["light","hour","weather","season","snow","traffic","people","cars","aircraft"]
 const Atlas=preload("res://ui/atlas.gd")
 const Glass=preload("res://ui/glass.gd")
 const BG=Color.WHITE
@@ -13,17 +14,34 @@ var tabs:Array[Button]=[]
 signal online_host_requested(nick: String)
 signal online_join_requested(nick: String, code: String)
 signal online_leave_requested()
+signal public_online_requested(nick:String,id:String)
+signal public_directory_requested(active:bool)
+signal server_world_requested(key:String,value:Variant)
 var session_menu=preload("res://ui/session_menu.gd").new()
 var mode_switch:Button
 var resume_button:Button
 var roster:Label
 var online_code=""
+var public_world:Dictionary={}
+var choices:Dictionary={}
+var choice_names:Dictionary={}
+var local_weather_heading:Label
+var pause_menu=preload("res://ui/pause_menu.gd").new()
+var settings_back:Button
+var settings_background:ColorRect
 var online_players:Array=[]
 var root
 var guide=preload("res://ui/fort_guide.gd").new()
 var map_screen=Control.new()
 var atlas=Atlas.new()
 var side=ScrollContainer.new()
+var map_sidebar:=PanelContainer.new()
+var map_side_style:StyleBoxFlat
+var map_sidebar_head:VBoxContainer
+var map_title:Label
+var map_travel:Button
+var map_leave_notice:VBoxContainer
+var map_leave_cancel:Button
 var options=ScrollContainer.new()
 var hud=Control.new()
 var lat=LineEdit.new()
@@ -32,7 +50,6 @@ var info
 var stats
 var status
 var note
-var meter
 var flight_meter=preload("res://ui/flight_meter.gd").new()
 var dot
 var panel
@@ -48,7 +65,6 @@ var car_picker
 var transport_picker=preload("res://ui/transport_picker.gd").new()
 var spawn
 var zoom_box
-var banner
 var links
 var glass_night:=0.
 var night_target:=0.
@@ -167,7 +183,7 @@ func label(parent,title,fs=16,col=PAPER,boxed=false):
 func button(parent,title,action,primary=false):
 	var b=Button.new()
 	b.text=title
-	b.focus_mode=Control.FOCUS_NONE
+	b.focus_mode=Control.FOCUS_NONE if parent in [hud,map_screen,zoom_box] else Control.FOCUS_ALL
 	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size.y=48 if primary else 40
 	b.add_theme_font_size_override("font_size",16 if primary else 15)
@@ -180,7 +196,9 @@ func button(parent,title,action,primary=false):
 
 func column(scroll):
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	bind_glass(Glass.behind(scroll,20.,Color(1.,1.,1.,.82)))
+	var backdrop:ColorRect=Glass.behind(scroll,20.,Color(1.,1.,1.,.82))
+	bind_glass(backdrop)
+	if scroll==options: settings_background=backdrop
 	var inset:=StyleBoxEmpty.new()
 	inset.set_content_margin_all(20.)
 	scroll.add_theme_stylebox_override("panel",inset)
@@ -189,6 +207,59 @@ func column(scroll):
 	v.add_theme_constant_override("separation",8)
 	scroll.add_child(v)
 	return v
+
+# Flat map navigation: retain the native keyboard focus ring without giving
+# every destination a persistent background, border, or glass material.
+func map_nav(parent:Control,caption:String,action:Callable,align:=HORIZONTAL_ALIGNMENT_LEFT)->Button:
+	var b:=Button.new()
+	b.text=caption
+	b.alignment=align
+	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	b.custom_minimum_size.y=38
+	b.add_theme_font_size_override("font_size",14)
+	b.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.tooltip_text=caption
+	for state in ["normal","hover","pressed","focus"]:
+		var day:=Color.TRANSPARENT
+		var night:=Color.TRANSPARENT
+		if state=="hover":
+			day=Color("172f2c10")
+			night=Color("dceddf20")
+		elif state=="pressed":
+			day=Color("172f2c20")
+			night=Color("dceddf3a")
+		var box:=themed_surface(day,night,5,5)
+		box.content_margin_left=8
+		box.content_margin_right=8
+		box.set_border_width_all(2 if state=="focus" else 0)
+		if state=="focus":
+			box.draw_center=false
+			box.border_color=Color("285b56")
+			themed_surfaces.back()[3]=box.border_color
+			themed_surfaces.back()[4]=Color("b7ddd4")
+		b.add_theme_stylebox_override(state,box)
+		var key:String="font_color" if state=="normal" else "font_"+state+"_color"
+		bind_color(b,key,PAPER,Color("f5f7f7"))
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
+
+func map_rule(parent:Control)->void:
+	var stroke:=Panel.new()
+	stroke.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	stroke.custom_minimum_size.y=1
+	var pigment:=themed_surface(Color("273a4226"),Color("ebf3f328"),0,0)
+	pigment.set_corner_radius_all(0)
+	pigment.set_border_width_all(0)
+	stroke.add_theme_stylebox_override("panel",pigment)
+	parent.add_child(stroke)
+
+func map_section(parent:Control,caption:String)->void:
+	var l:Label=label(parent,caption,14,MINT)
+	var trim:=StyleBoxEmpty.new()
+	trim.content_margin_top=10
+	trim.content_margin_bottom=3
+	l.add_theme_stylebox_override("normal",trim)
 
 func show_group(index:int):
 	for i in groups.size():
@@ -227,104 +298,156 @@ func setup(game):
 		var grab:=themed_surface(Color("24242466"),Color("ffffff59"),4,3)
 		grab.set_border_width_all(0)
 		typeface.set_stylebox(state,"VScrollBar",grab)
-	for screen in [session_menu,map_screen,hud]: screen.theme=typeface
+	for screen in [session_menu,map_screen,hud,pause_menu]: screen.theme=typeface
 	add_child(map_screen)
 	map_screen.add_child(atlas)
 	atlas.region=root.region
 	atlas.clip_contents=true
 	atlas.picked.connect(pick)
 	atlas.mouse_default_cursor_shape=Control.CURSOR_CROSS
-	map_screen.add_child(side)
-	var v=column(side)
-	label(v,"Москва   /   СВАО",14,MINT)
-	label(v,"Место старта",26)
-	label(v,"Точка на карте или координаты",14,MUTED)
-	var row=HBoxContainer.new()
-	v.add_child(row)
+	map_screen.add_child(map_sidebar)
+	map_side_style=themed_surface(Color("f5f7f2f7"),Color("1d242aef"),15,17)
+	map_side_style.set_border_width_all(0)
+	map_sidebar.add_theme_stylebox_override("panel",map_side_style)
+	var sidebar_content:=VBoxContainer.new()
+	sidebar_content.add_theme_constant_override("separation",9)
+	map_sidebar.add_child(sidebar_content)
+	map_sidebar_head=VBoxContainer.new()
+	map_sidebar_head.add_theme_constant_override("separation",8)
+	sidebar_content.add_child(map_sidebar_head)
+	var masthead:=HBoxContainer.new()
+	map_sidebar_head.add_child(masthead)
+	var context:Label=label(masthead,"МОСКВА   /   СВАО",12,MINT)
+	context.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	context.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	mode_switch=map_nav(masthead,"Режимы",request_map_modes,HORIZONTAL_ALIGNMENT_CENTER)
+	mode_switch.custom_minimum_size=Vector2(82,34)
+	map_leave_notice=VBoxContainer.new()
+	map_leave_notice.add_theme_constant_override("separation",3)
+	map_sidebar_head.add_child(map_leave_notice)
+	var leave_text:Label=label(map_leave_notice,"Выйти с сервера и вернуться в меню?",14)
+	leave_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var leave_actions:=HBoxContainer.new()
+	map_leave_notice.add_child(leave_actions)
+	map_leave_cancel=map_nav(leave_actions,"Остаться",cancel_map_leave,HORIZONTAL_ALIGNMENT_CENTER)
+	map_leave_cancel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var confirm_leave:Button=map_nav(leave_actions,"Выйти",confirm_map_leave,HORIZONTAL_ALIGNMENT_CENTER)
+	confirm_leave.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	map_leave_notice.hide()
+	map_screen.visibility_changed.connect(func():
+		if not map_screen.visible: map_leave_notice.hide())
+	map_title=label(map_sidebar_head,"Место старта",28)
+	var row:=HBoxContainer.new()
+	map_sidebar_head.add_child(row)
+	row.add_theme_constant_override("separation",6)
 	for field in [lat,lon]:
 		field.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		field.custom_minimum_size=Vector2(0,40)
 		themed_field(field,8)
 		field.text_submitted.connect(func(_s):submit())
 		field.placeholder_text="Широта" if field==lat else "Долгота"
+		field.accessibility_name=field.placeholder_text
+		field.tooltip_text=field.placeholder_text
 		row.add_child(field)
-	spawn=button(v,"Начать прогулку",submit,true)
-	info=label(v,"",14,MUTED)
+	var actions:=HBoxContainer.new()
+	map_sidebar_head.add_child(actions)
+	actions.add_theme_constant_override("separation",6)
+	spawn=button(actions,"Начать прогулку",submit,true)
+	spawn.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	resume_button=button(actions,"В игру · M",root.resume_from_map,true)
+	resume_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	map_travel=map_nav(actions,"К этой точке",submit,HORIZONTAL_ALIGNMENT_CENTER)
+	map_travel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	info=label(map_sidebar_head,"",13,MUTED)
 	info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	label(v,"Прогулки по Отрадному",16,MINT)
+	map_rule(sidebar_content)
+	sidebar_content.add_child(side)
+	side.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	side.custom_minimum_size.y=30
+	side.follow_focus=true
+	side.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	var v:=VBoxContainer.new()
+	v.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation",0)
+	side.add_child(v)
+	map_section(v,"Места Отрадного")
 	for pair in [[6,7],[8,9]]:
 		var places=HBoxContainer.new()
-		places.add_theme_constant_override("separation",8)
+		places.add_theme_constant_override("separation",0)
 		v.add_child(places)
 		for i in pair:
-			var place=button(places,["ТЦ FORT","Байконур","Парк · сцена","Аллея"][i-6],atlas.choose.bind(i))
+			var place=map_nav(places,["ТЦ FORT","Байконур","Парк · сцена","Аллея"][i-6],atlas.choose.bind(i))
 			place.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	button(v,"FORT   ·   Галерея",start_mall.bind("#mall"))
-	button(v,"FORT   ·   Фудкорт, 2 этаж",start_mall.bind("#foodcourt"))
-	button(v,"Сквер  ·  Аэропорт",atlas.choose.bind(18))
-	button(v,"Сквер  ·  Воркаут",atlas.choose.bind(20))
-	button(v,"Сквер  ·  Тренажёры",atlas.choose.bind(22))
-	button(v,"Хачатуряна, 15Б  ·  ТЦ ВВС",atlas.choose.bind(21))
-	button(v,"FORT  ·  вход со стороны метро",atlas.choose.bind(23))
-	button(v,"Санникова, 17",atlas.choose.bind(24))
-	button(v,"Метро «Отрадное»",atlas.choose.bind(11))
-	button(v,"Отрада  ·  мост через Лихоборку",atlas.choose.bind(12))
-	button(v,"ЖК  ·  Римского-Корсакова, 11",atlas.choose.bind(13))
-	button(v,"ЖК  ·  Green Park",atlas.choose.bind(36))
-	button(v,"Каргопольская, 11к1 · угол",atlas.choose.bind(32))
-	button(v,"Каргопольская, 11к1 · витрины",atlas.choose.bind(33))
-	button(v,"Каргопольская, 14  ·  магазин",atlas.choose.bind(15))
-	button(v,"Декабристов  ·  часовня",atlas.choose.bind(16))
-	button(v,"Школа Гречанинова",atlas.choose.bind(19))
-	button(v,"Школа № 1411 · Северный, 1А",atlas.choose.bind(25))
-	button(v,"Школа № 1411 · Северный, 11",atlas.choose.bind(26))
-	button(v,"Школа № 962 · Алтуфьевское, 12к1",atlas.choose.bind(27))
-	button(v,"Школа № 1554 · Пестеля, 5",atlas.choose.bind(28))
-	button(v,"Школа № 1554 · Пестеля, 9А",atlas.choose.bind(29))
-	button(v,"Декабристов, 26А · отделение № 950",atlas.choose.bind(30))
-	button(v,"Северный бульвар · зелёная полоса",atlas.choose.bind(31))
-	button(v,"Хачатуряна  ·  спорткомплекс",atlas.choose.bind(17))
-	button(v,"Хачатуряна, 12к1  ·  Титаник",atlas.choose.bind(14))
-	button(v,"Хачатуряна  ·  витрины",atlas.choose.bind(10))
-	label(v,"Маршруты по району",13,MINT)
+	map_nav(v,"FORT   ·   Галерея",start_mall.bind("#mall"))
+	map_nav(v,"FORT   ·   Фудкорт, 2 этаж",start_mall.bind("#foodcourt"))
+	map_nav(v,"Сквер  ·  Аэропорт",atlas.choose.bind(18))
+	map_nav(v,"Сквер  ·  Воркаут",atlas.choose.bind(20))
+	map_nav(v,"Сквер  ·  Тренажёры",atlas.choose.bind(22))
+	map_nav(v,"Хачатуряна, 15Б  ·  ТЦ ВВС",atlas.choose.bind(21))
+	map_nav(v,"FORT  ·  вход со стороны метро",atlas.choose.bind(23))
+	map_nav(v,"Санникова, 17",atlas.choose.bind(24))
+	map_nav(v,"Метро «Отрадное»",atlas.choose.bind(11))
+	map_nav(v,"Отрада  ·  мост через Лихоборку",atlas.choose.bind(12))
+	map_nav(v,"ЖК  ·  Римского-Корсакова, 11",atlas.choose.bind(13))
+	map_nav(v,"ЖК  ·  Green Park",atlas.choose.bind(36))
+	map_nav(v,"Каргопольская, 11к1 · угол",atlas.choose.bind(32))
+	map_nav(v,"Каргопольская, 11к1 · витрины",atlas.choose.bind(33))
+	map_nav(v,"Каргопольская, 14  ·  магазин",atlas.choose.bind(15))
+	map_nav(v,"Декабристов  ·  часовня",atlas.choose.bind(16))
+	map_nav(v,"Школа Гречанинова",atlas.choose.bind(19))
+	map_nav(v,"Школа № 1411 · Северный, 1А",atlas.choose.bind(25))
+	map_nav(v,"Школа № 1411 · Северный, 11",atlas.choose.bind(26))
+	map_nav(v,"Школа № 962 · Алтуфьевское, 12к1",atlas.choose.bind(27))
+	map_nav(v,"Школа № 1554 · Пестеля, 5",atlas.choose.bind(28))
+	map_nav(v,"Школа № 1554 · Пестеля, 9А",atlas.choose.bind(29))
+	map_nav(v,"Декабристов, 26А · отделение № 950",atlas.choose.bind(30))
+	map_nav(v,"Северный бульвар · зелёная полоса",atlas.choose.bind(31))
+	map_nav(v,"Хачатуряна  ·  спорткомплекс",atlas.choose.bind(17))
+	map_nav(v,"Хачатуряна, 12к1  ·  Титаник",atlas.choose.bind(14))
+	map_nav(v,"Хачатуряна  ·  витрины",atlas.choose.bind(10))
+	map_rule(v)
+	map_section(v,"Маршруты по району")
 	for k in root.Walks.SPOTS:
-		button(v,root.Walks.SPOTS[k][0],walk.bind(k))
-	label(v,"Другие места СВАО",13,MINT)
+		map_nav(v,root.Walks.SPOTS[k][0],walk.bind(k))
+	map_rule(v)
+	map_section(v,"Другие места СВАО")
 	for i in 6:
-		var b=button(v,"   0%d     %s"%[i+1,["Отрадное","Останкино  ·  ВДНХ","Бабушкинский","Бибирево","Северный","Отрадное  ·  ул. Хачатуряна"][i]],atlas.choose.bind(i))
-		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		map_nav(v,"0%d    %s"%[i+1,["Отрадное","Останкино  ·  ВДНХ","Бабушкинский","Бибирево","Северный","Отрадное  ·  ул. Хачатуряна"][i]],atlas.choose.bind(i))
 	links=HBoxContainer.new()
 	v.add_child(links)
 	if OS.has_feature("web"):
-		button(links,"Классика",open_link.bind("classic.html"))
-		button(links,"Лицензии",open_link.bind("credits.txt"))
+		map_nav(links,"Классика",open_link.bind("classic.html")).custom_minimum_size.x=84
+		map_nav(links,"Лицензии",open_link.bind("credits.txt")).custom_minimum_size.x=84
 	else:
-		button(links,"Лицензии",open_link.bind("https://septimath.github.io/GG/credits.txt"))
+		map_nav(links,"Лицензии",open_link.bind("https://septimath.github.io/GG/credits.txt")).custom_minimum_size.x=84
 	label(v,"© OpenStreetMap contributors\nOpenMapTiles   ·   Mapzen Terrain",13,MUTED)
-	zoom_box=VBoxContainer.new()
+	zoom_box=HBoxContainer.new()
+	zoom_box.add_theme_constant_override("separation",4)
 	map_screen.add_child(zoom_box)
-	for s in ["+","-","СВАО"]:
-		button(zoom_box,s,zoom_map.bind(s))
-	banner=label(map_screen,"Карта СВАО",15,PAPER,true)
-	mode_switch=button(map_screen,"Режимы",open_modes)
-	resume_button=button(map_screen,"В игру   ·   M",root.resume_from_map,true)
+	for mark in ["+","−","СВАО"]:
+		var zoom_button:Button=button(zoom_box,mark,zoom_map.bind(mark))
+		zoom_button.custom_minimum_size.x=55 if mark=="СВАО" else 39
+		zoom_button.accessibility_name={"+":"Приблизить карту","−":"Отдалить карту","СВАО":"Показать весь СВАО"}[mark]
 	add_child(session_menu)
 	session_menu.setup(self)
 	session_menu.hide()
 	atlas.choose(0)
 	add_child(hud)
 	hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	status=label(hud,"OTRADES",15,Color.WHITE,true)
+	status=plain_hud_label("OTRADES",15)
+	bind_color(status,"font_color",Color("141a1e"),Color.WHITE)
+	bind_color(status,"font_outline_color",Color("f3f8f1db"),Color("141819d0"))
 	note=label(hud,"",15,MINT,true)
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	# The engine reflows wrapped text a frame after the available width changes.
 	note.minimum_size_changed.connect(func(): note.size.y=maxf(40.,note.get_combined_minimum_size().y))
-	stats=label(hud,"",14,Color.WHITE,true)
+	stats=plain_hud_label("",14)
 	stats.hide()
 	dot=label(hud,"+",22,Color.WHITE)
-	meter=label(hud,"",16,Color.WHITE,true)
 	hud.add_child(flight_meter)
-	panel=button(hud,"Настройки   F2",func():root.menu(not options.visible))
+	panel=button(hud,"Меню",func():root.menu(not pause_menu.visible))
+	panel.visible=DisplayServer.is_touchscreen_available()
+	panel.tooltip_text="Меню"
 	roster=label(hud,"",14,PAPER,true)
 	roster.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	roster.hide()
@@ -335,16 +458,15 @@ func setup(game):
 	var nav:=HBoxContainer.new()
 	nav.add_theme_constant_override("separation",8)
 	stack.add_child(nav)
-	var resume=button(nav,"Продолжить" if phone else "Продолжить   F2",func():root.menu(false),true)
-	resume.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	var go_map=button(nav,"Карта" if phone else "Карта   M",root.show_map)
-	go_map.custom_minimum_size.x=106.
+	settings_back=button(nav,"‹   Назад",func():pause_menu.show_page("main"))
+	settings_back.focus_mode=Control.FOCUS_ALL
+	settings_back.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	sections(stack)
 	var menu=groups[0]
 	label(menu,"Изображение",14,MINT)
 	quality=choice(menu,"quality","Графика",["Эконом","Баланс","Высокая","Ультра"],1)
 	choice(menu,"distance","Дальность",["320 м","490 м","700 м","1 км","2 км","4 км · Фото","8 км · Фото"],3)
-	label(menu,"Время и погода",14,MINT)
+	local_weather_heading=label(menu,"Время и погода",14,MINT)
 	choice(menu,"light","Ход времени",["Фиксированное","Сутки · 12 мин"],0)
 	var hours=[]
 	for h in 24: hours.append("%02d:00"%h)
@@ -406,10 +528,18 @@ func setup(game):
 	hud.add_child(transport_picker)
 	transport_picker.setup(self)
 	guide.setup(self)
+	hud.add_child(pause_menu)
+	pause_menu.setup(self)
+	settings_background.move_to_front()
+	options.move_to_front()
 	root.mall.add_child(guide.marks)
 	hud.hide()
 	get_viewport().size_changed.connect(layout)
 	layout()
+
+func show_hud_chrome(on:bool):
+	for control in [status,stats,dot,flight_meter]: control.modulate.a=1. if on else 0.
+	guide.open_button.visible=on and root.mall.active
 
 func open_modes():
 	if root.active: root.show_map()
@@ -453,24 +583,47 @@ func online_state(state:String,detail:String="",code:String=""):
 	elif state=="disconnected":
 		online_code=""
 		roster.hide()
+		if pause_menu.page in ["world","players"]: pause_menu.show_page("main")
 		if root.active: root.tell(detail if not detail.is_empty() else "Соединение с лобби закрыто")
 	session_menu.network_state(state,detail,code)
 
 func set_roster(players:Array):
 	online_players=players.duplicate()
-	if online_code.is_empty():
-		roster.hide()
-		return
-	var lines:Array[String]=["ЛОББИ  "+online_code+"   /   "+str(online_players.size())]
-	for data in online_players.slice(0,8):
-		if not data is Dictionary: continue
-		var name_text=str(data.get("name","Игрок")).left(24)
-		var distance:=float(data.get("distance",-1.))
-		var label_text:="вы" if data.get("local",false) else ("на карте" if distance<0. else str(roundi(distance))+" м")
-		lines.append(name_text+"   ·   "+label_text)
-	if online_players.size()>8: lines.append("+"+str(online_players.size()-8)+" ещё")
-	roster.text="\n".join(lines)
-	roster.show()
+	roster.hide()
+	pause_menu.refresh_players()
+
+func request_public_online(nick:String,id:String):
+	public_online_requested.emit(nick,id)
+
+func request_public_directory(active:bool):
+	public_directory_requested.emit(active)
+
+func set_public_world(info:Dictionary):
+	public_world=info.duplicate(true)
+	var online_policy:bool=info.get("public",false)
+	for key in WORLD_KEYS:
+		# aircraft is an online bool policy and also an unrelated local model selector.
+		if choices.has(key) and key!="aircraft":
+			choices[key].disabled=online_policy
+			choices[key].get_parent().visible=not online_policy
+			if settings.has(key): choices[key].select(int(settings[key]))
+	local_weather_heading.visible=not online_policy
+	pause_menu.update_world()
+
+func server_context()->String:
+	if public_world.get("public",false):
+		return str(public_world.get("name","Сервер"))
+	return "Комната "+online_code if not online_code.is_empty() else "Сетевая игра"
+
+func plain_hud_label(value:String,fs:int)->Label:
+	var node:Label=label(hud,value,fs,Color.WHITE)
+	node.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	node.add_theme_color_override("font_shadow_color",Color("10161be8"))
+	node.add_theme_constant_override("shadow_offset_x",1)
+	node.add_theme_constant_override("shadow_offset_y",2)
+	node.add_theme_constant_override("outline_size",2)
+	node.add_theme_color_override("font_outline_color",Color("141819d0"))
+	return node
 
 func open_link(path):
 	if OS.has_feature("web"):
@@ -493,7 +646,7 @@ func pick(point):
 	lon.text="%.6f"%geo.x
 	atlas.pin=point
 	atlas.queue_redraw()
-	info.text="Масштаб   ·   кнопки + и −" if touch_control.enabled else "Масштаб   ·   колесо мыши"
+	info.text="Коснитесь карты, чтобы выбрать точку" if touch_control.enabled else "Точка на карте или координаты"
 	return true
 
 func walk(key):
@@ -537,6 +690,9 @@ func choice(v,key,title,items,index):
 	bind_color(popup,"font_hover_color",MINT,Color.WHITE)
 	row.add_child(sel)
 	settings[key]=index
+	choices[key]=sel
+	choice_names[key]=title
+	sel.focus_mode=Control.FOCUS_ALL
 	sel.item_selected.connect(func(i):settings[key]=i;root.configure(key))
 	return sel
 
@@ -555,9 +711,28 @@ func save_color(reset):
 	root.city.paint(selected,"" if reset else color.color.to_html(false))
 	hud.get_node("Facade").hide()
 
+func request_map_modes():
+	if root.online.connected:
+		map_leave_notice.show()
+		map_leave_cancel.grab_focus()
+	else:
+		open_modes()
+
+func cancel_map_leave():
+	map_leave_notice.hide()
+	mode_switch.grab_focus()
+
+func confirm_map_leave():
+	map_leave_notice.hide()
+	open_modes()
+	if root.online.connected: close_online_lobby()
+
 func update_map_actions():
-	resume_button.visible=root.map_paused
-	banner.visible=map_screen.size.x>840 and not root.map_paused
+	var returning:bool=root.map_paused
+	resume_button.visible=returning
+	map_travel.visible=returning
+	spawn.visible=not returning
+	map_title.text="Карта СВАО" if returning else "Место старта"
 
 func fit_note():
 	var font:Font=note.get_theme_font("font")
@@ -588,35 +763,33 @@ func layout():
 	var small=w<730
 	rect(atlas,0,0,w,h)
 	if small:
-		atlas.map_area=Rect2(0,0,w,h*.48)
-		rect(side,9,h*.48,w-18,h*.52-9)
+		var map_height:=minf(h*.46,maxf(110.,h-252.))
+		atlas.map_area=Rect2(0,0,w,map_height)
+		rect(map_sidebar,8,map_height,w-16,h-map_height-8)
 	else:
-		atlas.map_area=Rect2(372,0,w-372,h)
-		rect(side,12,12,350,h-24)
+		var sidebar_width:=clampf(w*.25,320.,362.)
+		atlas.map_area=Rect2(sidebar_width+24.,0,w-sidebar_width-24.,h)
+		rect(map_sidebar,12,12,sidebar_width,h-24)
+	map_side_style.set_content_margin_all(13 if small else 17)
+	map_sidebar_head.add_theme_constant_override("separation",5 if h<520 else 8)
 	atlas.queue_redraw()
-	rect(zoom_box,w-85,22,62,145)
-	rect(mode_switch,w-135,171,112,39)
+	rect(zoom_box,w-159,12,141,40)
 	update_map_actions()
-	rect(resume_button,16 if small else 383,22,140,47)
-	rect(banner,383,22,132,42)
 	status.clip_text=w<520
 	status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS if w<520 else TextServer.OVERRUN_NO_TRIMMING
 	rect(status,16,15,w-140 if w<480 else 200,42)
 	rect(stats,16,66,294,100)
 	fit_note()
 	rect(dot,w*.5-7,h*.5-15,18,32)
-	panel.text="F2 · Меню" if w<480 else "Настройки   F2"
-	rect(panel,w-112 if w<480 else w-178,15,96 if w<480 else 162,42)
+	panel.text="Меню"
+	rect(panel,w-86.,14.,72.,44.)
 	rect(roster,w-186,66,170,42)
 	roster.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	rect(options,w-minf(396,w)+10,10,minf(396,w)-20,h-20)
-	meter.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	meter.add_theme_font_size_override("font_size",13 if w<520 else 16)
-	rect(meter,(w-minf(w-32.,348.))*.5,68,minf(w-32.,348.),42)
+	pause_menu.fit(w,h)
 	flight_meter.fit(w,h,touch_control.enabled)
 	if touch_control.enabled:
 		resume_button.text="Вернуться в игру"
-		panel.text="Настройки"
+		panel.text="Меню"
 		# The utility actions share the first row with Settings. On a narrow
 		# phone the passive status moves below, not the controls.
 		var narrow:bool=w<620.
@@ -629,5 +802,4 @@ func layout():
 			roster.position.y=106.
 		var bar_left:float=12. if narrow else status.position.x+status_width+8.
 		touch_control.fit(w,h,Rect2(bar_left,14.,panel.position.x-bar_left-4.,44.))
-		meter.position.y=maxf(113.*touch_control.unit,h-(70. if w>530.*touch_control.unit else 248.)*touch_control.unit)
 	rect(hud.get_node("Facade"),w*.5-110,h*.5-116,220,232)

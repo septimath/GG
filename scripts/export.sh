@@ -88,9 +88,30 @@ timeout 55 "$godot" --headless --path game --script "$PWD/scripts/verify_school1
 grep -q "EW SCHOOL 1554 OK" build/school1554-test.log
 if grep -q "ERROR:" build/school1554-test.log; then exit 1; fi
 if grep -q 'ERROR:' build/{driving,flight,aircraft-crash,online-scene,vehicle,sky,building-seams,titanic-lod,vdnh,greenpark,khach7,dormition,airframes,flight-pads,malevich}-test.log; then exit 1; fi
+timeout 70 "$godot" --headless --path game --script "$PWD/scripts/verify_school950_dek40.gd" 2>&1 | tee build/school-dek40-test.log
+grep -q 'EW DEK40 OK' build/school-dek40-test.log
+if grep -q 'ERROR:' build/school-dek40-test.log; then exit 1; fi
+timeout 70 "$godot" --headless --path game --script "$PWD/scripts/verify_school950_ber15b.gd" 2>&1 | tee build/school-ber15b-test.log
+grep -q 'EW BER15B OK' build/school-ber15b-test.log
+if grep -q 'ERROR:' build/school-ber15b-test.log; then exit 1; fi
+timeout 70 "$godot" --headless --path game --script "$PWD/scripts/verify_otradnoye_market.gd" 2>&1 | tee build/market-otradnoye-test.log
+grep -q 'EW OTRADNOYE MARKET OK' build/market-otradnoye-test.log
+if grep -q 'ERROR:' build/market-otradnoye-test.log; then exit 1; fi
+for spec in "yurlovskiy_17b:YURLOV17B" "pestelya_1a:PESTELYA1A" "musorgskiy_1b:MUSORG1B" "khachaturyana_8_office:KHACH8 OFFICE" "kargopolskaya_7:KARG7" "severny_10:SEVER10" "school962_sannikova:SANNIKOVA SCHOOL"; do
+  test_name="${spec%%:*}"
+  timeout 70 "$godot" --headless --path game --script "$PWD/scripts/verify_$test_name.gd" 2>&1 | tee "build/$test_name-test.log"
+  grep -q "EW ${spec#*:} OK" "build/$test_name-test.log"
+  if grep -q 'ERROR:' "build/$test_name-test.log"; then exit 1; fi
+done
 timeout 90 "$godot" --headless --path game --script res://tests/glass.gd 2>&1 | tee build/glass-test.log
 grep -q 'EW GLASS OK' build/glass-test.log
 if grep -q 'ERROR:' build/glass-test.log; then exit 1; fi
+for spec in "public_world:PUBLIC WORLD" "server_catalogue:SERVER CATALOGUE" "pause_menu:PAUSE MENU" "dashboard:DASHBOARD" "map_sidebar:MAP SIDEBAR"; do
+  test_name="${spec%%:*}"
+  timeout 90 "$godot" --headless --path game --script "res://tests/$test_name.gd" 2>&1 | tee "build/$test_name-test.log"
+  grep -q "EW ${spec#*:} OK" "build/$test_name-test.log"
+  if grep -q 'ERROR:' "build/$test_name-test.log"; then exit 1; fi
+done
 "$godot" --headless --path game --export-release Web "$PWD/site/$prefix.html"
 # Optional public URL (not credentials). Repository variable takes precedence.
 if [[ -z "${EW_HOSTED_RELAY:-}" && -s scripts/online/hosted-url.txt ]]; then

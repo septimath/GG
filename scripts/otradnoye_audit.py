@@ -19,6 +19,13 @@ CENTER_LON, CENTER_LAT = 37.62, 55.87
 # a map pin or the entire neighboring complex. Mark only matched geometry
 # whose visible frontage has been reviewed. Interiors stay unclassified.
 SURVEYS = [
+    (-194., 224., 3.95, 4.05, "Северный бульвар, 10", "sever10"),
+    (-173.1, 226., 3.95, 4.05, "Северный бульвар, 10", "sever10-side"),
+    (-99.2, -118.5, 4.95, 5.05, "Юрловский проезд, 17Б", "yurlov17b-front"),
+    (-1884.1, 899.6, 4.95, 5.05, "Каргопольская, 7", "karg7"),
+    (-437.38, 870.66, 3.95, 4.05, "Пестеля, 1А", "pestelya1a"),
+    (-1782.53, 1489.80, 7.95, 8.05, "Хачатуряна, 8к3", "khach8-office"),
+    (-971., 511., 7.95, 8.05, "Декабристов, 15А", "market-otradnoye"),
     (-1710.3, 749.9, 4., 6., "Каргопольская, 14", "kargopolskaya"),
     (-930.2, 799.45, 2., 6., "Декабристов, 22Б", "chapel"),
     (-1607.85, 1451.43, 6., 10., "Хачатуряна, 10с1", "sport"),

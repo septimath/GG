@@ -13,7 +13,7 @@ var hand:MeshInstance3D
 var landed:=0
 
 func allowed(g)->bool:
-	return g.active and g.ready_ms>=0 and not (g.map_paused or g.photo_loading or g.ui.options.visible or g.ui.guide.visible or g.ui.transport_picker.visible or g.ui.hud.get_node("Facade").visible or g.driving or g.flying or g.plane.active or g.plane.pilot_fall.active or g.mall.ride or g.seating.active or g.seating.mix_pose>.05) and (g.mall.active or Deck.grounded(g))
+	return g.active and g.ready_ms>=0 and not (g.map_paused or g.photo_loading or g.ui.pause_menu.visible or g.ui.guide.visible or g.ui.transport_picker.visible or g.ui.hud.get_node("Facade").visible or g.driving or g.flying or g.plane.active or g.plane.pilot_fall.active or g.mall.ride or g.seating.active or g.seating.mix_pose>.05) and (g.mall.active or Deck.grounded(g))
 
 func start(g):
 	if elapsed<RESET or not allowed(g): return

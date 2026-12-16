@@ -34,6 +34,12 @@ var lamp=SpotLight3D.new()
 var audio=AudioStreamPlayer.new()
 var active=false
 var map_paused:=false
+var menu_recapture:=false
+var menu_blocked_keys:Dictionary={}
+var menu_had_capture:=false
+var lock_document
+var lock_callback
+var ignore_menu_escape_until:=0
 var photo_loading:=false
 var photo_count:=-1
 var recapture_mouse:=false
@@ -89,6 +95,10 @@ func _ready():
 	online.setup(self)
 	configure("quality")
 	get_viewport().get_window().focus_exited.connect(release)
+	if OS.has_feature("web"):
+		lock_document=JavaScriptBridge.get_interface("document")
+		lock_callback=JavaScriptBridge.create_callback(web_pointer_lock_changed)
+		if lock_document!=null: lock_document.addEventListener("pointerlockchange",lock_callback)
 	var wave=AudioStreamWAV.new()
 	wave.mix_rate=22050
 	wave.format=AudioStreamWAV.FORMAT_8_BITS
@@ -175,6 +185,14 @@ func _ready():
 				var direction:Vector2=p.direction_to(campus.LOOK)
 				yaw=atan2(-direction.x,-direction.y)
 				pitch=.16
+				camera()
+		elif fragment=="#school962-dekabristov8k4-court":
+			var annex=city.SchoolSurveys.Dekabristov
+			if ui.pick(annex.COURT_VIEW):
+				enter(annex.COURT_VIEW)
+				var direction:Vector2=p.direction_to(annex.COURT_LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.13
 				camera()
 		elif city.SchoolSurveys.P.has(fragment.trim_prefix("#")) or city.SchoolLower.P.has(fragment.trim_prefix("#")) or city.School1554.P.has(fragment.trim_prefix("#")) or city.SchoolWest.P.has(fragment.trim_prefix("#")):
 			var name_:String=fragment.trim_prefix("#")
@@ -287,8 +305,9 @@ func _ready():
 			ui.open_modes()
 
 func release():
+	menu_had_capture=false
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-	if active and not ui.touch_control.enabled: tell("Щёлкните, чтобы продолжить  ·  F2  настройки")
+	if active and not ui.touch_control.enabled: tell("Щёлкните, чтобы продолжить  ·  Esc  меню")
 
 func enter(pos,route:=""):
 	discard_walk()
@@ -327,14 +346,15 @@ func enter(pos,route:=""):
 	ui.hud.show()
 	ui.map_screen.hide()
 	ui.atlas.dragging=false
-	ui.options.hide()
-	ui.panel.show()
+	ui.pause_menu.close()
+	ui.show_hud_chrome(true)
+	ui.panel.visible=ui.touch_control.enabled
 	ui.transport_picker.dismiss()
 	refresh()
 	camera()
 	city.prepare_glass(cam)
 	if not ui.touch_control.enabled:
-		tell("WASD ходьба  ·  E транспорт  ·  G авто  ·  B авиация  ·  F полёт  ·  V вид  ·  M карта  ·  F2 меню")
+		tell("WASD ходьба  ·  E транспорт  ·  G авто  ·  B авиация  ·  F полёт  ·  V вид  ·  M карта  ·  Esc меню")
 	print("EW ENTER ",p)
 
 func refresh():
@@ -350,13 +370,15 @@ func show_map():
 	# Freeze simulation and the 3D pass, but keep the scene and network alive.
 	map_paused=true
 	active=false
-	recapture_mouse=Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+	recapture_mouse=Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or menu_recapture
+	menu_recapture=false
 	release()
 	if audio.playing: audio.stream_paused=true
 	get_viewport().disable_3d=true
 	ui.transport_picker.dismiss()
-	ui.options.hide()
-	ui.panel.show()
+	ui.pause_menu.close()
+	ui.show_hud_chrome(true)
+	ui.panel.visible=ui.touch_control.enabled
 	ui.hud.get_node("Facade").hide()
 	ui.hud.hide()
 	ui.map_screen.show()
@@ -396,16 +418,53 @@ func discard_walk():
 	traffic.clear()
 	city.reset()
 
-func menu(on):
-	if on: hand_action.cancel(self)
-	if on: set_photo_loading(false)
+func menu(on:bool,page:="main"):
+	if not active: return
+	if on:
+		if not ui.pause_menu.visible:
+			menu_recapture=menu_recapture or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or menu_had_capture
+			hand_action.cancel(self)
+			set_photo_loading(false)
+			if ui.guide.visible: ui.guide.toggle()
+			ui.hud.get_node("Facade").hide()
+			ui.touch_control.clear()
+			ui.note.hide()
+			if not online.connected and audio.playing: audio.stream_paused=true
+			ui.panel.hide()
+			ui.show_hud_chrome(false)
+			Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+			menu_had_capture=false
+		ui.pause_menu.show_page(page)
+	else:
+		for key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_SPACE,KEY_SHIFT,KEY_CTRL,KEY_C,KEY_Z,KEY_X]:
+			if Input.is_physical_key_pressed(key): menu_blocked_keys[key]=true
+		ui.pause_menu.close()
+		audio.stream_paused=false
+		ui.panel.visible=ui.touch_control.enabled
+		ui.show_hud_chrome(true)
+		if menu_recapture and not ui.touch_control.enabled: Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+		menu_recapture=false
 	print("EW SETTINGS MENU ",on)
-	if ui.guide.visible: ui.guide.toggle()
-	ui.options.visible=on
-	ui.panel.visible=not on
-	ui.hud.get_node("Facade").hide()
-	if on: release()
-	elif not ui.touch_control.enabled: tell("Щёлкните по улице для управления мышью")
+
+func _exit_tree():
+	if lock_document!=null and lock_callback!=null:
+		lock_document.removeEventListener("pointerlockchange",lock_callback)
+
+func web_pointer_lock_changed(_args:Array):
+	# Chrome may consume Escape while releasing pointer lock. A capture lost
+	# outside our menus is treated as Escape, without a per-frame JS query.
+	if lock_document.pointerLockElement!=null:
+		menu_had_capture=true
+		return
+	var was_captured:=menu_had_capture
+	menu_had_capture=false
+	if was_captured and active and not overlay_open() and not ui.touch_control.enabled:
+		menu_recapture=true
+		ignore_menu_escape_until=Time.get_ticks_msec()+95
+		menu(true)
+
+func overlay_open()->bool:
+	return ui.pause_menu.visible or ui.guide.visible or ui.transport_picker.visible or ui.hud.get_node("Facade").visible
 
 func hypot_photo_range(radius:float)->float:
 	# Photo modes also see the outer horizontal ring from the flight ceiling.
@@ -414,6 +473,10 @@ func hypot_photo_range(radius:float)->float:
 func configure(key):
 	var s=ui.settings
 	if key=="aircraft":
+		if s.aircraft!=plane.selected and (plane.active or plane.parked) and not allowed_transport("air"):
+			s.aircraft=plane.selected
+			ui.aircraft_picker.select(plane.selected)
+			return
 		plane.select(self,s.aircraft)
 		s.aircraft=plane.selected
 		ui.aircraft_picker.select(plane.selected)
@@ -426,30 +489,41 @@ func configure(key):
 	if city.radius>=4000: cam.far=hypot_photo_range(city.radius)
 	get_viewport().scaling_3d_scale=[.54,.80,1.,1.][s.quality]
 	get_viewport().msaa_3d=Viewport.MSAA_4X if s.quality==3 else Viewport.MSAA_DISABLED
-	if key in ["hour","light"]: sky.clock=float(s.hour)
-	sky.season=s.season
-	sky.apply(s.hour,s.weather,s.quality,city.radius,s.light==1)
+	var weather:=int(online.effective("weather",s.weather))
+	var season:=int(online.effective("season",s.season))
+	var snow:=int(online.effective("snow",s.snow))
+	var light:=int(online.effective("light",s.light))
+	var hour:=float(online.effective("hour",s.hour))
+	var now:=Time.get_ticks_msec()*.001
+	if online.public_room and not online.world.is_empty(): hour=online.synchronized_hour(now)
+	if key in ["hour","light","server_world"] or online.public_room and not online.world.is_empty():
+		sky.clock=hour
+	var change_season:bool=sky.season!=season
+	sky.season=season
+	sky.apply(hour,weather,s.quality,city.radius,light==1)
 	ui.set_night(sky.night)
-	sky.precipitation(s.weather,s.snow,s.quality)
+	sky.precipitation(weather,snow,s.quality)
 	city.light_parameter("night",sky.night)
 	city.letters.ink.set_shader_parameter("night",sky.night)
 	city.district.gp_jets.set_shader_parameter("night",sky.night)
-	city.mat.set_shader_parameter("wetness",.68 if s.weather==3 else 0.)
+	city.mat.set_shader_parameter("wetness",.68 if weather==3 else 0.)
 	if not avatar.material_override: Models.Person.drive(avatar,0.,0.)
-	avatar.material_override.set_shader_parameter("winter",1. if s.season>=3 else 0.)
-	for person in traffic.people: person.surface_get_material(0).set_shader_parameter("winter",1. if s.season>=3 else 0.)
-	for a in traffic.agents:
-		if a.kind and a.node.material_override: a.node.material_override.set_shader_parameter("winter",1. if s.season>=3 else 0.)
-	var snow_cover=[0.,0.,0.,.70,1.][s.season]
+	avatar.material_override.set_shader_parameter("winter",1. if season>=3 else 0.)
+	if change_season or key=="season":
+		for person in traffic.people: person.surface_get_material(0).set_shader_parameter("winter",1. if season>=3 else 0.)
+		for a in traffic.agents:
+			if a.kind and a.node.material_override: a.node.material_override.set_shader_parameter("winter",1. if season>=3 else 0.)
+	var snow_cover=[0.,0.,0.,.70,1.][season]
 	city.leaves.set_shader_parameter("snow",snow_cover)
-	city.leaves.set_shader_parameter("season",float(s.season))
+	city.leaves.set_shader_parameter("season",float(season))
 	city.light_parameter("snow",snow_cover)
 	city.biplane_glass.set_shader_parameter("snow",snow_cover)
-	city.mat.set_shader_parameter("season",float(s.season))
-	city.district.gp_jets.set_shader_parameter("season",float(s.season))
-	traffic.auto_count=[0,10,25,40,60][s.traffic]
-	traffic.ped_count=[0,10,25,50,75,100,150,200][s.people]
-	if key=="people" and mall.active: mall.sync_people(self)
+	city.mat.set_shader_parameter("season",float(season))
+	city.district.gp_jets.set_shader_parameter("season",float(season))
+	traffic.auto_count=[0,10,25,40,60][int(online.effective("traffic",s.traffic))]
+	var before_people:int=traffic.ped_count
+	traffic.ped_count=[0,10,25,50,75,100,150,200][int(online.effective("people",s.people))]
+	if mall.active and (key=="people" or traffic.ped_count!=before_people): mall.sync_people(self)
 	if key=="labels" and active:
 		if mall.active: mall.labels_changed=true
 		else: refresh()
@@ -462,6 +536,10 @@ func configure(key):
 		frame_time=0
 	if key=="model" and (car.visible or mall.active and mall.restored_car):
 		var old:int=car.get_meta(&"road_pack").model
+		if old!=s.model and not allowed_transport("car"):
+			s.model=old
+			ui.car_picker.select(old)
+			return
 		if old!=s.model and not drivetrain.fits_here(self,s.model):
 			s.model=old
 			ui.car_picker.select(old)
@@ -472,7 +550,7 @@ func configure(key):
 		drivetrain.reset()
 		speed=0.
 	sound()
-	print("EW SETTINGS ",key," ",s[key])
+	print("EW SETTINGS ",key," ",s.get(key,""))
 
 func tell(text):
 	ui.note.text=text
@@ -530,6 +608,7 @@ func align_lights():
 	lamp.rotation.x=-.048 if id!=VehiclePack.FORMULA else -.012
 
 func reset_car():
+	if not car.visible and not allowed_transport("car"): return false
 	if mall.active: return false
 	if plane.active: return false
 	var best=INF
@@ -594,6 +673,11 @@ func interact():
 	else:
 		transport("choose")
 
+func allowed_transport(kind:String)->bool:
+	if online.spawn_allowed("aircraft" if kind=="air" else "cars"): return true
+	tell("На сервере отключён спавн "+("авиации" if kind=="air" else "машин"))
+	return false
+
 func transport(kind:String):
 	hand_action.cancel(self)
 	if seating.active:
@@ -609,6 +693,8 @@ func transport(kind:String):
 		vehicle()
 		return
 	if kind=="car" and plane.active: return
+	if kind=="air" and not allowed_transport("air"): return
+	if kind=="car" and not car.visible and not allowed_transport("car"): return
 	if plane.pilot_fall.active:
 		tell("Сначала дождитесь приземления")
 		return
@@ -621,8 +707,9 @@ func transport(kind:String):
 	if not active or ready_ms<0 or city.failure:
 		tell("Дождитесь загрузки улиц")
 		return
-	if ui.options.visible:
+	if ui.pause_menu.visible:
 		menu(false)
+	menu_had_capture=false
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	var index:int=ui.settings.aircraft if kind=="air" else ui.settings.model
 	ui.transport_picker.show_picker(kind,0 if kind=="choose" else index)
@@ -632,12 +719,14 @@ func confirm_transport(kind:String,selection:int):
 		transport("car" if selection==0 else "air")
 		return
 	if kind=="air":
+		if not allowed_transport("air"): return
 		ui.settings.aircraft=selection
 		configure("aircraft")
 		plane.toggle(self)
 	else:
 		var previous:int=ui.settings.model
 		var changed:bool=previous!=selection or car.visible and car.get_meta(&"paint",ui.paint.color)!=ui.paint.color
+		if (changed or not car.visible) and not allowed_transport("car"): return
 		ui.settings.model=selection
 		ui.car_picker.select(selection)
 		var spawned:=false
@@ -692,7 +781,7 @@ func vehicle(spawned:=false):
 		sound()
 		if not ui.touch_control.enabled:
 			tell("WASD  вождение   ·   Пробел  дрифт   ·   H  фары   ·   R  сброс   ·   E  выйти"+("   ·   Shift  нитро" if ui.settings.model==2 else ""))
-	if ui.options.visible: menu(false)
+	if ui.pause_menu.visible: menu(false)
 	print("EW DRIVE ",driving)
 
 func remove_car():
@@ -704,13 +793,18 @@ func remove_car():
 	sound()
 
 func held(k):
+	if ui.pause_menu.visible: return false
+	if menu_blocked_keys.has(k):
+		if Input.is_physical_key_pressed(k): return false
+		menu_blocked_keys.erase(k)
 	return Input.is_physical_key_pressed(k) or ui.touch_control.held(k)
 
 func axis(plus,minus):
 	return float(held(plus))-float(held(minus))
 
 func _input(e):
-	if map_paused and e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_M:
+	if e is InputEventKey and not e.pressed: menu_blocked_keys.erase(e.physical_keycode)
+	if map_paused and e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_M,KEY_ESCAPE]:
 		resume_from_map()
 		get_viewport().set_input_as_handled()
 		return
@@ -722,7 +816,7 @@ func _input(e):
 		command(e.physical_keycode)
 
 func command(k:int):
-	if photo_loading and k not in [KEY_F2,KEY_M]: return
+	if photo_loading and k not in [KEY_F2,KEY_M,KEY_ESCAPE]: return
 	if ui.transport_picker.visible:
 		ui.transport_picker.key(k)
 		get_viewport().set_input_as_handled()
@@ -732,12 +826,26 @@ func command(k:int):
 			ui.guide.toggle()
 			get_viewport().set_input_as_handled()
 		return
-	if k==KEY_J and mall.active and not ui.options.visible:
-		ui.guide.toggle()
+	if k==KEY_ESCAPE:
+		if Time.get_ticks_msec()<ignore_menu_escape_until:
+			get_viewport().set_input_as_handled()
+			return
+		var facade:Control=ui.hud.get_node("Facade")
+		if facade.visible: facade.hide()
+		elif ui.pause_menu.visible:
+			if ui.pause_menu.page=="main": menu(false)
+			else: ui.pause_menu.show_page("main")
+		else: menu(true)
 		get_viewport().set_input_as_handled()
 		return
 	if k==KEY_F2:
-		menu(not ui.options.visible)
+		if ui.options.visible: menu(false)
+		else: menu(true,"settings")
+		get_viewport().set_input_as_handled()
+		return
+	if ui.pause_menu.visible: return
+	if k==KEY_J and mall.active:
+		ui.guide.toggle()
 		get_viewport().set_input_as_handled()
 		return
 	if k in [KEY_1,KEY_2,KEY_3,KEY_4]:
@@ -804,7 +912,7 @@ func touch_look(relative:Vector2):
 
 func _unhandled_input(e):
 	if plane.active or photo_loading: return
-	if not active or ui.guide.visible or ui.options.visible or ui.transport_picker.visible or ui.hud.get_node("Facade").visible: return
+	if not active or overlay_open(): return
 	if e is InputEventMouseButton and e.pressed and e.button_index==1 and not DisplayServer.is_touchscreen_available():
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 		if not ui.touch_control.enabled: hand_action.start(self)
@@ -928,6 +1036,7 @@ func set_photo_loading(on:bool):
 	get_viewport().disable_3d=on
 	if on:
 		ui.note.hide()
+		ui.flight_meter.hide()
 		frames.clear()
 		frame_time=0
 		print("EW PHOTO PREPARE 8KM")
@@ -939,16 +1048,22 @@ func _process(delta):
 	ui.animate_glass(delta)
 	ui.touch_control.sync()
 	if not active: return
+	if ui.pause_menu.visible and not online.connected and ready_ms>=0:
+		frame_time=0
+		return
 	var dt=minf(delta,.085)
 	var now=Time.get_ticks_msec()
-	if ui.settings.light==1 and sky.advance(delta,ui.settings.weather,city.quality,city.radius):
+	var automatic:bool=online.effective("light",ui.settings.light)==1
+	if automatic and online.public_room and not online.world.is_empty():
+		sky.clock=fposmod(online.synchronized_hour(now*.001)-delta/30.,24.)
+	if automatic and sky.advance(delta,int(online.effective("weather",ui.settings.weather)),city.quality,city.radius):
 		ui.set_night(sky.night)
 		city.light_parameter("night",sky.night)
 		city.letters.ink.set_shader_parameter("night",sky.night)
 		city.district.gp_jets.set_shader_parameter("night",sky.night)
 	if not mall.active:
 		city.update_area(p,plane.stream_lead())
-		var preload_photo:bool=city.radius==8000 and ready_ms>=0 and not online.connected and not ui.options.visible and not city.failure and (photo_loading or city.queue.size()>700)
+		var preload_photo:bool=city.radius==8000 and ready_ms>=0 and not online.connected and not ui.pause_menu.visible and not city.failure and (photo_loading or city.queue.size()>700)
 		set_photo_loading(preload_photo)
 		city.incremental=ready_ms>=0 and not photo_loading
 		city.pump(9800 if photo_loading else 4200)
@@ -972,7 +1087,7 @@ func _process(delta):
 			mall.enter(self,0,mall.requested)
 			mall.requested=""
 		print("EW WORLD ",ready_ms," ms ",city.loaded.size()," cells")
-	if ready_ms>=0 and not city.failure and not ui.guide.visible and not ui.options.visible and not ui.transport_picker.visible and not ui.hud.get_node("Facade").visible:
+	if ready_ms>=0 and not city.failure and not ui.guide.visible and not ui.transport_picker.visible and not ui.hud.get_node("Facade").visible:
 		var before=p
 		if plane.coasting: plane.tick_empty(self,dt)
 		if not driving and not mall.active and car.visible: drivetrain.coast(self,dt)
@@ -990,15 +1105,21 @@ func _process(delta):
 		else: traffic.tick(p,dt)
 	camera()
 	contacts.update(self)
-	lawn.follow(city,cam.position,not mall.active and ready_ms>=0 and ui.settings.season==1 and not plane.active and lift<10.)
+	lawn.follow(city,cam.position,not mall.active and ready_ms>=0 and sky.season==1 and not plane.active and lift<10.)
 	ui.guide.update_path()
-	ui.meter.visible=(driving or plane.active and plane.selected==2) and not ui.options.visible
-	ui.flight_meter.visible=plane.active and plane.selected!=2 and not ui.options.visible
-	if ui.flight_meter.visible: ui.flight_meter.sample(plane,lift,yaw)
+	ui.flight_meter.visible=(driving or plane.active) and not ui.pause_menu.visible and not ui.transport_picker.visible
+	if ui.flight_meter.is_visible_in_tree():
+		if plane.active:
+			ui.flight_meter.sample(plane.travel_speed(),[240,1200,160][plane.selected],maxf(0.,lift))
+		elif driving:
+			var model:int=ui.settings.model
+			var cap:float=drivetrain.TOP[model]+(13. if model==drivetrain.SPORT else 0.)
+			ui.flight_meter.sample(drivetrain.velocity.length(),ceili(cap*3.6/50.)*50)
 	if ui.note.visible and not plane.active and not ui.touch_control.enabled:
 		ui.note.position.y=ui.hud.size.y-maxf(ui.note.size.y+16.,115. if ui.hud.size.x<545 else 92.)
+		if ui.flight_meter.visible and ui.note.position.x+ui.note.size.x>ui.flight_meter.position.x:
+			ui.note.position.y=minf(ui.note.position.y,ui.flight_meter.position.y-ui.note.size.y-9.)
 	if driving and cabin: ui.note.hide()
-	if driving and ui.meter.visible: ui.meter.text=drivetrain.meter(speed,ui.settings.model)
 	if plane.active: plane.hud(self)
 	if now-last_message>6500: ui.note.hide()
 	if ready_ms<0:

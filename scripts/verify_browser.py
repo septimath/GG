@@ -71,7 +71,8 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
     logs.clear()
     page.mouse.click(85,310)
     page.wait_for_timeout(400)
-    page.mouse.click(165,200)
+    # In the paused map, left resumes the walk; right starts at the new pin.
+    page.mouse.click(250,197)
     expect('EW ENTER (-1116.')
     expect('EW WORLD')
     assert not errors,errors

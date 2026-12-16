@@ -877,17 +877,9 @@ func hud(g):
 		g.audio.pitch_scale=.68+.92*throttle+minf(travel_speed(),45.)*.012+boost*.28
 		if not g.audio.playing: g.audio.play()
 	elif g.audio.playing: g.audio.stop()
-	if g.ui.meter.visible and selected==2:
-		var status="На площадке" if grounded else ("Зависание" if travel_speed()<.2 else "Полёт")
-		if assistance==2: status="Посадка"
-		elif hover_brake: status="Торможение"
-		elif absf(vertical_speed)>.2: status="Вертикаль  %+.1f м/с"%vertical_speed
-		elif absf(lateral_speed)>absf(speed): status="Сдвиг влево" if lateral_speed<0. else "Сдвиг вправо"
-		elif speed<-.2: status="Назад"
-		g.ui.meter.text="  %d км/ч   ·   %d м   ·   %s  "%[roundi(travel_speed()*3.6),roundi(g.lift),status]
 	if cockpit: g.ui.note.hide()
 	if g.ui.note.visible and not g.ui.touch_control.enabled:
 		var y:float=g.ui.hud.size.y-112.
-		if selected!=2 and g.ui.note.position.x+g.ui.note.size.x>g.ui.flight_meter.position.x:
+		if g.ui.flight_meter.visible and g.ui.note.position.x+g.ui.note.size.x>g.ui.flight_meter.position.x:
 			y=g.ui.flight_meter.position.y-g.ui.note.size.y-9.
 		g.ui.note.position.y=y

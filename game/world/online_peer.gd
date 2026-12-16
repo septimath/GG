@@ -15,6 +15,7 @@ const PALETTE=[Color("b65a40"),Color("305f75"),Color("80624d"),Color("4d675c"),C
 var game
 var remote_id:=""
 var nickname:=""
+var is_admin:=false
 var packet:Dictionary={}
 var pos:=Vector3.ZERO
 var previous:=Vector3.ZERO
@@ -54,6 +55,11 @@ func configure(g,id:String,nick:String) -> void:
 	visor.alpha_cut=Label3D.ALPHA_CUT_DISCARD
 	add_child(visor)
 	hide()
+
+func mark_admin(enabled:bool) -> void:
+	if is_admin==enabled: return
+	is_admin=enabled
+	visor.text=("◇  " if enabled else "")+nickname
 
 func depart():
 	props.hide()

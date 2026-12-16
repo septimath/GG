@@ -28,12 +28,12 @@ func run():
 	if not check(ui.glass_night>.65 and ui.glass_night<1.,"intermediate night fade"): return
 	ui.animate_glass(1.)
 	if not check(ui.status.get_theme_color("font_color").get_luminance()>.8 and stroke.get_shader_parameter("night")>.9,"HUD and surface follow sky"): return
-	if not check(ui.flight_meter.ink.get_luminance()>.8 and ui.flight_meter.glass_parts[0].material.get_shader_parameter("night")>.9,"flight dial and values use the same palette"): return
+	if not check(ui.flight_meter.night_mix>.9 and ui.flight_meter.face.material==null,"vector dashboard follows night without a shader"): return
 	var panel:StyleBoxFlat=ui.hour_picker.get_popup().get_theme_stylebox("panel")
 	if not check(panel.bg_color.get_luminance()<.15,"native dropdown follows the palette"): return
 	game.ui.settings.hour=16
 	game.configure("hour")
 	ui.animate_glass(1.)
-	if not check(ui.glass_night<.01 and ui.flight_meter.ink.get_luminance()<.13,"return to day"): return
+	if not check(ui.glass_night<.01 and ui.flight_meter.night_mix<.01,"return to day"): return
 	print("EW GLASS OK")
 	quit()
