@@ -44,6 +44,21 @@ timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_vdnh.gd
 grep -q 'EW VDNH TEST OK' build/vdnh-test.log
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_greenpark.gd" 2>&1 | tee build/greenpark-test.log
 grep -q 'EW GREEN PARK OK' build/greenpark-test.log
+timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_khachaturyana_18b.gd" 2>&1 | tee build/khach18b-test.log
+grep -q 'EW KHACH18B OK' build/khach18b-test.log
+if grep -q 'ERROR:' build/khach18b-test.log; then exit 1; fi
+timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_khachaturyana_18s1.gd" 2>&1 | tee build/khach18s1-test.log
+grep -q 'EW KHACH18S1 OK' build/khach18s1-test.log
+if grep -q 'ERROR:' build/khach18s1-test.log; then exit 1; fi
+timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_dekabristov_24as1.gd" 2>&1 | tee build/dek24as1-test.log
+grep -q 'EW DEK24AS1 OK' build/dek24as1-test.log
+if grep -q 'ERROR:' build/dek24as1-test.log; then exit 1; fi
+timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_dekabristov_26b.gd" 2>&1 | tee build/dek26b-test.log
+grep -q 'EW DEK26B OK' build/dek26b-test.log
+if grep -q 'ERROR:' build/dek26b-test.log; then exit 1; fi
+timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_metro7_fort.gd" 2>&1 | tee build/metro7-fort-test.log
+grep -q 'EW METRO7 OK' build/metro7-fort-test.log
+if grep -q 'ERROR:' build/metro7-fort-test.log; then exit 1; fi
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_khachaturyana_7.gd" 2>&1 | tee build/khach7-test.log
 grep -q 'EW KHACH7 OK' build/khach7-test.log
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_dormition.gd" 2>&1 | tee build/dormition-test.log
@@ -115,7 +130,7 @@ if grep -q 'ERROR:' build/school-ber15b-test.log; then exit 1; fi
 timeout 70 "$godot" --headless --path game --script "$PWD/scripts/verify_otradnoye_market.gd" 2>&1 | tee build/market-otradnoye-test.log
 grep -q 'EW OTRADNOYE MARKET OK' build/market-otradnoye-test.log
 if grep -q 'ERROR:' build/market-otradnoye-test.log; then exit 1; fi
-for spec in "yurlov_6_ice:YURLOV6ICE" "olonetskaya_15a:OLON15A" "altufyevsky_8_mall:ALT8 MALL" "korsakova_8_post:RK8 POST" "school962_alt12a:ALT12A" "olonetskaya_21b:OLON21B" "dekabristov_15_spar:SPAR15" "nativity_vladykino:NATIVITY VLADYKINO" "icebird:ICEBIRD" "dekabristov_15b_mal:MAL15B" "bestuzhevykh_2b:BEST2B" "bestuzhevykh_14a:BEST14A" "bestuzhevykh_11a:BEST11A" "khachaturyana_2:KHACH 2" "khachaturyana_4:KHACH 4" "khachaturyana_5:KHACH 5" "khachaturyana_18:KHACH 18" "synagogue_darkey:DARKEY SHALOM" "severny_9a:SEVER9A" "bestuzhevykh_3s2:BEST3S2" "severny_7gs1:SEVER7GS1" "bestuzhevykh_7k1:BEST7K1" "clinic_bestuzhevykh_15:BEST15" "severny_7gs2:SEVER7GS2" "clinic_dekabristov_24:GP107" "severny_7b:SEVER7B" "dekabristov_22a:DEK22A" "pestelya_6g:PEST6G" "severny_17a:SEVER17A" "severny_17b:SEVER17B" "yurlovskiy_13:YURLOV13" "yurlovskiy_5:YURLOV5" "otradnaya_17:OTRADNAYA17" "yurlovskiy_17b:YURLOV17B" "pestelya_1a:PESTELYA1A" "musorgskiy_1b:MUSORG1B" "khachaturyana_8_office:KHACH8 OFFICE" "kargopolskaya_7:KARG7" "kargopolskaya_14k2:KARG14K2" "kargopolskaya_18s1:KARG18S1" "kargopolskaya_13a:KARG13A" "kargopolskaya_9:KARG9" "kargopolskaya_9a:KARG9A" "severny_10:SEVER10" "altufyevskoye_14a:ALT14A" "school962_sannikova:SANNIKOVA SCHOOL"; do
+for spec in "otradnaya_1b:OTRADNAYA1B" "dekabristov_health:DEK12 HEALTH" "khachaturyana_16_gallery:KHACH16 GALLERY" "khachaturyana_16_shop:KHACH16 SHOP" "park_rental:PARK RENTAL" "park_chess:PARK CHESS" "khachaturyana_20g:KHACH20G" "khachaturyana_22b:KHACH22B" "khachaturyana_20a:KHACH20A" "khachaturyana_18a:KHACH18A" "yakushkina_7:YAK7" "yakushkina_10:YAK10" "olonetskaya_13:OLON13" "yurlov_park_buildings:YURLOV PARK" "yurlov_6_ice:YURLOV6ICE" "olonetskaya_15a:OLON15A" "altufyevsky_8_mall:ALT8 MALL" "korsakova_8_post:RK8 POST" "school962_alt12a:ALT12A" "olonetskaya_21b:OLON21B" "dekabristov_15_spar:SPAR15" "nativity_vladykino:NATIVITY VLADYKINO" "icebird:ICEBIRD" "dekabristov_15b_mal:MAL15B" "bestuzhevykh_2b:BEST2B" "bestuzhevykh_14a:BEST14A" "bestuzhevykh_11a:BEST11A" "khachaturyana_2:KHACH 2" "khachaturyana_4:KHACH 4" "khachaturyana_5:KHACH 5" "khachaturyana_18:KHACH 18" "synagogue_darkey:DARKEY SHALOM" "severny_9a:SEVER9A" "bestuzhevykh_3s2:BEST3S2" "severny_7gs1:SEVER7GS1" "bestuzhevykh_7k1:BEST7K1" "clinic_bestuzhevykh_15:BEST15" "severny_7gs2:SEVER7GS2" "clinic_dekabristov_24:GP107" "severny_7b:SEVER7B" "dekabristov_22a:DEK22A" "pestelya_6g:PEST6G" "severny_17a:SEVER17A" "severny_17b:SEVER17B" "yurlovskiy_13:YURLOV13" "yurlovskiy_5:YURLOV5" "otradnaya_17:OTRADNAYA17" "yurlovskiy_17b:YURLOV17B" "pestelya_1a:PESTELYA1A" "musorgskiy_1b:MUSORG1B" "khachaturyana_8_office:KHACH8 OFFICE" "kargopolskaya_7:KARG7" "kargopolskaya_14k2:KARG14K2" "kargopolskaya_18s1:KARG18S1" "kargopolskaya_13a:KARG13A" "kargopolskaya_9:KARG9" "kargopolskaya_9a:KARG9A" "severny_10:SEVER10" "altufyevskoye_14a:ALT14A" "school962_sannikova:SANNIKOVA SCHOOL"; do
   test_name="${spec%%:*}"
   timeout 70 "$godot" --headless --path game --script "$PWD/scripts/verify_$test_name.gd" 2>&1 | tee "build/$test_name-test.log"
   grep -q "EW ${spec#*:} OK" "build/$test_name-test.log"

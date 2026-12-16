@@ -1,6 +1,7 @@
 extends RefCounted
 # Otradnoye between Sannikova and Khachaturyana. Not the Otrada river walk.
 # Coordinates are metres in the game's OSM frame. See docs/otradnoye-park.md.
+const Chess=preload("res://world/park_chess.gd")
 const Corner=preload("res://world/park_corner.gd")
 const Sport=preload("res://world/park_sport.gd")
 const Playground=preload("res://world/park_play.gd")
@@ -44,13 +45,14 @@ func populate(id):
 	if d.owns(id,BANDSTAND): bandstand()
 	if not await d.spending.checkpoint(): return
 	if d.owns(id,d.STAGE): festival()
+	if id==Chess.CELL: Chess.populate(self)
 	if not await d.spending.checkpoint(): return
 	avenue(id)
 	if not await d.spending.checkpoint(): return
 	if id==Corner.CELL: Corner.new(self).populate()
 
 static func clear(q,stage):
-	if Corner.clear(q) or Sport.clear(q) or Playground.clear(q): return true
+	if Chess.clear(q) or Corner.clear(q) or Sport.clear(q) or Playground.clear(q): return true
 	var left=(q-PLAZA).rotated(YAW)
 	if left.length_squared()<19.*19.: return true
 	if absf(left.x-1)<9.1 and left.y<0 and left.y> -366: return true
@@ -284,20 +286,93 @@ func arch(p,angle,w,h):
 			last=row
 
 func festival():
-	# The eastern OSM shell is independent of the historic white bandstand.
+	# OSM 1443250207: glazed skate-rental entrance, not the white bandstand.
+	# The original OSM mass and its existing collision remain in the city mesh.
 	var origin=d.STAGE
 	var p=pt(origin)
 	var angle=-.515
-	var floor_col=Color("b27051")
+	var front=Vector3.BACK.rotated(Vector3.UP,angle)
+	var brown=Color("4d3d34")
+	var plaster=Color("b37f69")
+	var stone=Color("937e69")
+	var brass=Color("8d6547")
+	var shade=Color("36524a")
+	b.box(d.at(p,angle,0,2.58,.09),Vector3(19.41,5.16,.25),plaster,angle)
+	# Recessed green-grey glass under the shaped opening. The shallow layers
+	# stand in for reflected trees; they don't claim an interior rendering.
+	var half=5.75
+	var upper=[2.89,3.28,3.65,4.02,4.40,4.82,5.28,4.82,4.40,4.02,3.65,3.28,2.89]
+	for i in 12:
+		var x0:float=lerpf(-half,half,float(i)/12.)
+		var x1:float=lerpf(-half,half,float(i+1)/12.)
+		b.kind=Vector2(6,0)
+		b.tint=shade.lightened(.036 if i%3==0 else .0)
+		b.quad(d.at(p,angle,x0+.026,.69,.295),d.at(p,angle,x1-.026,.69,.295),d.at(p,angle,x1-.026,upper[i+1],.295),d.at(p,angle,x0+.026,upper[i],.295),front)
+		if i>0: b.box(d.at(p,angle,x0,(upper[i]+.69)*.5,.343),Vector3(.066,upper[i]-.69,.116),brown,angle)
+	for y in [1.01,2.71,3.06]:
+		var w=11.48 if y<3. else 10.51
+		b.box(d.at(p,angle,0,y,.34),Vector3(w,.083,.119),brown,angle)
+	arch(d.at(p,angle,0,2.86,.418),angle,5.76,2.42)
+	# A flat central crest above the pointed arch, with off-white stone trim
+	# and a subdued gold rosette, modelled as relief rather than a decal.
+	b.box(d.at(p,angle,0,5.718,.39),Vector3(10.0,.54,.23),ROSE,angle)
+	b.box(d.at(p,angle,0,5.99,.54),Vector3(10.04,.15,.27),PALE,angle)
+	b.box(d.at(p,angle,0,6.085,.51),Vector3(10.14,.08,.23),ROSE,angle)
+	for i in 5:
+		var u=TAU*i/5.
+		Models.limb(b,d.at(p,angle,cos(u)*.097,5.688+sin(u)*.097,.56),d.at(p,angle,cos(u)*.186,5.688+sin(u)*.186,.56),.035,.026,PALE)
+	for x in [-1.03,0.,1.03]:
+		b.box(d.at(p,angle,x,1.68,.46),Vector3(.089,2.01,.11),brown,angle)
+	for x in [-.53,.53]:
+		b.box(d.at(p,angle,x*.25,1.68,.538),Vector3(.041,.247,.05),Color("ab9372"),angle)
+	b.box(d.at(p,angle,0,3.41,.508),Vector3(3.27,.84,.12),Color("76634d"),angle)
+	for j in 14:
+		b.box(d.at(p,angle,(j-6.5)*.207,3.094,.571),Vector3(.023,.115,.013),brass,angle)
+	if entry.has("node"):
+		d.sign_text(entry.node,d.at(p,angle,0,3.43,.583),angle,"ПРОКАТ",.30,Color("80a493"),36.)
+	b.box(d.at(p,angle,1.84,1.735,.456),Vector3(.66,1.52,.088),Color("a25144"),angle)
+	b.box(d.at(p,angle,-.53,1.552,.534),Vector3(.50,.23,.014),Color("b04b43"),angle)
+	# Treads and landing are picked up by the district's existing walk mesh.
+	b.box(d.at(p,angle,0,.28,1.36),Vector3(12.1,.56,2.63),stone,angle)
+	for j in 5:
+		var y=.112*float(5-j)
+		var z=2.64+(float(j)+.5)*.372
+		b.box(d.at(p,angle,.38,y*.5,z),Vector3(4.93,y,.378),stone,angle)
+		b.box(d.at(p,angle,.38,y-.018,z+.186),Vector3(4.93,.035,.018),PALE.darkened(.2),angle)
+	for side in [-1.,1.]:
+		var x=.38+side*2.509
+		for j in 11:
+			var z=2.56+.181*j
+			var y=.56-clampf((z-2.63)*.30,0.,.56)
+			b.box(d.at(p,angle,x,y+.45,z),Vector3(.032,.90,.031),brass,angle)
+		Models.limb(b,d.at(p,angle,x,1.51,2.51),d.at(p,angle,x,.96,4.55),.042,.042,brass)
+		for j in 18:
+			var q=x+side*(float(j)+.5)*.187
+			b.box(d.at(p,angle,q,.96,2.52),Vector3(.026,.80,.027),brass,angle)
+		b.box(d.at(p,angle,x+side*1.70,1.40,2.52),Vector3(3.40,.052,.052),brass,angle)
+	# Small stone approach seen in the same reference; leave the surrounding
+	# planting and network of mapped footpaths intact.
+	var approach=Vector2(origin.x,origin.y)+Vector2(.38,9.82).rotated(-angle)
+	strip(approach,angle,5.87,10.62,Color("b9ad9a"),.071)
+	var tile=[Color("bdb6a9"),Color("b0a89d"),Color("c9c0b0"),Color("8f8c83")]
+	for j in 12:
+		for k in 6:
+			var z=4.57+float(j)*.874
+			var x=.38+(float(k)-3.)*.965
+			var verts=[]
+			for v in [Vector2(x+.010,z+.009),Vector2(x+.955,z+.009),Vector2(x+.955,z+.865),Vector2(x+.010,z+.865)]:
+				verts.append(pt(origin+v.rotated(-angle),.079))
+			b.kind=Vector2(4,0) # Explicit stone units; no crossed procedural grid.
+			var idx=(j*5+k*3+floori(float(j)/3.))%7
+			b.tint=tile[3 if idx==0 else idx%3]
+			b.quad(verts[0],verts[1],verts[2],verts[3],Vector3.UP)
+	backdrop_wings(p,angle)
+
+func backdrop_wings(p,angle):
+	var origin=d.STAGE
+	# The side ornaments and lights extend beyond the doorway. Their exact
+	# plans and unseen sides are not inferred from the photographs.
 	var backdrop=Color("495259")
-	b.box(d.at(p,angle,0,3.08,.42),Vector3(19.84,6.24,1.06),ROSE,angle)
-	b.box(d.at(p,angle,0,3.,1.01),Vector3(13.,5.2,.19),backdrop,angle)
-	for i in 6:
-		b.box(d.at(p,angle,0,.05+i*.084,5.22-i*.325),Vector3(11.6,.147+i*.166,.42),Color("b68265"),angle)
-	b.box(d.at(p,angle,0,.47,2.02),Vector3(18.9,1.0,3.29),floor_col,angle)
-	for j in 4:
-		b.box(d.at(p,angle,0,1.+j*.135,1.18),Vector3(12.1,.032,.14),GOLD,angle)
-	arch(d.at(p,angle,0,4.32,3.42),angle,6.08,2.41)
 	for x in [-8.05,8.05]:
 		b.box(d.at(p,angle,x,2.81,2.17),Vector3(3.93,5.52,3.15),ROSE,angle)
 		b.box(d.at(p,angle,x,2.85,3.78),Vector3(2.45,3.87,.1),backdrop,angle)
@@ -319,31 +394,6 @@ func festival():
 				b.tint=TEAL if (j+k)%2 else GOLD
 				b.kind=Vector2(4,0)
 				b.quad(center-top,center-arm,center+top,center+arm,Vector3.BACK.rotated(Vector3.UP,angle))
-	b.box(d.at(p,angle,0,6.07,-.67),Vector3(12.28,.23,8.53),TEAL,angle)
-	b.box(d.at(p,angle,0,6.98,3.52),Vector3(12.68,.21,.43),PALE,angle)
-	for j in range(-8,9):
-		var pos=d.at(p,angle,j*.69,6.62-.89*absf(sin(j*.21)),3.59)
-		if abs(j)>1: b.box(pos,Vector3(.086,.11,.064),PALE,angle)
-	# Six-petal paved square in the photographic survey. Radial inlays
-	# follow terrain, and the old player position stays in the open.
-	var center=origin-WALK*17.
-	ring(center,0.,3.1,Color("886a5d"),.105)
-	for j in 6:
-		var a=j*TAU/6-angle
-		var ray=Vector2.RIGHT.rotated(a)
-		for i in 12:
-			var x=Vector2.RIGHT.rotated(a+PI*(i-6)/36.)
-			var y=Vector2.RIGHT.rotated(a+PI*(i-5)/36.)
-			var r=10.8+1.99*sin(PI*i/12)
-			var s=10.8+1.99*sin(PI*(i+1)/12)
-			b.kind=Vector2(10,0)
-			for row in [[.22,.48,Color("a4867b")],[.48,.88,PALE],[.88,.92,Color("ae8379")],[.92,1.,Color("d3ad93")]]:
-				b.tint=STONE if i==0 else row[2]
-				b.quad(pt(center+x*r*row[0],.127),pt(center+x*r*row[1],.127),pt(center+y*s*row[1],.127),pt(center+y*s*row[0],.127),Vector3.UP)
-		var seat=center+ray*13.62
-		if j%3!=2:
-			instance("bench",seat,atan2(-ray.x,-ray.y))
-			instance("planter",seat+Vector2(-ray.y,ray.x)*2.9,atan2(-ray.x,-ray.y))
 	for side in [-1,1]:
 		for j in 4:
 			var q=origin-WALK*(7+j*6.25)+RIGHT*side*14.7

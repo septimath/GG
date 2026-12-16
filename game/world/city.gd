@@ -68,8 +68,23 @@ const Spar15=preload("res://world/dekabristov_15_spar.gd")
 const Korsakova8Post=preload("res://world/korsakova_8_post.gd")
 const OtradnoyeMarket=preload("res://world/otradnoye_market.gd")
 const Olonetskaya21B=preload("res://world/olonetskaya_21b.gd")
+const Olonetskaya13=preload("res://world/olonetskaya_13.gd")
 const Olonetskaya15A=preload("res://world/olonetskaya_15a.gd")
 const Yurlov6Ice=preload("res://world/yurlov_6_ice.gd")
+const YurlovPark=preload("res://world/yurlov_park_buildings.gd")
+const Yakushkina10=preload("res://world/yakushkina_10.gd")
+const Khachaturyana22B=preload("res://world/khachaturyana_22b.gd")
+const Otradnaya1B=preload("res://world/otradnaya_1b.gd")
+const Khachaturyana16Gallery=preload("res://world/khachaturyana_16_gallery.gd")
+const Khachaturyana16Shop=preload("res://world/khachaturyana_16_shop.gd")
+const Khachaturyana20A=preload("res://world/khachaturyana_20a.gd")
+const Dekabristov26B=preload("res://world/dekabristov_26b.gd")
+const Khachaturyana18B=preload("res://world/khachaturyana_18b.gd")
+const Khachaturyana18S1=preload("res://world/khachaturyana_18s1.gd")
+const Khachaturyana20G=preload("res://world/khachaturyana_20g.gd")
+const DekabristovHealth=preload("res://world/dekabristov_health.gd")
+const Khachaturyana18A=preload("res://world/khachaturyana_18a.gd")
+const Yakushkina7=preload("res://world/yakushkina_7.gd")
 const Lowrise=preload("res://world/lowrise.gd")
 const KargopolskayaShop=preload("res://world/kargopolskaya_shop.gd")
 const Karg11=preload("res://world/kargopolskaya_11.gd")
@@ -465,6 +480,7 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 			if not seam.joined.is_empty(): building(buildings,entry,seam.joined,distant,seam,paint_key)
 	if not await spending.checkpoint(): return
 	FlightPads.draw_roofs(buildings,region,id,distant)
+	if id==Khachaturyana20G.CELL: Khachaturyana20G.draw(buildings,entry,region,distant,letters)
 	var skyline=buildings.attach(node,mat)
 	if buildings.support: buildings.support.finish(entry,skyline)
 	if distant and skyline: skyline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -538,7 +554,7 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 		for row in data[3].slice(0,8):
 			var pos=Vector2(row[0],row[1])
 			if pos.distance_to(Vector2(-1318,792))<26. or pos.distance_to(Vector2(-986,904))<34.: continue
-			if Schools.replaces_label(id,pos,row[2]) or Karg11.replaces_label(pos,row[2]) or Yurlov13.replaces_label(pos,row[2]) or Otradnaya17.replaces_label(pos,row[2]) or YurlovPavilion.replaces_label(pos,row[2]): continue
+			if Schools.replaces_label(id,pos,row[2]) or Karg11.replaces_label(pos,row[2]) or Yurlov13.replaces_label(pos,row[2]) or Otradnaya17.replaces_label(pos,row[2]) or YurlovPavilion.replaces_label(pos,row[2]) or Khachaturyana16Gallery.replaces_label(pos,row[2]): continue
 			var label=Label3D.new()
 			label.text=row[2]
 			label.position=region.point(pos,4.3)
@@ -604,6 +620,12 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 	if District.Metro.shell(pts,h): return
 	if distant and Schools.omit_far_outline(pts,poly): return
 	var key="%.1f,%.1f"%[xy[0],xy[1]] if seam.is_empty() else seam.keys[0]
+	if DekabristovHealth.build(b,entry,pts,poly,region,key,edits,letters,distant):return
+	if Dekabristov26B.build(b,entry,pts,poly,region,key,edits,letters,distant):return
+	if Khachaturyana18B.build(b,entry,pts,poly,region,key,edits,distant):return
+	if key==Khachaturyana18S1.DEK_KEY and Khachaturyana18S1.build_dek(b,entry,pts,poly,region,key,edits,letters,distant):return
+	if Khachaturyana18S1.build(b,entry,pts,poly,region,key,edits,distant):return
+	if Khachaturyana22B.build(b,entry,pts,poly,region,key,edits,letters,distant):return
 	if not distant and Alt12.build(b,entry,pts,poly,key,region,edits): return
 	if not distant and FortNeighbors.build(b,entry,pts,poly,key,region,edits,district): return
 	if not distant and Karg11.build(b,entry,pts,poly,key,region,edits): return
@@ -628,11 +650,15 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 	if Khachaturyana8Office.build(b,entry,pts,poly,region,key,edits,distant): return
 	if key==Olonetskaya21B.KEY and Olonetskaya21B.build(b,entry,pts,poly,region,key,edits,letters,distant): return
 	if key==Yurlov6Ice.KEY and Yurlov6Ice.build(b,entry,pts,poly,region,key,edits,distant): return
+	if key==YurlovPark.HALL_KEY and YurlovPark.draw_hall(b,entry,pts,poly,region,key,edits,letters,distant):return
+	if key==Yakushkina10.KEY and Yakushkina10.build(b,entry,pts,poly,region,key,edits,letters,distant): return
 	if not distant and OtradnoyeNorth.build(b,entry,pts,poly,region,key,edits): return
 	if not distant and OtradnoyeSouth.build(b,entry,pts,poly,key,region,edits): return
 	if not distant and Schools.build(b,entry,pts,poly,key,region,edits): return
 	var seed_=absi(hash(key))
 	var base=region.altitude(pts[0] if seam.is_empty() else seam.datum)
+	var khach16_shop:bool=key==Khachaturyana16Shop.KEY and Khachaturyana16Shop.matches(poly)
+	if khach16_shop: h=Khachaturyana16Shop.H
 	var landmark=District.identity(pts,h)
 	var estate=Korsakova.palette(pts,h)
 	var series:=SannikovaPanels.series(poly)
@@ -655,7 +681,7 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 		"panel": h=52.5
 	var special=landmark in ["fort","baikonur","stage","shops","retail"]
 	var top=base+h
-	var refined=not distant and landmark=="" and estate<0 and lowrise.eligible(pts,h,poly[1],poly[3].size())
+	var refined=not distant and landmark=="" and estate<0 and not khach16_shop and lowrise.eligible(pts,h,poly[1],poly[3].size())
 	var tint=Color(PALETTE[seed_%PALETTE.size()])
 	if poly[2]!="": tint=Color(poly[2]).lerp(Color("ccbeb0"),.44)
 	if landmark in ["panel","tower"]: tint=Color("d4d2c8")
@@ -675,17 +701,25 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 	if khach4: tint=Khachaturyana4.SAGE
 	if not paint_key.is_empty(): key=paint_key
 	if distant: tint=OtradnoyePalette.wall(key,tint,edits)
+	if khach16_shop: tint=Khachaturyana16Shop.BLUE
 	if edits.has(key): tint=Color(edits[key])
+	var otradnaya1b:bool=key==Otradnaya1B.KEY and Otradnaya1B.matches(poly)
 	var spar15=key==Spar15.KEY and Spar15.matches(poly)
 	var alt8=key==AltufyevskyMall.KEY and AltufyevskyMall.matches(poly)
 	var post8=key==Korsakova8Post.KEY and Korsakova8Post.matches(poly)
+	var olon13:bool=key==Olonetskaya13.KEY and Olonetskaya13.matches(poly)
 	var olon15a:=Olonetskaya15A.kind(poly) if key in ["-151.9,1885.8","-136.5,1863.7"] else 0
+	var yurlov_service:bool=key==YurlovPark.SERVICE_KEY and YurlovPark.matches(poly,YurlovPark.SERVICE,4.)
+	var yakushkina7:bool=key==Yakushkina7.KEY and Yakushkina7.matches(poly)
+	var khach20a:bool=key==Khachaturyana20A.KEY and Khachaturyana20A.matches(poly)
+	var khach18a:bool=key==Khachaturyana18A.KEY and Khachaturyana18A.matches(poly)
 	var rings=[]
 	var cursor=0
 	for count in poly[3]:
 		var ring=pts.slice(cursor,cursor+int(count))
 		cursor+=int(count)
 		rings.append(ring)
+		if khach18a: Khachaturyana18A.paving(b,ring,region,distant)
 		if h==0: continue
 		b.tint=tint
 		b.kind=Vector2(2,seed_%15)
@@ -714,11 +748,32 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 				Korsakova8Post.facade(b,p,q,bottom,base,h,tint,region,distant,letters,edits.has(key))
 				continue
 			if alt8 and AltufyevskyMall.face(b,p,q,i,bottom,base,h,distant,letters): continue
+			if otradnaya1b and i==Otradnaya1B.EDGE:
+				Otradnaya1B.face(b,p,q,base,bottom,h,tint if edits.has(key) else Otradnaya1B.BASE,distant)
+				continue
 			if spar15 and i==Spar15.EDGE:
 				Spar15.facade(b,p,q,bottom,base,h,tint,distant,letters)
 				continue
+			if olon13 and ring.size()==12 and i==Olonetskaya13.EDGE:
+				Olonetskaya13.draw(b,p,q,base,bottom,h,distant,tint if edits.has(key) else Olonetskaya13.WALL)
+				continue
 			if olon15a!=0 and i==1:
 				Olonetskaya15A.draw(b,p,q,base,bottom,h,olon15a,distant,letters)
+				continue
+			if yurlov_service and i==0:
+				YurlovPark.service_front(b,p,q,base,bottom,h,distant)
+				continue
+			if khach16_shop and i in [3,4]:
+				Khachaturyana16Shop.face(b,p,q,base,bottom,i,letters,distant,tint if edits.has(key) else Khachaturyana16Shop.BLUE)
+				continue
+			if khach20a and i==2:
+				Khachaturyana20A.face(b,p,q,base,bottom,h,letters,distant,tint if edits.has(key) else Khachaturyana20A.WHITE)
+				continue
+			if khach18a and i in [3,4,5]:
+				Khachaturyana18A.face(b,p,q,base,bottom,h,i,letters,distant,tint if edits.has(key) else Khachaturyana18A.WALL)
+				continue
+			if yakushkina7 and i in [1,2]:
+				Yakushkina7.face(b,p,q,base,bottom,h,i==1,distant)
 				continue
 			if khach2:
 				Khachaturyana2.facade(b,a,d,n,ring,base,h,tint,distant,region)
@@ -762,6 +817,7 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 			if not distant and h>12 and width>7:
 				b.box((a+d)*.5+up,Vector3(width,.38,.32),tint.lightened(.14),atan2(p.y-q.y,q.x-p.x))
 	if seam.is_empty(): entry.walls.append([rings,key,tint,h])
+	Khachaturyana16Gallery.build(b,entry,poly,region,key,letters,distant)
 	b.kind=Vector2(17,3) if refined else Vector2(3 if h==0 else 4,0)
 	b.tint=Color("666968") if refined else Color("757777")
 	var ids=poly[5]
