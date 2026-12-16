@@ -27,6 +27,11 @@ func run():
 	online.consume({"type":"peer_join","id":"friend","nick":"Друг"},2.)
 	if not valid(online.connected and online.peers.size()==1 and online.code=="3492","lobby roster"): return
 	var v=online.peers.friend
+	v.mark_admin(true)
+	if not valid(v.visor.text=="Друг" and is_instance_valid(v.admin_badge) and v.admin_badge.visible,
+		"admin icon is independent of the nickname font"): return
+	v.mark_admin(false)
+	if not valid(v.visor.text=="Друг" and not v.admin_badge.visible,"old admin clears badge without changing name"): return
 	var p=g.region.point(g.p)
 	var state={"x":p.x+7.,"y":p.y,"z":p.z,"yaw":.3,"pitch":0.,"roll":0.,"speed":5.,"mode":"walk","model":0,"space":0}
 	for mode in ["walk","car","air"]:

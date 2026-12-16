@@ -178,6 +178,129 @@ func _ready():
 		elif fragment=="#parkcorner":
 			ui.atlas.choose(ui.atlas.NAMES.find("Сквер · Санникова / Хачатуряна"))
 			ui.submit()
+		elif fragment in ["#khach2","#khach2-yard"]:
+			var panel=city.Khachaturyana2
+			var yard_view:bool=fragment=="#khach2-yard"
+			var review:Vector2=panel.NORTH_VIEW if yard_view else panel.SOUTH_VIEW
+			if ui.pick(review):
+				enter(review)
+				var direction:Vector2=p.direction_to(panel.NORTH_LOOK if yard_view else panel.SOUTH_LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.32
+				camera()
+		elif fragment in ["#khach4","#khach4-porch"]:
+			var tower=city.Khachaturyana4
+			var porch_view:bool=fragment=="#khach4-porch"
+			var v:Vector2=tower.ENTRY_VIEW if porch_view else tower.VIEW
+			if ui.pick(v):
+				enter(v)
+				var direction:Vector2=p.direction_to(tower.ENTRY if porch_view else tower.TARGET)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.25 if porch_view else .53
+				camera()
+		elif fragment in ["#khach5","#khach5-porch"]:
+			var office=city.Khachaturyana5
+			var porch_view:bool=fragment=="#khach5-porch"
+			var v:Vector2=office.PORCH_VIEW if porch_view else office.VIEW
+			if ui.pick(v):
+				enter(v)
+				var direction:Vector2=p.direction_to(office.ENTRY_LOOK if porch_view else office.LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.27 if porch_view else .39
+				camera()
+		elif fragment in ["#khach18","#khach18-porch"]:
+			var house=city.Khachaturyana18
+			var entry_close:bool=fragment=="#khach18-porch"
+			var view:Vector2=house.ENTRY_VIEW if entry_close else house.VIEW
+			if ui.pick(view):
+				enter(view)
+				var direction:Vector2=p.direction_to(house.ENTRIES[5] if entry_close else house.ENTRIES[1])
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.16 if entry_close else .32
+				camera()
+		elif fragment in ["#darkey","#darkey-street"]:
+			var shalom=city.SynagogueDarkey
+			var street:bool=fragment=="#darkey-street"
+			var view:Vector2=shalom.REAR_VIEW if street else shalom.VIEW
+			if ui.pick(view):
+				enter(view)
+				var direction:Vector2=p.direction_to(shalom.CENTER)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.23
+				camera()
+		elif fragment in ["#yardyam","#yardyam-portal"]:
+			var mosque=city.MosqueYardyam
+			var close_view:bool=fragment=="#yardyam-portal"
+			if ui.pick(mosque.PORTAL_VIEW if close_view else mosque.VIEW):
+				enter(mosque.PORTAL_VIEW if close_view else mosque.VIEW)
+				var direction:Vector2=p.direction_to(mosque.LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.33 if close_view else .40
+				camera()
+		elif fragment in ["#chapel-panteleimon","#chapel-panteleimon-rear"]:
+			var chapel=city.ChapelPanteleimon
+			var rear:bool=fragment=="#chapel-panteleimon-rear"
+			if ui.pick(chapel.REAR_VIEW if rear else chapel.VIEW):
+				enter(chapel.REAR_VIEW if rear else chapel.VIEW)
+				var direction:Vector2=p.direction_to(chapel.LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.28 if rear else .30
+				camera()
+		elif fragment in ["#nativity-vladykino","#nativity-vladykino-side"]:
+			var nat=city.NativityVladykino
+			var side_view:bool=fragment=="#nativity-vladykino-side"
+			var review:Vector2=nat.SIDE_VIEW if side_view else nat.WEST_VIEW
+			if ui.pick(review):
+				enter(review)
+				var direction:Vector2=p.direction_to(nat.SIDE_LOOK if side_view else nat.WEST_LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.38 if side_view else .51
+				camera()
+		elif fragment in ["#church-nikola","#church-nikola-east"]:
+			var church=city.ChurchNikola
+			var east:bool=fragment=="#church-nikola-east"
+			if ui.pick(church.EAST_VIEW if east else church.VIEW):
+				enter(church.EAST_VIEW if east else church.VIEW)
+				var direction:Vector2=p.direction_to(church.EAST_LOOK if east else church.ENTRY_LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.37 if east else .40
+				camera()
+		elif fragment in ["#clinic-khach3","#clinic-khach3-corner"]:
+			var clinic=city.ClinicKhach3
+			var corner:bool=fragment=="#clinic-khach3-corner"
+			if ui.pick(clinic.CORNER_VIEW if corner else clinic.VIEW):
+				enter(clinic.CORNER_VIEW if corner else clinic.VIEW)
+				var direction:Vector2=p.direction_to(clinic.CORNER_LOOK if corner else clinic.LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.17 if corner else .15
+				camera()
+		elif fragment in ["#school962-alt12a","#school962-alt12a-court"]:
+			var campus=city.SchoolAlt12A
+			var side:bool=fragment.ends_with("-court")
+			if ui.pick(campus.SIDE_VIEW if side else campus.VIEW):
+				enter(campus.SIDE_VIEW if side else campus.VIEW)
+				var direction:Vector2=p.direction_to(campus.SIDE_LOOK if side else campus.LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.26 if side else .23
+				camera()
+		elif fragment in ["#school-penaty","#school-penaty-street"]:
+			var campus=city.SchoolPenaty
+			var street:bool=fragment=="#school-penaty-street"
+			if ui.pick(campus.STREET_VIEW if street else campus.VIEW):
+				enter(campus.STREET_VIEW if street else campus.VIEW)
+				var direction:Vector2=p.direction_to(campus.STREET_LOOK if street else campus.LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.15 if street else .19
+				camera()
+		elif fragment in ["#school-venda","#school-venda-side"]:
+			var campus=city.SchoolVenda
+			var front:bool=fragment=="#school-venda"
+			if ui.pick(campus.VIEW if front else campus.SIDE_VIEW):
+				enter(campus.VIEW if front else campus.SIDE_VIEW)
+				var direction:Vector2=p.direction_to(campus.LOOK if front else campus.SIDE_LOOK)
+				yaw=atan2(-direction.x,-direction.y)
+				pitch=.31 if front else .21
+				camera()
 		elif fragment=="#school-wide":
 			var campus=city.SchoolWide
 			if ui.pick(campus.VIEW):
@@ -211,6 +334,20 @@ func _ready():
 				var direction:Vector2=p.direction_to(school.LOOK)
 				yaw=atan2(-direction.x,-direction.y)
 				pitch=.16
+				camera()
+		elif fragment in ["#karg-panel-2","#karg-panel-6","#karg-panel-10"]:
+			var view:=Vector2(-1779.60,1243.67)
+			var heading:=-87.1
+			if fragment=="#karg-panel-6":
+				view=city.SannikovaPanels.KARG_6_VIEW
+				heading=-94.5
+			elif fragment=="#karg-panel-10":
+				view=Vector2(-1708.59,860.53)
+				heading=31.4
+			if ui.pick(view):
+				enter(view)
+				yaw=-deg_to_rad(heading)
+				pitch=.27 if fragment!="#karg-panel-6" else .10
 				camera()
 		elif fragment in ["#sannikova-p44","#kope-wide"]:
 			var kope:bool=fragment=="#kope-wide"

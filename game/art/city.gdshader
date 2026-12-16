@@ -165,7 +165,24 @@ void fragment(){
 		cover=snow*max(0.,dot(NORMAL,VIEW_MATRIX[1].xyz));
 #include "res://art/fixture_light.gdshaderinc"
 		if(kind>7.5 && kind<8.5){
-			if(UV2.y>3.5){
+			if(UV2.y>4.5){
+				// Kargopolskaya 9: sober square ceramic cladding. On the south
+				// and east walls, the mosaic densifies toward their shared corner.
+				float side=round(UV2.y)-5.;
+				vec2 tile=vec2(-UV.x,UV.y)/.548;
+				vec2 cell=floor(tile);
+				vec2 aa=clamp(fwidth(tile)*.72,vec2(.006),vec2(.37));
+				float detail=1.-smoothstep(.16,.49,max(aa.x,aa.y));
+				float x=(cell.x+.5)*.548;
+				float corner=side<.5 ? smoothstep(2.2,13.5,x) : (side<1.5 ? 1.-smoothstep(-22.6,-14.25,x) : 0.);
+				float amount=(side<.5 ? .14 : (side<1.5 ? .028 : (side<2.5 ? .12 : .057)));
+				amount=mix(amount,1.,corner);
+				float blue=step(1.-amount,hash(cell+vec2(side*33.66,11.7)));
+				float joint=inset(fract(tile)-.5,vec2(.485,.485),aa);
+				col=mix(col,vec3(.093,.218,.35),mix(amount,blue,detail));
+				col*=mix(1.,.74+.26*joint,detail);
+				rough=.82;
+			}else if(UV2.y>3.5){
 				vec2 tile=UV/vec2(1.07,.81);
 				vec2 aa=clamp(fwidth(tile)*.69,vec2(.006),vec2(.32));
 				float field=inset(fract(tile)-.5,vec2(.483,.480),aa);

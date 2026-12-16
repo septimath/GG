@@ -5,7 +5,12 @@ from threading import Thread
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-import os, re, shutil
+import argparse, os, re, shutil
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--quick', action='store_true',
+                    help='keep the full menu/map smoke plus representative outdoors and FORT routes')
+args = parser.parse_args()
 
 with TemporaryDirectory() as tmp, sync_playwright() as p:
     (Path(tmp)/'GG').symlink_to(Path('site').resolve(),target_is_directory=True)
@@ -44,6 +49,11 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
     page.wait_for_timeout(400)
     page.mouse.click(165,200)
     expect('EW WORLD')
+    if args.quick:
+        # Test default startup first; use the light preset for subsequent
+        # controls on a software renderer, not for a performance comparison.
+        page.keyboard.press('1')
+        expect('EW SETTINGS quality 0')
     page.keyboard.press('F2')
     expect('EW SETTINGS MENU true')
     page.keyboard.press('F2')
@@ -212,7 +222,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         assert not any(x.startswith('EW ENTER') for x in logs)
         print('EW WEB JET BOOST OK',flush=True)
 
-    for route,prefix,screenshot_var in [
+    routes = [
         ('vdnh', 'EW ENTER (1142.', 'VDNH_GATE_SCREENSHOT'),
         ('vdnh-center', 'EW ENTER (897.', 'VDNH_CENTER_SCREENSHOT'),
         ('vdnh-fountain', 'EW ENTER (691.', 'VDNH_FOUNTAIN_SCREENSHOT'),
@@ -256,6 +266,12 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         ('biplane', 'EW PAD 0 ', 'PLANE_SCREENSHOT'),
         ('jet', 'EW PAD 1 ', 'JET_SCREENSHOT'),
         ('helicopter', 'EW PAD 2 ', 'HELICOPTER_SCREENSHOT'),
-    ]:
-        inspect_route(route,prefix,os.getenv(screenshot_var),{"kargopolskaya11": fly_from_walk, "jet": test_jet_boost}.get(route))
+    ]
+    quick_routes = {'pyaterochka7', 'school962', 'fortmetro', 'mall'}
+    exercises = {"kargopolskaya11": fly_from_walk, "jet": test_jet_boost}
+    for route,prefix,screenshot_var in routes:
+        screenshot = os.getenv(screenshot_var)
+        if not args.quick or route in quick_routes or screenshot:
+            inspect_route(route,prefix,screenshot,exercises.get(route) if not args.quick else None)
+    print(f'EW WEB {"QUICK" if args.quick else "FULL"} OK', flush=True)
     server.shutdown()

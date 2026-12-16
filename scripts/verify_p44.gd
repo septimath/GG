@@ -3,6 +3,7 @@ extends SceneTree
 const CITY=preload("res://world/city.gd")
 const REG=preload("res://world/region.gd")
 const P=preload("res://world/sannikova_panels.gd")
+const Batch=preload("res://world/batch.gd")
 
 func _initialize():
 	verify.call_deferred()
@@ -19,6 +20,19 @@ func verify():
 	var city=CITY.new()
 	root.add_child(city)
 	city.setup(region)
+	var address_cells:=[Vector2i(-8,4),Vector2i(-8,3),Vector2i(-7,3)]
+	for i in 3:
+		var address:Array=region.cell(address_cells[i])[0].filter(func(p):return p[4].slice(0,4)==P.P44_DISTRICT[i])
+		if not check(address.size()==1 and P.finish(address[0])==[0,24,0][i],"independently surveyed Kargopolskaya finishes"): return
+		for edge in int(address[0][3][0]):
+			if not check(P.current_entry(address[0],edge)==(P.KARG_6_PROFILE if i==1 and edge==10 else 0),"specific east-facing Kargopolskaya 6 porch only"): return
+	if not check(P.KARG_6_EAST_ENTRIES.size()==4 and P.KARG_6_EAST_ENTRIES[2]==P.KARG_6_ENTRY,"four exact east entry points"): return
+	for i in range(1,P.KARG_6_EAST_ENTRIES.size()):
+		if not check(P.KARG_6_EAST_ENTRIES[i-1].distance_to(P.KARG_6_EAST_ENTRIES[i])>22.,"no duplicate under the photographed porch"): return
+	var frame=Batch.new()
+	P.karg_6_porch(P.F.new(frame),0.)
+	var porch_bounds:AABB=frame.st.commit().get_aabb()
+	if not check(porch_bounds.size.x>9.5 and porch_bounds.size.z>3. and porch_bounds.size.y>3.2,"covered stair and shallow side access relief"): return
 	var matched:={}
 	var matched_p3:={}
 	for x in range(-10,2):

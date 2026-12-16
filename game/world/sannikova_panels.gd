@@ -27,6 +27,12 @@ const WARM=Color("dfd5b2")
 const BASE=Color("33424b")
 const END_BLUE=Color("437c9e")
 const DOOR=Color("693c35")
+const KARG_6_ENTRY=Vector2(-1807.35,978.25)
+const KARG_6_EAST_ENTRIES=[
+	Vector2(-1805.67,1026.60),Vector2(-1806.23,1002.43),KARG_6_ENTRY,Vector2(-1807.91,955.20)
+]
+const KARG_6_PROFILE=3
+const KARG_6_VIEW=Vector2(-1790.37,976.95)
 
 static func series(poly)->int:
 	if not (poly[0] in [44.,63.]) or poly[1]!=0. or poly[3].size()!=1: return 0
@@ -39,6 +45,7 @@ static func finish(poly)->int:
 	var id:Array=poly[4].slice(0,4)
 	if id==P3[0]: return 32 # Peach panels and dark faceted loggias.
 	if id in P44: return 0 # Blue and white, confirmed on Sannikova.
+	if id in [P44_DISTRICT[0],P44_DISTRICT[2]]: return 0 # Kargopolskaya 2 / 10, address panoramas in 2022.
 	if id==P44_DISTRICT[4]: return 16 # Rust-brown trim, official street photograph.
 	if id==P44_DISTRICT[1]: return 24 # Coffee-brown trim, current address gallery.
 	return 8 # Unconfirmed panel color: light neutral, not assumed blue.
@@ -47,6 +54,7 @@ static func current_entry(poly,edge:int)->int:
 	var id:Array=poly[4].slice(0,4)
 	if id==P44[5] and edge==3: return 1 # Sannikova 3k2, north courtyard.
 	if id==P44[6] and edge==1: return 2 # No. 7 side of the merged 7/9k1 outline.
+	if id==P44_DISTRICT[1] and edge==10: return KARG_6_PROFILE # Long east face, entrance 4 in the 2025 panorama.
 	return 0
 
 static func datum(poly)->Vector2:
@@ -129,7 +137,9 @@ static func p44_face(b,a:Vector3,d:Vector3,n:Vector3,ring:PackedVector2Array,bas
 		f.panel(stair_x,(core_top+pitch)*.5,core_depth+.013,stair_w-.09,core_top-pitch,tint,28,panel_style+2.,Vector2(1.,16.))
 		f.box(stair_x,core_top-.08,core_depth*.4,stair_w+.15,.18,core_depth+.29,cap)
 		if not distant and is_entry:
-			if surveyed_entry>0:
+			if surveyed_entry==KARG_6_PROFILE:
+				continue # This frontage has known coordinates: no inferred extra doors.
+			if surveyed_entry in [1,2]:
 				var landing:Vector3=f.at(stair_x,0.,2.2)
 				var ground:float=region.altitude(Vector2(landing.x,landing.z))
 				var door_frame=F.new(b,Vector3(f.origin.x,ground,f.origin.z),f.yaw)
@@ -139,6 +149,88 @@ static func p44_face(b,a:Vector3,d:Vector3,n:Vector3,ring:PackedVector2Array,bas
 			f.panel(stair_x+.27,1.54,core_depth+.039,.48,.96,Color("455760"),6)
 			f.box(stair_x,2.77,.72,stair_w+.28,.16,1.47,cap)
 			for j in 3: f.box(stair_x,.12-j*.072,.68+j*.32,stair_w-.2,.21,.47,Color("929794"))
+	if not distant and surveyed_entry==KARG_6_PROFILE:
+		karg_6_front_entries(f,region)
+
+static func karg_6_front_entries(f,region):
+	# Place each of the four actual east doors in its mapped along-wall
+	# position. Only the photographed fourth has its own measured look.
+	for point in KARG_6_EAST_ENTRIES:
+		var p:=Vector3(point.x,f.origin.y,point.y)
+		var x:float=(p-f.origin).dot(f.right)
+		var landing:Vector3=f.at(x,0.,2.80)
+		var ground:float=region.altitude(Vector2(landing.x,landing.z))
+		var entry=F.new(f.b,Vector3(f.origin.x,ground,f.origin.z),f.yaw)
+		if point==KARG_6_ENTRY:
+			karg_6_porch(entry,x)
+			var a:Vector3=entry.at(x-2.29,0.,3.00)
+			var c:Vector3=entry.at(x+2.29,0.,3.00)
+			var d:Vector3=entry.at(x+2.29,0.,6.95)
+			var e:Vector3=entry.at(x-2.29,0.,6.95)
+			f.b.kind=Vector2(22,0)
+			f.b.tint=Color("636762")
+			f.b.quad(region.point(Vector2(a.x,a.z),.143),region.point(Vector2(c.x,c.z),.143),
+				region.point(Vector2(d.x,d.z),.143),region.point(Vector2(e.x,e.z),.143),Vector3.UP)
+			if f.b.paving!=null:
+				f.b.paving.append([Vector2((a.x+d.x)*.5,(a.z+d.z)*.5),Vector2(2.30,1.99),f.yaw])
+			continue
+		entry.box(x,1.28,.18,1.92,2.54,.54,Color("93917e"))
+		entry.panel(x,1.32,.458,1.62,2.28,Color("59564c"))
+		entry.panel(x,1.83,.484,.45,.68,Color("506867"),6)
+		entry.box(x,2.75,.51,2.57,.18,1.16,Color("c1c3ba"))
+		for j in 3: entry.box(x,.22-j*.078,.62+j*.30,2.34,.22,.44,Color("666e70"))
+
+static func karg_6_porch(f,x:float):
+	# Address-linked panorama, August 2025: brown vestibule below a shallow
+	# bow-front roof, pale jambs, dark floor and a ramp to the camera right.
+	var cream:=Color("c5beb0")
+	var cap:=Color("c9cacc")
+	var door:=Color("524a3d")
+	var joints:=Color("737978")
+	var stone:=Color("485358")
+	var railing:=Color("b6b9b5")
+	f.box(x,1.84,.63,4.95,3.44,1.35,cream)
+	f.box(x,.42,1.79,4.85,.83,1.19,stone)
+	for j in 5:
+		var y:=.69-j*.144
+		f.box(x,y-.095,2.31+j*.19,4.60,.22,.34,stone.lightened(.07 if j%2==0 else .02))
+		f.box(x,y+.013,2.46+j*.19,4.58,.035,.059,Color("7e8785"))
+	for u in [-1.58,0.,1.58]:
+		var opening:=1.18 if u==0. else 1.04
+		f.panel(x+u,1.83,1.323,opening,2.08,door)
+		f.panel(x+u,2.35,1.337,opening-.13,.69,Color("56645d").darkened(.22),6)
+		f.box(x+u+opening*.31,1.64,1.374,.047,.27,.075,railing)
+	for i in 8:
+		var left:=i/8.*2.-1.
+		var right:=(i+1.)/8.*2.-1.
+		var a:=x+2.73*left
+		var b:=x+2.73*right
+		var rear:=.054
+		var z0:=2.45+.36*(1.-left*left)
+		var z1:=2.45+.36*(1.-right*right)
+		f.b.kind=Vector2(4,0)
+		f.b.tint=cap
+		f.b.quad(f.at(a,3.33,z0),f.at(b,3.33,z1),f.at(b,3.33,rear),f.at(a,3.33,rear),Vector3.UP)
+		f.b.quad(f.at(b,3.09,z1),f.at(a,3.09,z0),f.at(a,3.33,z0),f.at(b,3.33,z1),f.normal)
+		f.b.tint=joints
+		for y in [3.13,3.225]:
+			f.b.quad(f.at(b,y,z1+.018),f.at(a,y,z0+.018),f.at(a,y+.030,z0+.018),f.at(b,y+.030,z1+.018),f.normal)
+	var high:Vector3=f.at(x+2.27,.81,1.44)
+	var low:Vector3=f.at(x+6.95,.07,1.44)
+	var width:Vector3=f.normal*1.12
+	f.b.kind=Vector2(4,0)
+	f.b.tint=stone
+	f.b.quad(high,high+width,low+width,low,Vector3.UP)
+	for edge in [Vector3.ZERO,width]:
+		var rail_y:=Vector3.UP*.84
+		F.Models.limb(f.b,high+edge+rail_y,low+edge+rail_y,.033,.033,railing)
+		F.Models.limb(f.b,high+edge+rail_y*.55,low+edge+rail_y*.55,.025,.025,railing)
+		for i in 5:
+			var p:Vector3=high.lerp(low,i/4.)+edge
+			F.Models.limb(f.b,p,p+rail_y,.028,.028,railing)
+	f.box(x+.71,2.03,1.337,.34,.51,.041,Color("43586e"))
+	f.panel(x+.71,2.15,1.368,.25,.10,Color("d5b6a5"))
+	f.panel(x+.71,2.005,1.368,.25,.13,Color("aebbb2"))
 
 static func sannikova_entry(f,x:float,index:int,profile:int):
 	var brick:=Color("537d97") if profile==1 else Color("a15449")

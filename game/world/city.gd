@@ -7,12 +7,34 @@ const Alt12=preload("res://world/general_school_alt12.gd")
 const School950Otradnaya1A=preload("res://world/school950_1a.gd")
 const School956Zapovednaya=preload("res://world/school956_zapovednaya.gd")
 const YurlovPavilion=preload("res://world/yurlovskiy_17b.gd")
+const Pestelya6G=preload("res://world/pestelya_6g.gd")
+const Mal15B=preload("res://world/dekabristov_15b_mal.gd")
+const AltufyevskyMall=preload("res://world/altufyevsky_mall.gd")
+const Severny9A=preload("res://world/severny_9a.gd")
+const Severny7Gs1=preload("res://world/severny_7gs1.gd")
+const Severny7Gs2=preload("res://world/severny_7gs2.gd")
+const Severny7B=preload("res://world/severny_7b.gd")
+const Severny17A=preload("res://world/severny_17a.gd")
+const Severny17B=preload("res://world/severny_17b.gd")
+const Yurlov13=preload("res://world/yurlovskiy_13.gd")
+const Yurlov5=preload("res://world/yurlovskiy_5.gd")
+const Otradnaya17=preload("res://world/otradnaya_17.gd")
 const PestelyaPavilion=preload("res://world/pestelya_1a.gd")
 const MusorgskiyMall=preload("res://world/musorgskiy_1b.gd")
 const School950Beryozovaya=preload("res://world/school950_ber15b.gd")
 const School950Dekabristov=preload("res://world/school950_dekabristov40.gd")
 const School950Otradnaya=preload("res://world/school950_11a.gd")
 const SchoolWide=preload("res://world/school_wide.gd")
+const SchoolVenda=preload("res://world/school_venda.gd")
+const SchoolAlt12A=preload("res://world/school962_alt12a.gd")
+const SchoolPenaty=preload("res://world/school_penaty.gd")
+const Khachaturyana5=preload("res://world/khachaturyana_5.gd")
+const ClinicKhach3=preload("res://world/clinic_khach3.gd")
+const NativityVladykino=preload("res://world/church_nativity_vladykino.gd")
+const ChurchNikola=preload("res://world/church_nikola.gd")
+const ChapelPanteleimon=preload("res://world/chapel_panteleimon.gd")
+const MosqueYardyam=preload("res://world/mosque_yardyam.gd")
+const SynagogueDarkey=preload("res://world/synagogue_darkey.gd")
 const SchoolWest=preload("res://world/school962_west.gd")
 const SchoolLower=preload("res://world/school1554_lower.gd")
 const SchoolSurveys=preload("res://world/school_address_pass.gd")
@@ -26,8 +48,28 @@ const Korsakova=preload("res://world/korsakova.gd")
 const Khachaturyana=preload("res://world/khachaturyana.gd")
 const Quarters=preload("res://world/quarters.gd")
 const Khachaturyana8Office=preload("res://world/khachaturyana_8_office.gd")
+const Kargopolskaya14K2=preload("res://world/kargopolskaya_14k2.gd")
+const Kargopolskaya18S1=preload("res://world/kargopolskaya_18s1.gd")
+const IceBird=preload("res://world/icebird.gd")
+const Kargopolskaya13A=preload("res://world/kargopolskaya_13a.gd")
+const Dekabristov22A=preload("res://world/dekabristov_22a.gd")
+const ClinicDekabristov24=preload("res://world/clinic_dekabristov_24.gd")
+const ClinicBestuzhevykh15=preload("res://world/clinic_bestuzhevykh_15.gd")
+const Bestuzhevykh2b=preload("res://world/bestuzhevykh_2b.gd")
+const Bestuzhevykh14a=preload("res://world/bestuzhevykh_14a.gd")
+const Bestuzhevykh11a=preload("res://world/bestuzhevykh_11a.gd")
+const Bestuzhevykh7k1=preload("res://world/bestuzhevykh_7k1.gd")
+const Bestuzhevykh3s2=preload("res://world/bestuzhevykh_3s2.gd")
+const Kargopolskaya9A=preload("res://world/kargopolskaya_9a.gd")
+const Kargopolskaya9=preload("res://world/kargopolskaya_9.gd")
 const Kargopolskaya7=preload("res://world/kargopolskaya_7.gd")
+const Altufyevskoye14A=preload("res://world/altufyevskoye_14a.gd")
+const Spar15=preload("res://world/dekabristov_15_spar.gd")
+const Korsakova8Post=preload("res://world/korsakova_8_post.gd")
 const OtradnoyeMarket=preload("res://world/otradnoye_market.gd")
+const Olonetskaya21B=preload("res://world/olonetskaya_21b.gd")
+const Olonetskaya15A=preload("res://world/olonetskaya_15a.gd")
+const Yurlov6Ice=preload("res://world/yurlov_6_ice.gd")
 const Lowrise=preload("res://world/lowrise.gd")
 const KargopolskayaShop=preload("res://world/kargopolskaya_shop.gd")
 const Karg11=preload("res://world/kargopolskaya_11.gd")
@@ -37,6 +79,9 @@ const Dormition=preload("res://world/dormition.gd")
 const Vdnh=preload("res://world/vdnh_landmarks.gd")
 const GreenPark=preload("res://world/greenpark.gd")
 const OtradnoyePalette=preload("res://world/otradnoye_far_palette.gd")
+const Khachaturyana4=preload("res://world/khachaturyana_4.gd")
+const Khachaturyana2=preload("res://world/khachaturyana_2.gd")
+const Khachaturyana18=preload("res://world/khachaturyana_18.gd")
 const SannikovaPanels=preload("res://world/sannikova_panels.gd")
 const Malevich=preload("res://world/malevich.gd")
 const FlightPads=preload("res://world/flight_pads.gd")
@@ -335,8 +380,30 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 		polys=School956Zapovednaya.apply(buildings,entry,polys,region,edits,distant,letters)
 	elif id==School950Otradnaya1A.CELL:
 		polys=School950Otradnaya1A.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==Pestelya6G.CELL:
+		polys=Pestelya6G.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==Mal15B.CELL:
+		polys=Mal15B.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==Severny9A.CELL:
+		polys=Severny9A.apply(buildings,entry,polys,region,edits,distant)
+	if id==Severny7Gs1.CELL:
+		polys=Severny7Gs1.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==Severny7Gs2.CELL:
+		polys=Severny7Gs2.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==Severny7B.CELL:
+		polys=Severny7B.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==Severny17A.CELL:
+		polys=Severny17A.apply(buildings,entry,polys,region,edits,distant)
+	if id==Severny17B.CELL:
+		polys=Severny17B.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==Yurlov13.CELL:
+		polys=Yurlov13.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==Yurlov5.CELL:
+		polys=Yurlov5.apply(buildings,entry,polys,region,edits,distant,letters)
 	if id==YurlovPavilion.CELL:
 		polys=YurlovPavilion.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==Otradnaya17.CELL:
+		polys=Otradnaya17.apply(buildings,entry,polys,region,edits,distant,letters)
 	if id==PestelyaPavilion.CELL:
 		polys=PestelyaPavilion.apply(buildings,entry,polys,region,edits,distant,letters)
 	if id==MusorgskiyMall.CELL:
@@ -345,6 +412,22 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 		polys=School950Beryozovaya.apply(buildings,entry,polys,region,edits,distant,letters)
 	if id==School950Dekabristov.CELL:
 		polys=School950Dekabristov.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==MosqueYardyam.CELL: MosqueYardyam.apply(buildings,polys,region,distant,letters)
+	if id==SynagogueDarkey.CELL: polys=SynagogueDarkey.apply(buildings,entry,polys,region,distant)
+	if id==ChapelPanteleimon.CELL:
+		polys=ChapelPanteleimon.apply(buildings,entry,polys,region,distant)
+	if id==NativityVladykino.CELL: polys=NativityVladykino.apply(buildings,entry,polys,region,distant)
+	if id==ChurchNikola.CELL:
+		polys=ChurchNikola.apply(buildings,entry,polys,region,distant)
+	if id==Khachaturyana5.CELL: polys=Khachaturyana5.apply(buildings,entry,polys,region,distant)
+	if id==ClinicKhach3.CELL:
+		polys=ClinicKhach3.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==SchoolAlt12A.CELL:
+		polys=SchoolAlt12A.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==SchoolPenaty.CELL:
+		polys=SchoolPenaty.apply(buildings,entry,polys,region,edits,distant,letters)
+	if id==SchoolVenda.CELL:
+		polys=SchoolVenda.apply(buildings,entry,polys,region,edits,distant)
 	if id==SchoolWide.CELL:
 		polys=SchoolWide.apply(buildings,entry,polys,region,edits,distant,letters)
 	if SchoolWest.CELLS.has(id):
@@ -455,7 +538,7 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 		for row in data[3].slice(0,8):
 			var pos=Vector2(row[0],row[1])
 			if pos.distance_to(Vector2(-1318,792))<26. or pos.distance_to(Vector2(-986,904))<34.: continue
-			if Schools.replaces_label(id,pos,row[2]) or Karg11.replaces_label(pos,row[2]) or YurlovPavilion.replaces_label(pos,row[2]): continue
+			if Schools.replaces_label(id,pos,row[2]) or Karg11.replaces_label(pos,row[2]) or Yurlov13.replaces_label(pos,row[2]) or Otradnaya17.replaces_label(pos,row[2]) or YurlovPavilion.replaces_label(pos,row[2]): continue
 			var label=Label3D.new()
 			label.text=row[2]
 			label.position=region.point(pos,4.3)
@@ -525,9 +608,26 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 	if not distant and FortNeighbors.build(b,entry,pts,poly,key,region,edits,district): return
 	if not distant and Karg11.build(b,entry,pts,poly,key,region,edits): return
 	if not distant and KargopolskayaShop.build(b,entry,pts,poly,region,key,edits): return
+	if ClinicBestuzhevykh15.build(b,entry,pts,poly,region,key,edits,letters,distant): return
+	if Bestuzhevykh2b.build(b,entry,pts,poly,region,key,edits,letters,distant): return
+	if IceBird.build(b,entry,pts,poly,region,key,edits,letters,distant): return
+	if Bestuzhevykh14a.build(b,entry,pts,poly,region,key,edits,letters,distant): return
+	if Bestuzhevykh11a.build(b,entry,pts,poly,region,key,edits,letters,distant): return
+	if Bestuzhevykh7k1.build(b,entry,pts,poly,region,key,edits,distant): return
+	if Bestuzhevykh3s2.build(b,entry,pts,poly,region,key,edits,letters,distant): return
+	if ClinicDekabristov24.build(b,entry,pts,poly,region,key,edits,letters,distant): return
+	if Dekabristov22A.build(b,entry,pts,poly,region,key,edits,distant): return
+	if Kargopolskaya13A.build(b,entry,pts,poly,region,key,edits,distant): return
+	if Kargopolskaya18S1.build(b,entry,pts,poly,region,key,edits,distant): return
+	if Kargopolskaya14K2.build(b,entry,pts,poly,region,key,edits,distant): return
+	if Kargopolskaya9A.build(b,entry,pts,poly,region,key,edits,distant): return
+	if Kargopolskaya9.build(b,entry,pts,poly,region,key,edits,letters,distant): return
 	if Kargopolskaya7.build(b,entry,pts,poly,region,key,edits,letters,distant): return
+	if Altufyevskoye14A.build(b,entry,pts,poly,region,key,edits,distant): return
 	if OtradnoyeMarket.build(b,entry,pts,poly,region,key,edits,letters,distant): return
 	if Khachaturyana8Office.build(b,entry,pts,poly,region,key,edits,distant): return
+	if key==Olonetskaya21B.KEY and Olonetskaya21B.build(b,entry,pts,poly,region,key,edits,letters,distant): return
+	if key==Yurlov6Ice.KEY and Yurlov6Ice.build(b,entry,pts,poly,region,key,edits,distant): return
 	if not distant and OtradnoyeNorth.build(b,entry,pts,poly,region,key,edits): return
 	if not distant and OtradnoyeSouth.build(b,entry,pts,poly,key,region,edits): return
 	if not distant and Schools.build(b,entry,pts,poly,key,region,edits): return
@@ -536,6 +636,9 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 	var landmark=District.identity(pts,h)
 	var estate=Korsakova.palette(pts,h)
 	var series:=SannikovaPanels.series(poly)
+	var khach18:=Khachaturyana18.matches(poly)
+	var khach2:=Khachaturyana2.matches(poly)
+	var khach4:=Khachaturyana4.matches(poly)
 	if series!=0: base=region.altitude(SannikovaPanels.datum(poly))
 	if estate>=0:
 		# Keep the roof and window rows aligned across the clipped tall wings.
@@ -559,7 +662,7 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 	if special: tint=Color("dadbdd")
 	if estate>=0: tint=Color("d8dad4")
 	var metadata={}
-	if h>0. and poly[1]<=.01 and seam.is_empty() and landmark=="" and estate<0 and series==0 and poly[3].size()==1:
+	if h>0. and poly[1]<=.01 and seam.is_empty() and landmark=="" and estate<0 and series==0 and not khach18 and not khach2 and not khach4 and poly[3].size()==1:
 		metadata=facades.lookup(entry,key,xy)
 		if metadata:
 			if int(metadata.osm)==27505455 and h==8. and entry.has("kits"):
@@ -567,9 +670,16 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 				return
 			tint=facades.shade(metadata,tint)
 	if series!=0: tint=SannikovaPanels.WARM if series==30 else SannikovaPanels.MILK
+	if khach18: tint=Khachaturyana18.WHITE
+	if khach2: tint=Khachaturyana2.WHITE
+	if khach4: tint=Khachaturyana4.SAGE
 	if not paint_key.is_empty(): key=paint_key
 	if distant: tint=OtradnoyePalette.wall(key,tint,edits)
 	if edits.has(key): tint=Color(edits[key])
+	var spar15=key==Spar15.KEY and Spar15.matches(poly)
+	var alt8=key==AltufyevskyMall.KEY and AltufyevskyMall.matches(poly)
+	var post8=key==Korsakova8Post.KEY and Korsakova8Post.matches(poly)
+	var olon15a:=Olonetskaya15A.kind(poly) if key in ["-151.9,1885.8","-136.5,1863.7"] else 0
 	var rings=[]
 	var cursor=0
 	for count in poly[3]:
@@ -597,6 +707,25 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 			var up=Vector3.UP*(top-bottom)
 			var n=(up.cross(d-a)).normalized()
 			var width=p.distance_to(q)
+			if khach4:
+				Khachaturyana4.facade(b,a,d,n,ring,base,h,tint,distant,region)
+				continue
+			if post8 and i==Korsakova8Post.EDGE:
+				Korsakova8Post.facade(b,p,q,bottom,base,h,tint,region,distant,letters,edits.has(key))
+				continue
+			if alt8 and AltufyevskyMall.face(b,p,q,i,bottom,base,h,distant,letters): continue
+			if spar15 and i==Spar15.EDGE:
+				Spar15.facade(b,p,q,bottom,base,h,tint,distant,letters)
+				continue
+			if olon15a!=0 and i==1:
+				Olonetskaya15A.draw(b,p,q,base,bottom,h,olon15a,distant,letters)
+				continue
+			if khach2:
+				Khachaturyana2.facade(b,a,d,n,ring,base,h,tint,distant,region)
+				continue
+			if khach18:
+				Khachaturyana18.facade(b,a,d,n,ring,base,h,tint,distant,region,letters)
+				continue
 			if series!=0:
 				if SannikovaPanels.internal_edge(poly,p,q): continue
 				SannikovaPanels.face(b,a,d,n,ring,base,h,tint,series,distant,SannikovaPanels.finish(poly),SannikovaPanels.current_entry(poly,i),region)

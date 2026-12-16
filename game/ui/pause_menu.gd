@@ -1,8 +1,9 @@
 extends Control
 ## Canvas-only scrim: vertex-colored quads, no captured screen or blur.
-const INK=Color("f6f7f3")
-const QUIET=Color("c3cbc8")
-const ACCENT=Color("afe4d4")
+const Style=preload("res://ui/pause_style.gd")
+const INK=Style.INK
+const QUIET=Style.QUIET
+const ACCENT=Style.ACCENT
 var ui
 var page:=""
 var scroll:=ScrollContainer.new()
@@ -25,6 +26,7 @@ func setup(interface):
 	mouse_filter=Control.MOUSE_FILTER_STOP
 	add_child(scroll)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus=true
 	scroll.add_child(body)
 	body.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation",3)
@@ -42,22 +44,33 @@ func setup(interface):
 	subtitle=_line(players_panel,"",15,QUIET)
 	world_panel=_subpage("Мир сервера")
 	notice=_line(world_panel,"",15,QUIET)
+	notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_gap(world_panel,7)
 	for key in ui.WORLD_KEYS:
 		var source:OptionButton=ui.choices.get(key)
 		if source==null and key not in ["cars","aircraft"]: continue
 		var title_:String="Личные машины" if key=="cars" else ("Личная авиация" if key=="aircraft" else ui.choice_names.get(key,key))
 		var row:=HBoxContainer.new()
+		if key in ["light","traffic","cars"]:
+			if key!="light":
+				_gap(world_panel,5)
+				Style.rule(world_panel)
+			var section:=_line(world_panel,{"light":"Время и погода","traffic":"Город","cars":"Правила транспорта"}[key],13,ACCENT)
+			section.add_theme_font_override("font",ui.semibold)
 		world_panel.add_child(row)
+		row.add_theme_constant_override("separation",12)
 		var text:=_line(row,title_,15,INK)
 		text.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		text.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		var entry:=OptionButton.new()
-		entry.custom_minimum_size=Vector2(120,38)
+		entry.custom_minimum_size=Vector2(130,40)
+		entry.accessibility_name=title_
 		entry.fit_to_longest_item=false
 		entry.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		entry.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		entry.size_flags_stretch_ratio=1.29
 		entry.add_theme_font_size_override("font_size",14)
-		_style(entry,false)
-		_style_popup(entry.get_popup())
+		Style.field(entry)
 		if key in ["cars","aircraft"]:
 			entry.add_item("Запрещены")
 			entry.add_item("Разрешены")
@@ -85,7 +98,7 @@ func _draw():
 func _line(parent:Control,value:String,fs:int,color:Color)->Label:
 	var item:=Label.new()
 	item.text=value
-	item.add_theme_color_override("font_color",color)
+	Style.ink(item,color)
 	item.add_theme_font_size_override("font_size",fs)
 	item.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	item.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -120,14 +133,6 @@ func _style(item:Button,plain:bool):
 	item.add_theme_color_override("font_disabled_color",QUIET)
 	item.mouse_default_cursor_shape=CURSOR_POINTING_HAND
 
-func _style_popup(menu:PopupMenu):
-	var surface:=_surface(false,false,8)
-	surface.bg_color=Color("192329")
-	menu.add_theme_stylebox_override("panel",surface)
-	menu.add_theme_stylebox_override("hover",_surface(true,true,8))
-	menu.add_theme_color_override("font_color",INK)
-	menu.add_theme_color_override("font_hover_color",ACCENT)
-
 func _action(parent:Control,value:String,invoke:Callable)->Button:
 	var item:=Button.new()
 	item.text=value
@@ -144,12 +149,20 @@ func _subpage(value:String)->VBoxContainer:
 	var panel:=VBoxContainer.new()
 	panel.add_theme_constant_override("separation",4)
 	panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	panel.set_meta("back",_action(panel,"‹   Назад",show_page.bind("main")))
-	_gap(panel,12)
-	_line(panel,value,32,INK)
+	var back:=_action(panel,"‹   Назад",show_page.bind("main"))
+	back.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	back.custom_minimum_size.y=33.
+	back.add_theme_font_size_override("font_size",15)
+	panel.set_meta("back",back)
+	_gap(panel,1)
+	var heading:=_line(panel,value,42,INK)
+	heading.add_theme_font_override("font",ui.semibold)
+	panel.set_meta("title",heading)
 	_gap(panel,8)
 	var area:=ScrollContainer.new()
 	area.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	area.follow_focus=true
+	Style.slim_scroll(area)
 	add_child(area)
 	area.add_child(panel)
 	area.hide()
@@ -174,7 +187,7 @@ func show_page(next:String):
 	sub_scrolls[players_panel].visible=page=="players"
 	sub_scrolls[world_panel].visible=page=="world"
 	sub_scrolls[quit].visible=page=="exit"
-	ui.options.visible=page=="settings"
+	ui.show_settings(page=="settings")
 	if page=="main": scroll.scroll_vertical=0
 	var online:bool=ui.root.online.connected
 	rows.players.visible=online
@@ -190,7 +203,7 @@ func show_page(next:String):
 
 func close():
 	page=""
-	ui.options.hide()
+	ui.show_settings(false)
 	hide()
 
 func fit(w:float,h:float):
@@ -215,8 +228,9 @@ func _update_positions():
 	for key in sub_scrolls:
 		var area:ScrollContainer=sub_scrolls[key]
 		area.position=Vector2(margin,y)
-		area.size=Vector2(width,maxf(1.,size.y-y-12.))
-	ui.rect(ui.options,margin,y,minf(width,460.),maxf(1.,size.y-y-12.))
+		area.size=Vector2(minf(width,460.) if key==world_panel else width,maxf(1.,size.y-y-12.))
+		key.get_meta("title").add_theme_font_size_override("font_size",32 if size.y<425. else 42)
+	ui.settings_layout(margin,y,minf(width,460.),maxf(1.,size.y-y-12.))
 
 func refresh_players():
 	if page!="players": return

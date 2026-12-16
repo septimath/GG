@@ -2,6 +2,8 @@ extends CanvasLayer
 const DRAW_METERS=[320,490,700,1000,2000,4000,8000]
 const WORLD_KEYS=["light","hour","weather","season","snow","traffic","people","cars","aircraft"]
 const Atlas=preload("res://ui/atlas.gd")
+const PauseStyle=preload("res://ui/pause_style.gd")
+const HudVeil=preload("res://ui/hud_veil.gd")
 const Glass=preload("res://ui/glass.gd")
 const BG=Color.WHITE
 const CARD=Color("ffffff70")
@@ -28,7 +30,9 @@ var choice_names:Dictionary={}
 var local_weather_heading:Label
 var pause_menu=preload("res://ui/pause_menu.gd").new()
 var settings_back:Button
-var settings_background:ColorRect
+var settings_shell:=VBoxContainer.new()
+var settings_title:Label
+var settings_scroll:VBoxContainer
 var online_players:Array=[]
 var root
 var guide=preload("res://ui/fort_guide.gd").new()
@@ -48,7 +52,9 @@ var lat=LineEdit.new()
 var lon=LineEdit.new()
 var info
 var stats
+var stats_veil:=Control.new()
 var status
+var status_veil:=Control.new()
 var note
 var flight_meter=preload("res://ui/flight_meter.gd").new()
 var dot
@@ -95,6 +101,7 @@ func animate_glass(delta:float):
 	for mat in glass_materials: mat.set_shader_parameter("night",blend)
 	for scrim in scrims: scrim.color=Color(0.,0.,0.,lerpf(.08,.20,blend))
 	atlas.self_modulate=Color.WHITE.lerp(Color("a6a6a6"),blend)
+	apply_status_light(blend)
 	flight_meter.apply_light(blend)
 	if transport_picker.visible: transport_picker.strip.queue_redraw()
 	if touch_control.enabled: touch_control.queue_redraw()
@@ -198,7 +205,6 @@ func column(scroll):
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	var backdrop:ColorRect=Glass.behind(scroll,20.,Color(1.,1.,1.,.82))
 	bind_glass(backdrop)
-	if scroll==options: settings_background=backdrop
 	var inset:=StyleBoxEmpty.new()
 	inset.set_content_margin_all(20.)
 	scroll.add_theme_stylebox_override("panel",inset)
@@ -267,25 +273,92 @@ func show_group(index:int):
 		tabs[i].set_pressed_no_signal(i==index)
 	options.scroll_vertical=0
 
+func settings_label(parent:Control,value:String,fs:=15,quiet:=false)->Label:
+	var item:=Label.new()
+	item.text=value
+	item.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	item.add_theme_font_size_override("font_size",fs)
+	PauseStyle.ink(item,PauseStyle.QUIET if quiet else PauseStyle.INK)
+	if quiet: item.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(item)
+	return item
+
+func settings_section(parent:Control,value:String,first:=false)->Label:
+	var section:=VBoxContainer.new()
+	section.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	section.add_theme_constant_override("separation",5)
+	parent.add_child(section)
+	if not first:
+		var gap:=Control.new()
+		gap.custom_minimum_size.y=9.
+		gap.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		section.add_child(gap)
+		PauseStyle.rule(section)
+	var item:=settings_label(section,value,13)
+	PauseStyle.ink(item,PauseStyle.ACCENT)
+	item.add_theme_font_override("font",semibold)
+	return item
+
+func settings_action(parent:Control,caption:String,invoke:Callable,tab:=false)->Button:
+	var item:=Button.new()
+	item.text=caption
+	item.custom_minimum_size.y=38. if tab else 41.
+	item.add_theme_font_size_override("font_size",14 if tab else 15)
+	PauseStyle.action(item,tab)
+	parent.add_child(item)
+	item.pressed.connect(invoke)
+	return item
+
 func sections(column_:VBoxContainer):
 	var bar:=HBoxContainer.new()
-	bar.add_theme_constant_override("separation",4)
+	bar.add_theme_constant_override("separation",8)
 	column_.add_child(bar)
-	for text in ["Мир","Камера","Авто","Авиация"]:
-		var tab:Button=button(bar,text,show_group.bind(tabs.size()))
+	for title_ in ["Мир","Камера","Авто","Авиация"]:
+		var tab:=settings_action(bar,title_,show_group.bind(tabs.size()),true)
 		tab.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		tab.toggle_mode=true
-		tab.add_theme_font_size_override("font_size",14)
-		var active:=themed_surface(Color("242a30df"),Color("ecf0f4e8"),9,6)
-		for name_ in ["pressed","hover_pressed"]:
-			tab.add_theme_stylebox_override(name_,active)
-			bind_color(tab,"font_"+name_+"_color",Color.WHITE,PAPER)
 		tabs.append(tab)
 		var group:=VBoxContainer.new()
-		group.add_theme_constant_override("separation",8)
-		column_.add_child(group)
+		group.add_theme_constant_override("separation",5)
+		settings_scroll.add_child(group)
 		groups.append(group)
 	show_group(0)
+
+func setup_settings():
+	hud.add_child(settings_shell)
+	settings_shell.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	settings_shell.add_theme_constant_override("separation",6)
+	settings_back=settings_action(settings_shell,"‹   Назад",func():pause_menu.show_page("main"))
+	settings_back.custom_minimum_size.y=33.
+	settings_back.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	settings_title=settings_label(settings_shell,"Настройки",42)
+	settings_title.add_theme_font_override("font",semibold)
+	settings_shell.add_child(options)
+	options.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	options.follow_focus=true
+	options.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	options.add_theme_stylebox_override("panel",PauseStyle.pad(0.,0.,7.,0.))
+	PauseStyle.slim_scroll(options)
+	settings_scroll=VBoxContainer.new()
+	settings_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	options.add_child(settings_scroll)
+	# Keep the title and tab strip in place while the content scrolls.
+	options.hide()
+	sections(settings_shell)
+	settings_shell.move_child(options,-1)
+	PauseStyle.rule(settings_shell)
+	settings_shell.move_child(settings_shell.get_child(-1),settings_shell.get_child_count()-2)
+	settings_shell.hide()
+
+func show_settings(on:bool):
+	settings_shell.visible=on
+	options.visible=on
+
+func settings_layout(x:float,y:float,w:float,h:float):
+	rect(settings_shell,x,y,w,h)
+	settings_title.add_theme_font_size_override("font_size",32 if h<425. else 42)
+	settings_back.custom_minimum_size.y=38. if touch_control.enabled else 33.
+	for tab in tabs: tab.custom_minimum_size.y=43. if touch_control.enabled else 38.
 
 func setup(game):
 	root=game
@@ -434,15 +507,25 @@ func setup(game):
 	atlas.choose(0)
 	add_child(hud)
 	hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	stats=plain_hud_label("",14)
+	stats.hide()
+	stats_veil.show_behind_parent=true
+	stats_veil.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	stats.add_child(stats_veil)
+	stats_veil.draw.connect(draw_stats_veil)
+	stats.minimum_size_changed.connect(stats_veil.queue_redraw)
 	status=plain_hud_label("OTRADES",15)
-	bind_color(status,"font_color",Color("141a1e"),Color.WHITE)
-	bind_color(status,"font_outline_color",Color("f3f8f1db"),Color("141819d0"))
+	status.add_theme_font_override("font",semibold)
+	status_veil.show_behind_parent=true
+	status_veil.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	status.add_child(status_veil)
+	status_veil.draw.connect(draw_status_veil)
+	status.resized.connect(status_veil.queue_redraw)
+	apply_status_light(0.)
 	note=label(hud,"",15,MINT,true)
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	# The engine reflows wrapped text a frame after the available width changes.
 	note.minimum_size_changed.connect(func(): note.size.y=maxf(40.,note.get_combined_minimum_size().y))
-	stats=plain_hud_label("",14)
-	stats.hide()
 	dot=label(hud,"+",22,Color.WHITE)
 	hud.add_child(flight_meter)
 	panel=button(hud,"Меню",func():root.menu(not pause_menu.visible))
@@ -451,22 +534,13 @@ func setup(game):
 	roster=label(hud,"",14,PAPER,true)
 	roster.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	roster.hide()
-	hud.add_child(options)
-	var stack=column(options)
+	setup_settings()
 	var phone:=DisplayServer.is_touchscreen_available()
-	label(stack,"Настройки",26,PAPER)
-	var nav:=HBoxContainer.new()
-	nav.add_theme_constant_override("separation",8)
-	stack.add_child(nav)
-	settings_back=button(nav,"‹   Назад",func():pause_menu.show_page("main"))
-	settings_back.focus_mode=Control.FOCUS_ALL
-	settings_back.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	sections(stack)
 	var menu=groups[0]
-	label(menu,"Изображение",14,MINT)
+	settings_section(menu,"Изображение",true)
 	quality=choice(menu,"quality","Графика",["Эконом","Баланс","Высокая","Ультра"],1)
 	choice(menu,"distance","Дальность",["320 м","490 м","700 м","1 км","2 км","4 км · Фото","8 км · Фото"],3)
-	local_weather_heading=label(menu,"Время и погода",14,MINT)
+	local_weather_heading=settings_section(menu,"Время и погода")
 	choice(menu,"light","Ход времени",["Фиксированное","Сутки · 12 мин"],0)
 	var hours=[]
 	for h in 24: hours.append("%02d:00"%h)
@@ -474,42 +548,48 @@ func setup(game):
 	choice(menu,"weather","Погода",["Ясно","Переменная облачность","Пасмурно","Дождь","Туман","Снег"],1)
 	choice(menu,"season","Сезон",["Весна","Лето","Осень","Зима","Снежная зима"],1)
 	choice(menu,"snow","Снегопад",["По погоде","Лёгкий","Сильный","Метель"],0)
-	label(menu,"Город",14,MINT)
+	settings_section(menu,"Город")
 	choice(menu,"labels","Места",["Скрыть","Показать"],1)
 	choice(menu,"traffic","Машины",["0","10","25","40","60"],2)
 	choice(menu,"people","Люди",["0","10","25","50","75","100","150","200"],2)
 	menu=groups[1]
-	label(menu,"Камера и управление",16,MINT)
+	settings_section(menu,"Камера и управление",true)
 	var row2=HBoxContainer.new()
 	menu.add_child(row2)
-	button(row2,"Камера  V",root.change_view)
-	button(row2,"Полёт  F",root.fly)
-	button(row2,"FPS  F3",func():stats.visible=not stats.visible)
-	label(menu,"WASD  ·  движение      Shift  ·  бег\nПробел ×2  ·  полёт      Ctrl  ·  быстрее\nПробел / Shift  ·  высота     C  ·  фасад",14,MUTED)
+	settings_action(row2,"Камера  V",root.change_view)
+	settings_action(row2,"Полёт  F",root.fly)
+	settings_action(row2,"FPS  F3",func():stats.visible=not stats.visible)
+	settings_label(menu,"WASD  ·  движение      Shift  ·  бег\nПробел ×2  ·  полёт      Ctrl  ·  быстрее\nПробел / Shift  ·  высота     C  ·  фасад",14,true)
 	menu=groups[2]
-	label(menu,"Гараж",16,MINT)
+	settings_section(menu,"Гараж",true)
 	car_picker=choice(menu,"model","Кузов",preload("res://art/vehicle_pack.gd").NAMES,0)
-	label(menu,"Цвет кузова",14,MUTED)
+	var paint_row:=HBoxContainer.new()
+	menu.add_child(paint_row)
+	var paint_title:=settings_label(paint_row,"Цвет кузова")
+	paint_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	paint=ColorPickerButton.new()
 	paint.color=Color("297699")
-	style_color_picker(paint)
-	paint.custom_minimum_size.y=32
-	menu.add_child(paint)
-	button(menu,"Гараж или выход   ·   G",root.transport.bind("car"))
+	PauseStyle.field(paint,false)
+	PauseStyle.color_dialog(paint.get_popup())
+	paint.get_picker().theme=hud.theme
+	paint.accessibility_name="Цвет кузова"
+	paint.custom_minimum_size.x=76.
+	paint_row.add_child(paint)
+	settings_action(menu,"Гараж или выход   ·   G",root.transport.bind("car"))
 	var cars=HBoxContainer.new()
 	menu.add_child(cars)
-	button(cars,"На дорогу  R",root.reset_car)
-	button(cars,"Удалить",root.remove_car)
+	settings_action(cars,"На дорогу  R",root.reset_car)
+	settings_action(cars,"Удалить",root.remove_car)
 	choice(menu,"audio","Двигатель",["Без звука","Со звуком"],0)
-	label(menu,"E  ·  сесть / выйти      H  ·  фары\nПробел  ·  дрифт      Shift  ·  нитро (спорткар)",14,MUTED)
+	settings_label(menu,"E  ·  сесть / выйти      H  ·  фары\nПробел  ·  дрифт      Shift  ·  нитро (спорткар)",14,true)
 	menu=groups[3]
-	label(menu,"Авиация",16,MINT)
+	settings_section(menu,"Авиация",true)
 	aircraft_picker=choice(menu,"aircraft","Техника",["Кукурузник","Су-27 · игровой","Вертолёт"],0)
-	button(menu,"Ангар или выход   ·   B",root.transport.bind("air"))
-	label(menu,"E  ·  сесть / выйти\nСамолёты: короткая полоса\nВертолёт: площадка на крыше",14,MUTED)
-	label(menu,"W / S  ·  газ       A / D  ·  крен       Z / C  ·  курс\nСтрелка вниз или Пробел  ·  нос вверх\nСтрелка вверх  ·  нос вниз\nShift  ·  форсаж Су-27 / нос вниз на биплане\nX  ·  горизонт      L  ·  заход на посадку\nR  ·  к старту      V  ·  камера",14,MUTED)
-	label(menu,"Вертолёт  ·  до 150 км/ч\nW/S  ·  подъём / снижение\nСтрелки вверх и вниз  ·  ход\nA/D или влево и вправо  ·  поворот\nZ/C  ·  боковой ход\nПробел или X  ·  зависнуть",14,MUTED)
-	button(groups[0],"Обновить окружение",root.refresh)
+	settings_action(menu,"Ангар или выход   ·   B",root.transport.bind("air"))
+	settings_label(menu,"E  ·  сесть / выйти\nСамолёты: короткая полоса\nВертолёт: площадка на крыше",14,true)
+	settings_label(menu,"W / S  ·  газ       Z / C  ·  курс\nA / D или ← / →  ·  крен\nСтрелка вниз или Пробел  ·  нос вверх\nСтрелка вверх  ·  нос вниз\nShift  ·  форсаж Су-27 / нос вниз на биплане\nX  ·  горизонт      L  ·  заход на посадку\nR  ·  к старту      V  ·  камера",14,true)
+	settings_label(menu,"Вертолёт  ·  до 150 км/ч\nW/S  ·  подъём / снижение\nСтрелки вверх и вниз  ·  ход\nA/D или влево и вправо  ·  поворот\nZ/C  ·  боковой ход\nПробел или X  ·  зависнуть",14,true)
+	settings_action(groups[0],"Обновить окружение",root.refresh)
 	options.hide()
 	var edit=VBoxContainer.new()
 	hud.add_child(edit)
@@ -530,15 +610,14 @@ func setup(game):
 	guide.setup(self)
 	hud.add_child(pause_menu)
 	pause_menu.setup(self)
-	settings_background.move_to_front()
-	options.move_to_front()
+	settings_shell.move_to_front()
 	root.mall.add_child(guide.marks)
 	hud.hide()
 	get_viewport().size_changed.connect(layout)
 	layout()
 
 func show_hud_chrome(on:bool):
-	for control in [status,stats,dot,flight_meter]: control.modulate.a=1. if on else 0.
+	for control in [status,stats,dot,note,flight_meter]: control.modulate.a=1. if on else 0.
 	guide.open_button.visible=on and root.mall.active
 
 func open_modes():
@@ -607,7 +686,7 @@ func set_public_world(info:Dictionary):
 			choices[key].disabled=online_policy
 			choices[key].get_parent().visible=not online_policy
 			if settings.has(key): choices[key].select(int(settings[key]))
-	local_weather_heading.visible=not online_policy
+	local_weather_heading.get_parent().visible=not online_policy
 	pause_menu.update_world()
 
 func server_context()->String:
@@ -615,14 +694,28 @@ func server_context()->String:
 		return str(public_world.get("name","Сервер"))
 	return "Комната "+online_code if not online_code.is_empty() else "Сетевая игра"
 
+func draw_status_veil():
+	var span:float=status.size.x
+	HudVeil.draw(status_veil,Vector2(span*.42,10.),Vector2(span*.90+14.,26.),1.)
+
+func draw_stats_veil():
+	# F3 alone: fade out around the actual rows, not a fixed panel or a
+	# permanent corner wash. The readout shrinks when leaving a vehicle.
+	var span:Vector2=stats.get_combined_minimum_size()
+	if span.x>0.: HudVeil.draw(stats_veil,span*.5,span*.96,.55)
+
+func apply_status_light(night:float):
+	status.add_theme_color_override("font_color",Color("f6f7f3").lerp(Color("d6e2dd"),night))
+	status_veil.self_modulate.a=lerpf(.16,.07,night)
+
 func plain_hud_label(value:String,fs:int)->Label:
 	var node:Label=label(hud,value,fs,Color.WHITE)
 	node.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	node.add_theme_color_override("font_shadow_color",Color("10161be8"))
-	node.add_theme_constant_override("shadow_offset_x",1)
-	node.add_theme_constant_override("shadow_offset_y",2)
-	node.add_theme_constant_override("outline_size",2)
-	node.add_theme_color_override("font_outline_color",Color("141819d0"))
+	node.add_theme_color_override("font_shadow_color",Color("13222066"))
+	node.add_theme_constant_override("shadow_offset_x",0)
+	node.add_theme_constant_override("shadow_offset_y",1)
+	node.add_theme_constant_override("shadow_outline_size",0)
+	node.add_theme_constant_override("outline_size",0)
 	return node
 
 func open_link(path):
@@ -667,32 +760,28 @@ func submit(route:=""):
 	if pick(pos): root.enter(pos,route)
 
 func choice(v,key,title,items,index):
-	var row=HBoxContainer.new()
+	var row:=HBoxContainer.new()
+	row.add_theme_constant_override("separation",12)
 	v.add_child(row)
-	var txt=label(row,title,15)
+	var txt:=settings_label(row,title,15)
 	txt.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	var sel=OptionButton.new()
-	sel.custom_minimum_size=Vector2(156,40)
+	txt.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	txt.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	var sel:=OptionButton.new()
+	sel.accessibility_name=title
+	sel.custom_minimum_size=Vector2(130,40)
 	sel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	sel.size_flags_stretch_ratio=1.6
+	sel.size_flags_stretch_ratio=1.29
 	sel.fit_to_longest_item=false
 	sel.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	sel.add_theme_font_size_override("font_size",14)
 	for item in items: sel.add_item(item)
 	sel.select(index)
-	sel.focus_mode=Control.FOCUS_NONE
-	button_palette(sel)
-	sel.add_theme_constant_override("modulate_arrow",1)
-	var popup:=sel.get_popup()
-	popup.add_theme_stylebox_override("panel",themed_surface(Color("fafafaf8"),Color("1d1d1df8"),16,10,4))
-	popup.add_theme_stylebox_override("hover",themed_surface(Color("eeeeee"),Color("3b3b3b"),10,6))
-	bind_color(popup,"font_color",PAPER,Color("f4f4f4"))
-	bind_color(popup,"font_hover_color",MINT,Color.WHITE)
+	PauseStyle.field(sel)
 	row.add_child(sel)
 	settings[key]=index
 	choices[key]=sel
 	choice_names[key]=title
-	sel.focus_mode=Control.FOCUS_ALL
 	sel.item_selected.connect(func(i):settings[key]=i;root.configure(key))
 	return sel
 
@@ -777,7 +866,8 @@ func layout():
 	update_map_actions()
 	status.clip_text=w<520
 	status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS if w<520 else TextServer.OVERRUN_NO_TRIMMING
-	rect(status,16,15,w-140 if w<480 else 200,42)
+	# A narrow desktop no longer has a settings button to reserve space for.
+	rect(status,16,15,minf(w-32.,400.) if w<520 else 200.,42)
 	rect(stats,16,66,294,100)
 	fit_note()
 	rect(dot,w*.5-7,h*.5-15,18,32)
@@ -793,7 +883,7 @@ func layout():
 		# The utility actions share the first row with Settings. On a narrow
 		# phone the passive status moves below, not the controls.
 		var narrow:bool=w<620.
-		var status_width:=minf(w-32.,270. if narrow else minf(270.,w*.34))
+		var status_width:=minf(w-32.,400.) if narrow else minf(270.,w*.34)
 		status.clip_text=true
 		status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		rect(status,16.,59. if narrow else 15.,status_width,42.)

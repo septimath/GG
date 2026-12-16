@@ -262,6 +262,23 @@ func run():
 			a.step(g,.02,1.,0.,0.,0.)
 			if not check(not a.impact,"takeoff climb clear: "+str([kind,g.p,g.lift])): return
 		if not check(not a.grounded and g.lift>55.,"stable climb"): return
+		if kind==0:
+			for keycode in [KEY_LEFT,KEY_RIGHT]:
+				press(KEY_X)
+				if keycode==KEY_RIGHT:
+					press(KEY_F2)
+					key(keycode,true)
+					press(KEY_F2)
+					for i in 6: a.tick(g,.02)
+					key(keycode,false)
+					if not check(not g.ui.pause_menu.visible and absf(a.attitude.x.y)<.015,
+						"key held through Settings return does not cause accidental roll"): return
+				key(keycode,true)
+				for i in 15: a.tick(g,.02)
+				key(keycode,false)
+				var sign_:=1. if keycode==KEY_LEFT else -1.
+				if not check(not a.grounded and a.attitude.x.y*sign_>.16,
+					"airborne arrow roll "+str([keycode,a.attitude.x.y])): return
 		for k in ([KEY_DOWN,KEY_UP,KEY_SPACE,KEY_SHIFT] if kind==0 else [KEY_DOWN,KEY_UP,KEY_SPACE]):
 			press(KEY_X)
 			key(k,true)

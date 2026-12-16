@@ -144,7 +144,7 @@ with TemporaryDirectory() as base, sync_playwright() as pw:
     if os.getenv("EW_PUBLIC_GUI_EDIT")=="1":
         # Desktop world menu, row 3. Verify the user-facing control actually
         # traverses Godot -> browser bridge -> relay -> separate guest page.
-        admin.mouse.click(455,299)
+        admin.mouse.click(455,323)
         admin.wait_for_timeout(450)
         screenshot(admin,"weather-choices")
         admin.keyboard.press("ArrowUp")

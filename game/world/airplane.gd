@@ -506,7 +506,8 @@ func tick(g,dt):
 	elif selected==1 and g.held(KEY_SPACE): pitch_input+=1.
 	pitch_input=clampf(pitch_input,-1.,1.)
 	var boost_requested:bool=selected==1 and g.held(KEY_SHIFT) and power>=0.
-	var roll_input=g.axis(KEY_A,KEY_D)
+	# The horizontal arrows are aliases for the existing A/D axis.
+	var roll_input:float=g.axis(KEY_A,KEY_D)+g.axis(KEY_LEFT,KEY_RIGHT)
 	var turn:=float(g.held(KEY_Z) or g.held(KEY_Q))-float(g.held(KEY_C))
 	var move:Vector2=g.ui.touch_control.axes[0]
 	var control:Vector2=g.ui.touch_control.axes[1]
@@ -515,7 +516,7 @@ func tick(g,dt):
 		# The only mobile stick flies horizontally; W/S (including the
 		# mobile altitude buttons) remain independent vertical commands.
 		pitch_input=clampf(pitch_input+move.y,-1.,1.)
-		roll_input=clampf(roll_input+g.axis(KEY_LEFT,KEY_RIGHT),-1.,1.)
+		roll_input=clampf(roll_input,-1.,1.)
 		if g.held(KEY_SPACE):
 			hover_brake=true
 			assistance=0

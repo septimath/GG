@@ -2,6 +2,8 @@ extends Node3D
 
 const Chute=preload("res://art/parachute.gd")
 const Props=preload("res://world/peer_vehicles.gd")
+const NAME_FONT=preload("res://ui/golos/GolosText.ttf")
+const ADMIN_MARK=preload("res://ui/admin_mark.svg")
 var props=Props.new()
 var wing:MeshInstance3D
 var seated:=0.
@@ -26,6 +28,7 @@ var air_time:=0.
 var jump:=true
 var last_air:Dictionary={}
 var visor:Label3D
+var admin_badge:Sprite3D
 var appearance:Node3D
 var car_model:MeshInstance3D
 var person:MeshInstance3D
@@ -47,6 +50,7 @@ func configure(g,id:String,nick:String) -> void:
 	skin=PALETTE[index]
 	visor=Label3D.new()
 	visor.text=nick
+	visor.font=NAME_FONT
 	visor.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	visor.font_size=42
 	visor.outline_size=12
@@ -59,7 +63,18 @@ func configure(g,id:String,nick:String) -> void:
 func mark_admin(enabled:bool) -> void:
 	if is_admin==enabled: return
 	is_admin=enabled
-	visor.text=("◇  " if enabled else "")+nickname
+	# Keep the icon out of the shaped name. The built-in Web font does
+	# not provide this glyph, and fallback font availability varies by OS.
+	if enabled and admin_badge==null:
+		admin_badge=Sprite3D.new()
+		admin_badge.texture=ADMIN_MARK
+		admin_badge.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		admin_badge.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
+		admin_badge.pixel_size=visor.pixel_size
+		var text_width:=NAME_FONT.get_string_size(nickname,HORIZONTAL_ALIGNMENT_LEFT,-1,visor.font_size).x
+		admin_badge.offset.x=-text_width*.5-18.
+		visor.add_child(admin_badge)
+	if admin_badge!=null: admin_badge.visible=enabled
 
 func depart():
 	props.hide()
@@ -164,6 +179,7 @@ func redraw(at:Vector3,space:int,world_active:bool,dt:float,now:float) -> void:
 	show()
 	var eye_distance:float=game.cam.global_position.distance_to(position)
 	visor.pixel_size=clampf(eye_distance*.00039,.0027,.046)
+	if is_admin and admin_badge!=null: admin_badge.pixel_size=visor.pixel_size
 	# Keep the name upright while the model rolls.
 	visor.global_basis=Basis.IDENTITY
 	var elevation:=2.15 if mode=="walk" else (2.52 if mode=="car" else 2.95)

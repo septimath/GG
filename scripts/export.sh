@@ -78,6 +78,24 @@ if grep -q 'ERROR:' build/school-address-pass.log; then exit 1; fi
 timeout 55 "$godot" --headless --path game --script "$PWD/scripts/verify_school_wide.gd" 2>&1 | tee build/school-wide-test.log
 grep -q 'EW WIDE OK' build/school-wide-test.log
 if grep -q 'ERROR:' build/school-wide-test.log; then exit 1; fi
+timeout 55 "$godot" --headless --path game --script "$PWD/scripts/verify_school_venda.gd" 2>&1 | tee build/school-venda-test.log
+grep -q 'EW VENDA OK' build/school-venda-test.log
+if grep -q 'ERROR:' build/school-venda-test.log; then exit 1; fi
+timeout 55 "$godot" --headless --path game --script "$PWD/scripts/verify_school_penaty.gd" 2>&1 | tee build/school-penaty-test.log
+grep -q 'EW PENATY OK' build/school-penaty-test.log
+if grep -q 'ERROR:' build/school-penaty-test.log; then exit 1; fi
+timeout 55 "$godot" --headless --path game --script "$PWD/scripts/verify_clinic_khach3.gd" 2>&1 | tee build/clinic-khach3-test.log
+grep -q 'EW KHACH3 CLINIC OK' build/clinic-khach3-test.log
+if grep -q 'ERROR:' build/clinic-khach3-test.log; then exit 1; fi
+timeout 55 "$godot" --headless --path game --script "$PWD/scripts/verify_church_nikola.gd" 2>&1 | tee build/church-nikola-test.log
+grep -q 'EW NIKOLA CHURCH OK' build/church-nikola-test.log
+if grep -q 'ERROR:' build/church-nikola-test.log; then exit 1; fi
+timeout 55 "$godot" --headless --path game --script "$PWD/scripts/verify_chapel_panteleimon.gd" 2>&1 | tee build/chapel-panteleimon-test.log
+grep -q 'EW PANTELEIMON CHAPEL OK' build/chapel-panteleimon-test.log
+if grep -q 'ERROR:' build/chapel-panteleimon-test.log; then exit 1; fi
+timeout 55 "$godot" --headless --path game --script "$PWD/scripts/verify_mosque_yardyam.gd" 2>&1 | tee build/mosque-yardyam-test.log
+grep -q 'EW YARDYAM OK' build/mosque-yardyam-test.log
+if grep -q 'ERROR:' build/mosque-yardyam-test.log; then exit 1; fi
 timeout 55 "$godot" --headless --path game --script "$PWD/scripts/verify_school962_west.gd" 2>&1 | tee build/school962-west-test.log
 grep -q 'EW WEST SCHOOLS OK' build/school962-west-test.log
 if grep -q 'ERROR:' build/school962-west-test.log; then exit 1; fi
@@ -97,7 +115,7 @@ if grep -q 'ERROR:' build/school-ber15b-test.log; then exit 1; fi
 timeout 70 "$godot" --headless --path game --script "$PWD/scripts/verify_otradnoye_market.gd" 2>&1 | tee build/market-otradnoye-test.log
 grep -q 'EW OTRADNOYE MARKET OK' build/market-otradnoye-test.log
 if grep -q 'ERROR:' build/market-otradnoye-test.log; then exit 1; fi
-for spec in "yurlovskiy_17b:YURLOV17B" "pestelya_1a:PESTELYA1A" "musorgskiy_1b:MUSORG1B" "khachaturyana_8_office:KHACH8 OFFICE" "kargopolskaya_7:KARG7" "severny_10:SEVER10" "school962_sannikova:SANNIKOVA SCHOOL"; do
+for spec in "yurlov_6_ice:YURLOV6ICE" "olonetskaya_15a:OLON15A" "altufyevsky_8_mall:ALT8 MALL" "korsakova_8_post:RK8 POST" "school962_alt12a:ALT12A" "olonetskaya_21b:OLON21B" "dekabristov_15_spar:SPAR15" "nativity_vladykino:NATIVITY VLADYKINO" "icebird:ICEBIRD" "dekabristov_15b_mal:MAL15B" "bestuzhevykh_2b:BEST2B" "bestuzhevykh_14a:BEST14A" "bestuzhevykh_11a:BEST11A" "khachaturyana_2:KHACH 2" "khachaturyana_4:KHACH 4" "khachaturyana_5:KHACH 5" "khachaturyana_18:KHACH 18" "synagogue_darkey:DARKEY SHALOM" "severny_9a:SEVER9A" "bestuzhevykh_3s2:BEST3S2" "severny_7gs1:SEVER7GS1" "bestuzhevykh_7k1:BEST7K1" "clinic_bestuzhevykh_15:BEST15" "severny_7gs2:SEVER7GS2" "clinic_dekabristov_24:GP107" "severny_7b:SEVER7B" "dekabristov_22a:DEK22A" "pestelya_6g:PEST6G" "severny_17a:SEVER17A" "severny_17b:SEVER17B" "yurlovskiy_13:YURLOV13" "yurlovskiy_5:YURLOV5" "otradnaya_17:OTRADNAYA17" "yurlovskiy_17b:YURLOV17B" "pestelya_1a:PESTELYA1A" "musorgskiy_1b:MUSORG1B" "khachaturyana_8_office:KHACH8 OFFICE" "kargopolskaya_7:KARG7" "kargopolskaya_14k2:KARG14K2" "kargopolskaya_18s1:KARG18S1" "kargopolskaya_13a:KARG13A" "kargopolskaya_9:KARG9" "kargopolskaya_9a:KARG9A" "severny_10:SEVER10" "altufyevskoye_14a:ALT14A" "school962_sannikova:SANNIKOVA SCHOOL"; do
   test_name="${spec%%:*}"
   timeout 70 "$godot" --headless --path game --script "$PWD/scripts/verify_$test_name.gd" 2>&1 | tee "build/$test_name-test.log"
   grep -q "EW ${spec#*:} OK" "build/$test_name-test.log"
