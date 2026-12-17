@@ -6,6 +6,8 @@ const GreenParkCourt=preload("res://world/greenpark_court.gd")
 const GreenParkPlaza=preload("res://world/greenpark_plaza.gd")
 const NorthTerrace=preload("res://world/north_terrace.gd")
 const Otrada=preload("res://world/otrada.gd")
+const DekSport=preload("res://world/dekabristov_court.gd")
+const DekCourts=preload("res://world/dekabristov_court_paving.gd")
 const Metro=preload("res://art/metro.gd")
 const Batch=preload("res://world/batch.gd")
 const Models=preload("res://art/models.gd")
@@ -117,6 +119,8 @@ func populate(id,entry,data,layer:Dictionary={},streets=null):
 				paving(b,point,0.,size,color,.043,4)
 	if not await spending.checkpoint(): return
 	Otrada.populate(self,id,b,groups)
+	DekCourts.build(self,id,entry)
+	if id==DekSport.CELL: DekSport.build(self,b,entry.solids)
 	if owns(id,FORT): await fort(b,parent,groups,entry.solids)
 	if not await spending.checkpoint(): return
 	if owns(id,BAIK):
@@ -348,6 +352,11 @@ func crossing(b,_parent,solids):
 			for h in [.32,.94]: b.box(p+Vector3.UP*h,Vector3(2,.06,.06),METAL,.249)
 
 func clearance(q):
+	if DekSport.clear(q): return true
+	if q.distance_squared_to(DekCourts.ISLAND)<13.: return true
+	# The synthetic tree at this single point hides the photographed gate.
+	# Leave the surrounding crowns and the mapped tree south of the shed.
+	if q.distance_squared_to(Vector2(-807.,839.))<3.24: return true
 	if q.x>135. and q.x<182. and q.y>1819.6 and q.y<1835.6: return true
 	if NorthTerrace.clears(q): return true
 	if Otrada.nearby(q) and (Otrada.in_water(q,1.6) or Otrada.on_bridge(q,1.)): return true
@@ -359,6 +368,11 @@ func clearance(q):
 
 # These are illustrative plantings. Positive height keeps them visible on low.
 func greens(id,rows):
+	if id==DekCourts.C20:
+		for i in range(rows.size()-1,-1,-1):
+			if Vector2(rows[i][0],rows[i][1]).distance_squared_to(DekCourts.ISLAND)<13.:
+				rows.remove_at(i)
+		rows.append([DekCourts.ISLAND.x,DekCourts.ISLAND.y,10.4])
 	if id==GreenParkCourt.OWNER:
 		for i in range(rows.size()-1,-1,-1):
 			if GreenParkCourt.replaces_tree(Vector2(rows[i][0],rows[i][1])): rows.remove_at(i)

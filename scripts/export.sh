@@ -50,9 +50,21 @@ if grep -q 'ERROR:' build/khach18b-test.log; then exit 1; fi
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_khachaturyana_18s1.gd" 2>&1 | tee build/khach18s1-test.log
 grep -q 'EW KHACH18S1 OK' build/khach18s1-test.log
 if grep -q 'ERROR:' build/khach18s1-test.log; then exit 1; fi
+timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_dekabristov_court_paving.gd" 2>&1 | tee build/dek-paving-test.log
+grep -q 'EW DEK PAVING OK' build/dek-paving-test.log
+if grep -q 'ERROR:' build/dek-paving-test.log; then exit 1; fi
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_dekabristov_24as1.gd" 2>&1 | tee build/dek24as1-test.log
 grep -q 'EW DEK24AS1 OK' build/dek24as1-test.log
 if grep -q 'ERROR:' build/dek24as1-test.log; then exit 1; fi
+timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_dekabristov_20k2.gd" 2>&1 | tee build/dek20k2-test.log
+grep -q 'EW DEK20K2 OK' build/dek20k2-test.log
+if grep -q 'ERROR:' build/dek20k2-test.log; then exit 1; fi
+timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_dekabristov_vl22.gd" 2>&1 | tee build/dek-vl22-test.log
+grep -q 'EW DEK VL22 OK' build/dek-vl22-test.log
+if grep -q 'ERROR:' build/dek-vl22-test.log; then exit 1; fi
+timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_dekabristov_20a.gd" 2>&1 | tee build/dek20a-test.log
+grep -q 'EW DEK20A OK' build/dek20a-test.log
+if grep -q 'ERROR:' build/dek20a-test.log; then exit 1; fi
 timeout 90 "$godot" --headless --path game --script "$PWD/scripts/verify_dekabristov_26b.gd" 2>&1 | tee build/dek26b-test.log
 grep -q 'EW DEK26B OK' build/dek26b-test.log
 if grep -q 'ERROR:' build/dek26b-test.log; then exit 1; fi
