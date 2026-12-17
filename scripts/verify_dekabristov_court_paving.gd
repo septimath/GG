@@ -26,6 +26,7 @@ func verify():
 	city.setup(r)
 	for q in [[Site.C26,Vector2(-783.3,1059.4),Vector2(-768.4,1043.8),Vector2(-776.04,1051.28)],
 		[Site.C24,Vector2(-760.4,986.3),Vector2(-748.4,996.4),Vector2(-753.,989.51)],
+		[Site.C24,Vector2(-671.7,933.2),Vector2(-671.,924.3),Vector2(-636.9,925.3)],
 		[Site.C20,Vector2(-781.55,867.98),Vector2(-776.,838.),Vector2(-777.23,852.85)]]:
 		var id:Vector2i=q[0]
 		city.anchor=Vector2(id)*256.+Vector2(128,128)

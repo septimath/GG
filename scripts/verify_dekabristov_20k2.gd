@@ -1,4 +1,9 @@
 extends SceneTree
+const Pest=preload("res://world/pestelya_5s1.gd")
+const Portal=preload("res://world/dekabristov_26_pass.gd")
+const Drive=preload("res://world/driving.gd")
+const Surface=preload("res://world/walk_surface.gd")
+const Residential=preload("res://world/dekabristov_20k3.gd")
 const Utility=preload("res://world/dekabristov_20k3s1.gd")
 const Court=preload("res://world/dekabristov_court.gd")
 const Solids=preload("res://world/street_solids.gd")
@@ -68,6 +73,66 @@ func verify():
 			if not test(rgb.count(Utility.BLUE)>=8 and rgb.count(Utility.BASE)>=20,"visible blue panels and charcoal base"):return
 	if not test(found,"exact courtyard utility footprint present"):return
 	print("EW DEK20K3S1 OK: blue inset doors, grilles and original six-point collision")
+	var source:=Shapes.match_shape(cs,Residential.H,Residential.RING)
+	if not test(not source.is_empty(),"20k3 exact unique ring"):return
+	var ring:=Shapes.ring(source)
+	var near:=0
+	for distant in [false,true]:
+		var house:=Batch.new()
+		var e={"walls":[]}
+		if not test(Residential.build(house,e,ring,source,r,Residential.KEY,{},distant),"paired 20k3 LODs"):return
+		if not test(e.walls.size()==1 and e.walls[0][0][0]==ring and e.walls[0][3]==63.,"20k3 preserves the 63m source collision"):return
+		var styles:PackedVector2Array=house.mesh(null).surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+		if not test(styles.count(Vector2(28.,17.))==20 and styles.count(Vector2(28.,18.))==40 and styles.count(Vector2(27.,11.))==20,"five street sections and five courtyard loggias"):return
+		if distant:
+			if not test(house.count<near*.55,"distance removes close horizontal detail"):return
+		else:near=house.count
+	print("EW DEK20K3 OK: distinct paired elevations, detailed near facade, same collision")
+	var doorway:Vector2=Portal.N.lerp(Portal.S,.5)
+	var facing:Vector2=(Portal.S-Portal.N).normalized()
+	var world={"region":r,"city":city}
+	var driver:=Drive.new()
+	for t in range(-5,6):
+		var q:=doorway+facing*float(t)
+		if not test(city.obstacle(q)==null and driver.free_space(world,q,facing,0),"sedan and walker fit along the open axis"):return
+	for side in [-1.,1.]:
+		if not test(city.obstacle(doorway+Portal.ALONG*side*3.1)!=null,"both passage side walls remain solid"):return
+	var floor_y:float=r.altitude(doorway)
+	var roof:float=Surface.level(city,doorway,floor_y+40.,floor_y+49.)
+	if not test(roof>floor_y+42. and roof<floor_y+47.,"roof remains supported above drive-through"):return
+	if not test(Surface.level(city,doorway,floor_y+.42,floor_y+2.6)==-INF,"no low obstruction inside passage"):return
+	print("EW DEK26 PASSAGE OK: walk/drive clearance, solid jambs and real roof")
+	var v_out:=Vector2(Portal.ALONG.y,-Portal.ALONG.x)
+	var v_body:=Portal.VEST_CENTER+v_out*(Portal.VEST_DEPTH*.5)
+	var v_deck:=Portal.VEST_CENTER+v_out*(Portal.VEST_DEPTH+.52)
+	var v_base:float=r.altitude(v_deck)
+	if not test(city.obstacle(v_body,false)!=null and city.obstacle(v_deck,false)==null,
+			"vestibule solid shell does not cover its exterior landing"):return
+	if not test(Surface.level(city,v_deck,v_base+.08,v_base+.75)>v_base+.08,
+			"visible front landing is walkable"):return
+	var v_source:=Shapes.match_shape(cs,Portal.H,Portal.RING)
+	for distant in [false,true]:
+		var vb:=Batch.new()
+		var ve:={"walls":[]}
+		if not test(Portal.build(vb,ve,Shapes.ring(v_source),v_source,r,Portal.KEY,{},distant)
+				and ve.walls.size()==3,"vestibule walls present in both LODs"):return
+		var v_colors:PackedColorArray=vb.mesh(null).surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		if not test(v_colors.count(Portal.AQUA)==4 and vb.seats.size()==(0 if distant else 2),
+				"restrained turquoise front survives LOD, usable bench only in near mesh"):return
+	print("EW DEK26 ENTRY OK: north vestibule with both LODs, usable landing and bench")
+	var p5:=[]
+	for p:Array in r.cell(Pest.CELL)[0]:
+		if Pest.matches(p):p5=p
+	if not test(not p5.is_empty(),"exact compact 5s1 utility outline"):return
+	var pr:=Shapes.ring(p5)
+	for distant in [false,true]:
+		var bunch:=Batch.new()
+		var pe={"walls":[]}
+		if not test(Pest.build(bunch,pe,pr,p5,r,Pest.KEY,{},distant),"both 5s1 LODs"):return
+		var vc:PackedColorArray=bunch.mesh(null).surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		if not test(vc.count(Pest.BLUE)==12 and pe.walls[0][0][0]==pr,"three blue doors, original plan"):return
+		if not test(pe.walls[0][3]>2.8 and pe.walls[0][3]<3.1,"photo-scaled lower roof"):return
+	print("EW PEST5S1 OK: painted doors and original ground outline in both LODs")
 	print("EW DEK COURT OK: continuous fence, open gate and bounded grass cut")
 	print("EW DEK20K2 OK: one merged visible shell, two original collision rings, four balcony bands")
 	quit()

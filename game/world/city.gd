@@ -80,8 +80,11 @@ const Khachaturyana16Shop=preload("res://world/khachaturyana_16_shop.gd")
 const Khachaturyana20A=preload("res://world/khachaturyana_20a.gd")
 const DekabristovVl22=preload("res://world/dekabristov_vl22.gd")
 const Dekabristov20K2=preload("res://world/dekabristov_20k2.gd")
+const Dekabristov20k3=preload("res://world/dekabristov_20k3.gd")
 const Dekabristov20k3s1=preload("res://world/dekabristov_20k3s1.gd")
 const Dekabristov20A=preload("res://world/dekabristov_20a.gd")
+const Pestelya5s1=preload("res://world/pestelya_5s1.gd")
+const Dekabristov26Pass=preload("res://world/dekabristov_26_pass.gd")
 const Dekabristov26B=preload("res://world/dekabristov_26b.gd")
 const Khachaturyana18B=preload("res://world/khachaturyana_18b.gd")
 const Khachaturyana18S1=preload("res://world/khachaturyana_18s1.gd")
@@ -626,9 +629,12 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 	if distant and Schools.omit_far_outline(pts,poly): return
 	var key="%.1f,%.1f"%[xy[0],xy[1]] if seam.is_empty() else seam.keys[0]
 	if DekabristovHealth.build(b,entry,pts,poly,region,key,edits,letters,distant):return
+	if key==Dekabristov20k3.KEY and Dekabristov20k3.build(b,entry,pts,poly,region,key,edits,distant):return
 	if key==Dekabristov20k3s1.KEY and Dekabristov20k3s1.build(b,entry,pts,poly,region,key,edits,distant):return
 	if key==DekabristovVl22.KEY and DekabristovVl22.build(b,entry,pts,poly,region,key,edits,distant):return
 	if Dekabristov20A.build(b,entry,pts,poly,region,key,edits,distant):return
+	if key==Pestelya5s1.KEY and Pestelya5s1.build(b,entry,pts,poly,region,key,edits,distant):return
+	if key==Dekabristov26Pass.KEY and Dekabristov26Pass.build(b,entry,pts,poly,region,key,edits,distant):return
 	if Dekabristov26B.build(b,entry,pts,poly,region,key,edits,letters,distant):return
 	if Khachaturyana18B.build(b,entry,pts,poly,region,key,edits,distant):return
 	if key==Khachaturyana18S1.DEK_KEY and Khachaturyana18S1.build_dek(b,entry,pts,poly,region,key,edits,letters,distant):return

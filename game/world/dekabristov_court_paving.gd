@@ -18,6 +18,11 @@ static func build(d,id:Vector2i,entry):
 	elif id==C24:
 		# West parking pocket; keep the grass next to the blue doors.
 		strip(d,b,Vector2(-755.6,984.5),Vector2(-758.7,990.5),-1.65,9.7,.43,6.91,7.38)
+		# 20к3с1: measured shoulders against the three existing service lines.
+		# Leave the planted central island and north path intact.
+		strip(d,b,Vector2(-644.7,930.2),Vector2(-690.3,905.4),2.8,-3.15,1.5,3.10,3.58,.077)
+		strip(d,b,Vector2(-695.7,915.8),Vector2(-650.4,940.6),1.8,-1.15,1.5,4.78,5.39,.077)
+		strip(d,b,Vector2(-650.4,940.6),Vector2(-644.7,930.2),-.2,-.72,1.5,4.45,3.48,.078)
 	else:
 		strip(d,b,Vector2(-791.2,853.8),Vector2(-770.4,864.9),-3.3,1.9,.13,9.45,10.80)
 		tree_island(d,b)

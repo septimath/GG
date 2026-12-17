@@ -46,7 +46,7 @@ static func finish(poly)->int:
 	if id==P3[0]: return 32 # Peach panels and dark faceted loggias.
 	if id in P44: return 0 # Blue and white, confirmed on Sannikova.
 	if id in [P44_DISTRICT[0],P44_DISTRICT[2]]: return 0 # Kargopolskaya 2 / 10, address panoramas in 2022.
-	if id==P44_DISTRICT[4]: return 16 # Rust-brown trim, official street photograph.
+	if id in [P44_DISTRICT[4],P44_DISTRICT[12]]: return 16 # Rust-brown trim, address-verified street views.
 	if id==P44_DISTRICT[1]: return 24 # Coffee-brown trim, current address gallery.
 	return 8 # Unconfirmed panel color: light neutral, not assumed blue.
 
