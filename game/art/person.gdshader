@@ -12,6 +12,11 @@ uniform float falling;
 uniform float canopy;
 uniform float fold;
 uniform float punch;
+uniform vec4 posture; // pelvis drop, setback, spine angle, crouch
+uniform vec4 gear; // climbing, rung phase, ladder grip, pack displacement
+uniform vec4 rungs; // vertical and forward foot contact, left then right
+uniform vec4 grip_left; // shoulder, elbow, lateral reach, influence
+uniform vec4 grip_right;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 dye;
 uniform float style;
@@ -28,28 +33,44 @@ void vertex(){
 	float blink=1.-smoothstep(.0,.09,abs(mod(breath_time+sin(breath_time*.63)*.26,3.97)-1.));
 	if(surface_id<6.5) VERTEX.y-=blink*.011*COLOR.g;
 	float phase=motion.x, flight=motion.w;
-	float moving=motion.y*(1.-flight)*(1.-fold)*(1.-sitting), run=motion.z;
+	float moving=motion.y*(1.-flight)*(1.-fold)*(1.-sitting)*(1.-gear.z), run=motion.z*(1.-posture.w);
 	float breath=sin(breath_time*2.5+phase*.05);
 	float gesture=sin(TIME*1.53+phase*3.3)*.5+.5;
 	float joint=UV2.x>12.5?abs(UV2.y):0.;
 	float side=sign(UV2.y);
-	float swing=sin(phase)*side;
+	float stride_wave=sin(phase);
+	float swing=stride_wave*side;
 	float bend=cos(phase)*side;
-	float roll=.064*sin(phase)*moving+.31*punch;
+	float roll=.064*stride_wave*moving*(1.-posture.w*.6)+.31*punch;
 	float torso=.116*run*moving;
 	// At full stride the pelvis is lower than over the planted foot. The
 	// shorter ground-contact phase of a run includes a brief aerial interval.
-	float sink=mix(.012+.059*swing*swing,.045-.064*swing*swing,run);
+	// Apply the same vertical travel to centreline vertices and both sides.
+	// Accessories have no side sign, so using swing here detached the pack.
+	float sink=mix(.012+.059*stride_wave*stride_wave,.045-.064*stride_wave*stride_wave,run)*(1.-posture.w*.72);
 	if(joint>.5 && joint<1.5){
 		// Two-link sagittal IK, including the small pre-bend in the rest
 		// pose. Advance the planted foot at nearly constant ground speed.
 		float recovery=max(0.,bend);
-		float rise=recovery*(.065+.074*recovery+run*.24);
-		float stride=asin(.96*swing)*(.258+run*.111)-.008;
+		float rise=recovery*(.065+.074*recovery+run*.24)*(1.-.55*posture.w);
+		float stride=asin(.96*swing)*(.258+run*.111)*(1.-.37*posture.w);
+		float planted=max(moving,max(posture.w,gear.x));
 		float down=.865-sink-rise;
+		if(posture.x>0.) {
+			// Solve the support leg even when standing still in a crouch.
+			down=.865-posture.x-(sink+rise)*moving;
+			stride=stride*moving+posture.y;
+			if(gear.x>0.) {
+				vec2 foot_target=side>0.?rungs.zw:rungs.xy;
+				down-=gear.x*foot_target.x;
+				stride+=gear.x*foot_target.y;
+			}
+			planted=1.;
+		}
+		stride-=.008;
 		float flex=acos(clamp(length(vec2(down,stride))/.868,0.,1.));
-		float hip=(atan(stride,down)+flex*1.018-.08)*moving;
-		float knee=(.175-2.*flex)*moving;
+		float hip=(atan(stride,down)+flex*1.018-.08)*planted;
+		float knee=(.175-2.*flex)*planted;
 		knee-=flight*(side>0.?.08:.38);
 		hip+=flight*(side>0.?-.05:.15);
 		knee=mix(knee,-0.83+0.25*sin(phase+side*1.7),falling);
@@ -92,9 +113,15 @@ void vertex(){
 			arm=mix(arm,.97,piloting);
 			elbow=mix(elbow,.77+.21*gesture,serving);
 			elbow=mix(elbow,.58,piloting);
+			arm+=posture.w*.82;
+			elbow+=posture.w*.41;
+			vec4 hand=side>0.?grip_right:grip_left;
+			arm=mix(arm,hand.x,hand.w);
+			elbow=mix(elbow,hand.y,hand.w);
+			VERTEX.x+=side*hand.z*hand.w*(1.-smoothstep(.87,1.29,VERTEX.y));
 			// Smooth wrist roll and curl at the fingertips, before elbow rotation.
 			float fingers=1.-smoothstep(.705,.827,VERTEX.y);
-			float grasp=clamp(.1+.18*run+.16*gesture+.54*piloting+.93*punch,0.,.99);
+			float grasp=clamp(.1+.18*run+.16*gesture+.54*piloting+.93*punch+.59*hand.w,0.,.99);
 			mat2 wrist=rot(side*(.072*breath-.234*grasp)*(1.-smoothstep(.804,.92,VERTEX.y)));
 			VERTEX.xy=wrist*(VERTEX.xy-vec2(side*.266,.87))+vec2(side*.266,.87);
 			NORMAL.xy=wrist*NORMAL.xy;
@@ -111,15 +138,20 @@ void vertex(){
 			mat2 look=rot(neck*(1.-flight)*sin(TIME*1.07+phase*.043)*.094);
 			VERTEX.xz=look*VERTEX.xz;
 			NORMAL.xz=look*NORMAL.xz;
-			mat2 head=rot(neck*(1.12*flight+torso*.6+falling*.22));
+			mat2 head=rot(neck*(1.12*flight+torso*.6+falling*.22+.66*posture.z));
 			VERTEX.yz=head*(VERTEX.yz-vec2(1.51,0.))+vec2(1.51,0.);
 			NORMAL.yz=head*NORMAL.yz;
+		}
+		if(surface_id>6.5 && style<.5) {
+			// UV2.x stores the load fraction along the two shoulder straps.
+			float lag=gear.w*clamp(UV2.x-4.,0.,1.);
+			VERTEX.y+=lag;
+			VERTEX.z+=lag*.44*(1.-smoothstep(1.,1.39,rest.y));
 		}
 		mat2 twist=rot(roll);
 		VERTEX.xz=twist*VERTEX.xz;
 		NORMAL.xz=twist*NORMAL.xz;
 		VERTEX.y+=.007*breath*smoothstep(.92,1.33,VERTEX.y);
-		VERTEX.z-=torso*max(0.,VERTEX.y-.91);
 	}
 	// Smoothly blend at wrists, shoulders and hips using baked skin weights.
 	float influence=joint>.5&&surface_id<6.5?COLOR.r:1.;
@@ -127,6 +159,13 @@ void vertex(){
 		VERTEX=mix(neutral,VERTEX,influence);
 		NORMAL=normalize(mix(neutral_n,NORMAL,influence));
 	}
+	if(posture.z+torso>0.) {
+		float upper=joint>.5 && joint<1.5 ? 1.-influence : 1.;
+		mat2 spine=rot(-upper*(posture.z+torso));
+		VERTEX.yz=spine*(VERTEX.yz-vec2(.954,0.))+vec2(.954,0.);
+		NORMAL.yz=spine*NORMAL.yz;
+	}
+	VERTEX.yz+=vec2(-posture.x,posture.y);
 	if(surface_id>6.5 && style<.5) {
 		VERTEX.y+=sitting*.076*smoothstep(.05,.16,rest.z);
 		VERTEX.z-=sitting*.48*max(0.,rest.z-.135);

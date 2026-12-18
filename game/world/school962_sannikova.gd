@@ -9,6 +9,9 @@ const PLINTH=Color("303a3a")
 const TILE=Color("c8bf77")
 const WHITE=Color("e2e4dc")
 const GLAZE=Color("667372")
+const ROOM_FLOOR=6.26
+const WINDOW_Y=8.02
+const SILL=WINDOW_Y-ROOM_FLOOR-.986
 const ASPHALT=Color("696b67")
 
 static func frame_quad(f,a:Vector3,b:Vector3,c:Vector3,d:Vector3,color:Color):
@@ -20,7 +23,20 @@ static func frame_quad(f,a:Vector3,b:Vector3,c:Vector3,d:Vector3,color:Color):
 	f.b.tint=color
 	f.b.quad(p,s,r,q,(q-p).cross(s-p).normalized())
 
-static func stone_rim(f,x:float,y:float,w:float,h:float,glazed:bool,seed:int,distant:bool,paint:Color):
+# All non-playable rooms share a single sheet of inset geometry and one
+# transparent pass. There is no node, additional light or collider per pane.
+static func finish_glass(entry):
+	var back:=ShaderMaterial.new()
+	back.shader=preload("res://art/school_recess.gdshader")
+	var skin:=ShaderMaterial.new()
+	skin.shader=preload("res://art/school_glass.gdshader")
+	skin.set_shader_parameter("secondary",true)
+	back.next_pass=skin
+	entry.school_panes.attach(entry.node,back).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	entry.erase("school_panes")
+	entry.school_glass=back
+
+static func stone_rim(f,x:float,y:float,w:float,h:float,glazed:bool,seed:int,distant:bool,paint:Color,opening:=false,panes=null):
 	var z:=.260
 	var inset:=.078
 	var l:=x-w*.5
@@ -32,7 +48,10 @@ static func stone_rim(f,x:float,y:float,w:float,h:float,glazed:bool,seed:int,dis
 	var lip_y:=.229 if glazed else .117
 	if distant:
 		f.panel(x,y,.056,w,h,rim)
-		f.panel(x,y,.063,w-lip_x*2.,h-lip_y*2.,GLAZE.darkened(.15) if glazed else TILE)
+		if glazed and panes:
+			panes.panel(x,y,.061,w-lip_x*2.,h-lip_y*2.,WHITE,4,seed)
+		else:
+			f.panel(x,y,.063,w-lip_x*2.,h-lip_y*2.,GLAZE.darkened(.15) if glazed else TILE)
 		if glazed:
 			f.panel(x,y,.070,.070,h-lip_y*2.,WHITE)
 			f.panel(x,y+.32,.070,w-lip_x*2.,.057,WHITE)
@@ -43,27 +62,24 @@ static func stone_rim(f,x:float,y:float,w:float,h:float,glazed:bool,seed:int,dis
 	frame_quad(f,Vector3(l+lip_x,high-lip_y,inset),Vector3(r-lip_x,high-lip_y,inset),Vector3(r,high,z),Vector3(l,high,z),rim.darkened(.23))
 	# The groove between precast frames remains narrow under the sun.
 	f.panel(x,low-.025,.047,w,.033,CAP.lightened(.20))
+	if opening: return
 	var face_w:=w-2.*lip_x
 	var face_h:=h-2.*lip_y
 	if not glazed:
 		f.panel(x,y,inset+.005,face_w,face_h,TILE,8,2.,Vector2(face_w,face_h)*2.45)
 		return
-	f.panel(x,y,inset+.021,face_w,face_h,WHITE)
+	f.panel(x,y,.048,face_w,face_h,WHITE)
+	if panes: panes.panel(x,y,.081,face_w-.104,face_h-.109,WHITE,4,seed)
 	var pane:=GLAZE.lerp(Color("7a8686"),float(posmod(seed*7,13))*.036)
-	f.panel(x,y,inset+.032,face_w-.104,face_h-.109,pane,6)
+	if not panes: f.panel(x,y,inset+.032,face_w-.104,face_h-.109,pane,6)
 	var mullion_x:=x+face_w*(.045 if seed%3==0 else -.037)
 	f.panel(mullion_x,y,inset+.047,.056,face_h,WHITE)
 	f.panel(x,y+face_h*.25,inset+.045,face_w,.059,WHITE)
 	f.panel(x,low+lip_y+.041,inset+.044,face_w,.057,WHITE.darkened(.15))
-	# Curtains occasionally fill the lower half; a shared line is enough at street scale.
-	if seed%4==1 or seed%4==2:
-		var curtain_color:=Color("a7a59b") if seed%4==1 else Color("859c95")
-		var curtain_w:=face_w*(.36 if seed%3==0 else .67)
-		var cx:=mullion_x+face_w*.21 if seed%3==0 else x
-		f.panel(cx,y-face_h*.15,inset+.040,curtain_w,face_h*.55,pane.lerp(curtain_color,.47))
 
 
-static func face(b,region,ring:PackedVector2Array,i:int,inside:bool,datum:float,paint:Color,config:Dictionary,distant:bool,letters):
+
+static func face(b,region,ring:PackedVector2Array,i:int,inside:bool,datum:float,paint:Color,config:Dictionary,distant:bool,letters,entry:Dictionary):
 	var a:=ring[i-1]
 	var d:=ring[i]
 	var delta:=d-a
@@ -73,6 +89,10 @@ static func face(b,region,ring:PackedVector2Array,i:int,inside:bool,datum:float,
 	var p:=(a+d)*.5
 	if Geometry2D.is_point_in_polygon(p+n*.15,ring)!=inside: n=-n
 	var f=F.new(b,Vector3(p.x,datum,p.y),atan2(n.x,n.y),letters if not distant else null)
+	var panes
+	if not distant and entry.has("node"):
+		if not entry.has("school_panes"): entry.school_panes=preload("res://world/batch.gd").new()
+		panes=F.new(entry.school_panes,f.origin,f.yaw)
 	var lo:=minf(region.altitude(a),region.altitude(d))-datum-.20
 	var h:float=config.height
 	var bx:Vector2=config.bridge_x
@@ -86,10 +106,33 @@ static func face(b,region,ring:PackedVector2Array,i:int,inside:bool,datum:float,
 	var entrance_x:float=(p.x+1693.61)*-f.right.x
 	var bridge_x:float=(center_x-p.x)*f.right.x
 	var arch_half:float=(bx.y-bx.x)*.5
+	var count:=maxi(1,roundi(width/2.88))
+	var span:=width/count
+	# On the south elevation the address plaque falls between bays 8 and 9.
+	# The marked three are the two to its left and the first to its right.
+	var classroom:=passage and not inside and not distant
+	var first:=floori(count*.5+bridge_x/span+.5)-2
 	if passage:
 		var l:=bridge_x-arch_half
 		var r:=bridge_x+arch_half
-		f.panel(0.,(h+3.06)*.5,0.,width,h-3.06,paint)
+		if classroom:
+			var mid:=span*(first+1.5-count*.5)
+			entry.classroom=Transform3D(Basis(Vector3.UP,f.yaw),f.at(mid,ROOM_FLOOR,0.))
+			entry.bay=span
+			# Cut the backing only. Recessed reveals are still part of the city
+			# batch. Glazing, jambs and internal plaster belong to the room.
+			var low:=ROOM_FLOOR+SILL
+			var high:=WINDOW_Y+.986
+			f.panel(0.,(low+3.06)*.5,0.,width,low-3.06,paint)
+			f.panel(0.,(h+high)*.5,0.,width,h-high,paint)
+			var edge:=-width*.5
+			for j in 3:
+				var left:=mid+span*(j-1.5)+.279
+				f.panel((edge+left)*.5,WINDOW_Y,0.,left-edge,high-low,paint)
+				edge=left+span-.558
+			f.panel((edge+width*.5)*.5,WINDOW_Y,0.,width*.5-edge,high-low,paint)
+		else:
+			f.panel(0.,(h+3.06)*.5,0.,width,h-3.06,paint)
 		f.panel((-width*.5+l)*.5,(lo+3.06)*.5,0.,l+width*.5,3.06-lo,paint)
 		f.panel((width*.5+r)*.5,(lo+3.06)*.5,0.,width*.5-r,3.06-lo,paint)
 		f.panel(bridge_x,3.24,.036,arch_half*2.,.39,paint.lightened(.09))
@@ -110,8 +153,6 @@ static func face(b,region,ring:PackedVector2Array,i:int,inside:bool,datum:float,
 		f.panel(0.,(lo+.54)*.5,.024,width,.54-lo,PLINTH)
 	f.panel(0.,h-.085,.040,width,.17,CAP)
 	if not distant: f.box(0.,h-.075,.065,width,.071,.15,CAP.darkened(.12))
-	var count:=maxi(1,roundi(width/2.88))
-	var span:=width/count
 	for j in count:
 		var x:=span*(j+.5-count*.5)
 		var w:=span-.108
@@ -126,7 +167,7 @@ static func face(b,region,ring:PackedVector2Array,i:int,inside:bool,datum:float,
 			if blind:
 				stone_rim(f,x,y,w,2.20,false,j+floor*9,simple,paint)
 			else:
-				stone_rim(f,x,y,w,2.43,true,j+floor*9+i*3,simple,paint)
+				stone_rim(f,x,y,w,2.43,true,j+floor*9+i*3,simple,paint,classroom and floor==2 and j>=first and j<first+3,panes)
 	if front_entry: entrance(f,entrance_x,region,distant,paint)
 
 static func entrance(f,x:float,region,distant:bool,paint:Color):

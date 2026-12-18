@@ -4,7 +4,10 @@ const Surface=preload("res://world/walk_surface.gd")
 const Region=preload("res://world/region.gd")
 const Models=preload("res://art/models.gd")
 const Walks=preload("res://world/walks.gd")
+var school=preload("res://world/school_walk.gd").new()
+var winter=preload("res://world/winter.gd").new()
 var hand_action=preload("res://world/hand_action.gd").new()
+var stance=preload("res://world/stance.gd").new()
 var seating=preload("res://world/seating.gd").new()
 var contacts=preload("res://world/ground_contact.gd").new()
 var lawn=preload("res://world/lawn.gd").new()
@@ -71,7 +74,7 @@ func _ready():
 		err.text="Не удалось прочитать карту. Перезагрузите страницу."
 		add_child(err)
 		return
-	for node in [sky,city,lawn,mall,traffic,contacts,cam,avatar,car,ui,audio,plane,car_incident]: add_child(node)
+	for node in [sky,city,lawn,mall,traffic,contacts,cam,avatar,car,ui,audio,plane,car_incident,school,winter]: add_child(node)
 	city.setup(region)
 	traffic.setup(self)
 	mall.setup(self)
@@ -327,11 +330,11 @@ func _ready():
 				pitch=.15
 				camera()
 		elif fragment in ["#school950-otradnaya","#school956-zapovednaya","#school950-otradnaya1a"]:
-			var school=city.School950Otradnaya if fragment=="#school950-otradnaya" else city.School956Zapovednaya
-			if fragment=="#school950-otradnaya1a": school=city.School950Otradnaya1A
-			if ui.pick(school.VIEW):
-				enter(school.VIEW)
-				var direction:Vector2=p.direction_to(school.LOOK)
+			var campus=city.School950Otradnaya if fragment=="#school950-otradnaya" else city.School956Zapovednaya
+			if fragment=="#school950-otradnaya1a": campus=city.School950Otradnaya1A
+			if ui.pick(campus.VIEW):
+				enter(campus.VIEW)
+				var direction:Vector2=p.direction_to(campus.LOOK)
 				yaw=atan2(-direction.x,-direction.y)
 				pitch=.16
 				camera()
@@ -442,6 +445,7 @@ func _ready():
 			ui.open_modes()
 
 func release():
+	winter.cancel(self)
 	menu_had_capture=false
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	if active and not ui.touch_control.enabled: tell("Щёлкните, чтобы продолжить  ·  Esc  меню")
@@ -449,6 +453,7 @@ func release():
 func enter(pos,route:=""):
 	discard_walk()
 	hand_action.cancel(self)
+	stance.reset()
 	seating.reset(self)
 	helipad={}
 	mall.requested=route
@@ -540,6 +545,8 @@ func resume_from_map():
 
 # Only an explicit new destination or a return to the mode picker ends a walk.
 func discard_walk():
+	school.reset(self)
+	winter.reset(self)
 	if not map_paused: return
 	map_paused=false
 	get_viewport().disable_3d=false
@@ -558,6 +565,7 @@ func discard_walk():
 func menu(on:bool,page:="main"):
 	if not active: return
 	if on:
+		winter.cancel(self)
 		if not ui.pause_menu.visible:
 			menu_recapture=menu_recapture or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or menu_had_capture
 			hand_action.cancel(self)
@@ -696,6 +704,7 @@ func tell(text):
 	last_message=Time.get_ticks_msec()
 
 func change_view():
+	if school.busy: return
 	if plane.active: plane.key(self,KEY_V);return
 	if driving:
 		road_camera.reset()
@@ -709,6 +718,7 @@ func change_view():
 	print("EW VIEW ",third," ",cabin)
 
 func fly():
+	if school.inside or school.busy: return
 	if plane.pilot_fall.active: return
 	if mall.active: return
 	if plane.active: return
@@ -786,6 +796,7 @@ func reset_car():
 	return true
 
 func interact():
+	if school.inside or school.busy: return
 	hand_action.cancel(self)
 	if plane.pilot_fall.active: return
 	if seating.active:
@@ -816,6 +827,8 @@ func allowed_transport(kind:String)->bool:
 	return false
 
 func transport(kind:String):
+	if school.inside or school.busy: return
+	winter.cancel(self)
 	hand_action.cancel(self)
 	if seating.active:
 		tell("Сначала встаньте  ·  E")
@@ -946,6 +959,10 @@ func _input(e):
 		get_viewport().set_input_as_handled()
 		return
 	if not active: return
+	if e is InputEventScreenTouch and e.pressed and not e.canceled and ui.touch_control.enabled and school.prompt and school.prompt.visible and not overlay_open() and school.prompt.get_global_rect().has_point(e.position):
+		school.use(self)
+		get_viewport().set_input_as_handled()
+		return
 	if ui.touch_control.consume(e):
 		get_viewport().set_input_as_handled()
 		return
@@ -1001,6 +1018,12 @@ func command(k:int):
 		get_viewport().set_input_as_handled()
 		return
 	if ui.options.visible or ui.hud.get_node("Facade").visible: return
+	if school.busy: return
+	if k==KEY_P:
+		school.use(self)
+		get_viewport().set_input_as_handled()
+		return
+	if school.inside and k!=KEY_V: return
 	if k==hand_action.TOUCH:
 		hand_action.start(self)
 		return
@@ -1040,7 +1063,7 @@ func command(k:int):
 				if not flying and Surface.grounded(self): vertical=5.3
 
 func touch_look(relative:Vector2):
-	if photo_loading: return
+	if photo_loading or school.busy: return
 	if plane.active:
 		plane.look_touch(relative)
 	else:
@@ -1049,10 +1072,13 @@ func touch_look(relative:Vector2):
 
 func _unhandled_input(e):
 	if plane.active or photo_loading: return
-	if not active or overlay_open(): return
+	if not active or overlay_open() or school.busy: return
+	if e is InputEventMouseButton and winter.button(self,e):
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventMouseButton and e.pressed and e.button_index==1 and not DisplayServer.is_touchscreen_available():
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-		if not ui.touch_control.enabled: hand_action.start(self)
+		if not ui.touch_control.enabled and not school.inside: hand_action.start(self)
 	if (e is InputEventMouseMotion and (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or (not ui.touch_control.enabled and e.button_mask&1))) or (e is InputEventScreenDrag and not ui.touch_control.enabled):
 		yaw-=e.relative.x*.0027
 		pitch=clampf(pitch-e.relative.y*.0027,-1.42,1.42)
@@ -1065,18 +1091,24 @@ func walk(dt):
 	var mobile:Vector2=ui.touch_control.axes[0]
 	var f=clampf(axis(KEY_W,KEY_S)-mobile.y,-1.,1.)
 	var s=clampf(axis(KEY_D,KEY_A)+mobile.x,-1.,1.)
-	var fast=held(KEY_SHIFT)
+	var fast=held(KEY_SHIFT) and stance.crouch==0.
 	var boost=held(KEY_CTRL)
 	var direction:=Vector2(s,-f)
-	var motion=(direction.normalized() if mobile==Vector2.ZERO else direction.limit_length()).rotated(-yaw)
+	var motion=(direction.normalized() if mobile==Vector2.ZERO else direction.limit_length()).rotated(-yaw)*stance.speed()
 	if mall.active:
 		mall.walk(self,motion,dt,fast)
+		return
+	if school.inside:
+		school.walk(self,motion,dt,fast)
 		return
 	var step=motion*dt*((85 if boost else 24) if flying else (5.96 if fast else 1.94))
 	if flying:
 		var q:Vector2=p+step
-		if region.contains(q) or not region.contains(p): p=q
-		lift=clampf(lift+axis(KEY_SPACE,KEY_SHIFT)*dt*(35 if boost else 12),0.,Region.FLIGHT_CEILING_AGL)
+		var next_lift:=clampf(lift+axis(KEY_SPACE,KEY_SHIFT)*dt*(35 if boost else 12),0.,Region.FLIGHT_CEILING_AGL)
+		if not region.contains(q) and region.contains(p): q=p
+		if not school.visible or not school.crosses(region.point(p,lift),region.point(q,next_lift)):
+			p=q
+			lift=next_lift
 	else:
 		Surface.walk(self,step,dt)
 
@@ -1085,7 +1117,7 @@ func pose(before:Vector2,dt):
 	var strides=not (mall.active and mall.ride) and not driving and not plane.active
 	var distance=delta.length() if strides and delta.length()<8. else 0.
 	var moving=distance>.0001
-	var run=held(KEY_SHIFT) and not flying
+	var run=held(KEY_SHIFT) and not flying and stance.crouch==0.
 	var face=atan2(-delta.x,-delta.y) if moving else yaw
 	var turning=angle_difference(heading,face)
 	var ease=1.-exp(-dt*10.)
@@ -1094,7 +1126,7 @@ func pose(before:Vector2,dt):
 	sprint=lerpf(sprint,1. if run else 0.,ease)
 	flight_blend=move_toward(flight_blend,1. if flying else 0.,dt*3.3)
 	banking=lerpf(banking,clampf(-turning*.47,-.46,.46),ease)
-	if not flying: gait=fposmod(gait+distance*TAU/lerpf(1.62,2.98,sprint),TAU)
+	if not flying: gait=fposmod(gait+distance*TAU/lerpf(lerpf(1.62,2.98,sprint),1.02,stance.crouch),TAU)
 	if plane.pilot_fall.jump:
 		heading=lerp_angle(heading,yaw,1.-exp(-dt*7.))
 		blend=0.
@@ -1110,6 +1142,7 @@ func pose(before:Vector2,dt):
 			Models.Person.drive(avatar,gait,blend,sprint,smoothstep(0.,1.,flight_blend),banking,axis(KEY_SPACE,KEY_SHIFT)*.41)
 			avatar.material_override.set_shader_parameter("falling",0.)
 			avatar.material_override.set_shader_parameter("canopy",0.)
+	stance.pose(self,dt)
 
 func drive(dt):
 	var mobile:Vector2=ui.touch_control.axes[0]
@@ -1137,7 +1170,11 @@ func camera():
 	if plane.active: plane.camera(self);return
 	cam.rotation=Vector3(pitch,yaw,0)
 	var back=cam.basis.z
-	cam.position=point+Vector3.UP*(1.67-.41*seating.mix_pose)
+	cam.position=point+Vector3.UP*(stance.eye()-.41*seating.mix_pose)
+	ui.dot.visible=not school.busy
+	if school.inside or school.busy:
+		school.camera(self)
+		return
 	if driving:
 		road_camera.update(self,minf(get_process_delta_time(),.085))
 	elif mall.active:
@@ -1162,6 +1199,7 @@ func camera():
 			return
 		var t=smoothstep(0.,1.,flight_blend)
 		cam.position+=back*(3.52+.28*t)+Vector3.UP*(.43+.84*t)+cam.basis.x*(1.11*t)
+		cam.position+=cam.basis.x*(.96*stance.snow.z)
 		cam.rotation.x=clampf(pitch-.135-.17*t,-1.48,1.42)
 		cam.rotation.y+=.166*t
 	cam.position.y=maxf(cam.position.y,region.altitude(Vector2(cam.position.x,cam.position.z))+.48)
@@ -1204,6 +1242,7 @@ func _process(delta):
 		set_photo_loading(preload_photo)
 		city.incremental=ready_ms>=0 and not photo_loading
 		city.pump(9800 if photo_loading else 4200)
+		school.sync(self)
 		if photo_loading:
 			if city.queue.is_empty() or city.failure:
 				set_photo_loading(false)
@@ -1226,15 +1265,18 @@ func _process(delta):
 		print("EW WORLD ",ready_ms," ms ",city.loaded.size()," cells")
 	if ready_ms>=0 and not city.failure and not ui.guide.visible and not ui.transport_picker.visible and not ui.hud.get_node("Facade").visible:
 		var before=p
+		stance.update(self,dt)
 		if plane.coasting: plane.tick_empty(self,dt)
 		if not driving and not mall.active and car.visible: drivetrain.coast(self,dt)
 		if plane.active: plane.tick(self,dt)
+		elif school.busy: school.traverse(self,dt)
 		else:
 			yaw+=axis(KEY_LEFT,KEY_RIGHT)*dt*1.6
 			pitch=clampf(pitch+axis(KEY_UP,KEY_DOWN)*dt,-1.42,1.42)
 			if driving: drive(dt)
 			else: walk(dt)
 		car_incident.tick(self,dt)
+		winter.pose(self,dt)
 		pose(before,dt)
 		seating.update(self,dt)
 		hand_action.update(self,dt)
@@ -1242,7 +1284,9 @@ func _process(delta):
 		else: traffic.tick(p,dt)
 	camera()
 	contacts.update(self)
-	lawn.follow(city,cam.position,not mall.active and ready_ms>=0 and sky.season==1 and not plane.active and lift<10.)
+	winter.update(self,dt)
+	school.hint(self,dt)
+	lawn.follow(city,cam.position,not school.inside and not school.busy and not mall.active and ready_ms>=0 and sky.season==1 and not plane.active and lift<10.)
 	ui.guide.update_path()
 	ui.flight_meter.visible=(driving or plane.active) and not ui.pause_menu.visible and not ui.transport_picker.visible
 	if ui.flight_meter.is_visible_in_tree():
@@ -1267,7 +1311,9 @@ func _process(delta):
 	if ready_ms>=0 and now-last_stats>400:
 		last_stats=now
 		var name_="Авто" if driving else ("Полёт" if flying else "Прогулка")
-		if seating.active: name_="Сидя  ·  E встать"
+		if school.busy: name_="Лестница"
+		elif school.inside: name_="Кабинет географии"
+		elif seating.active: name_="Сидя  ·  E встать"
 		elif seating.closest(self).is_finite() and not (drivetrain.can_board(self) or plane.can_board(self)): name_="E  сесть"
 		elif plane.pilot_fall.jump: name_=("Парашют" if plane.pilot_fall.inflate>.1 else "Спуск")+"  %d м"%roundi(plane.pilot_fall.clearance)
 		elif plane.active: name_=plane.NAMES[plane.selected]

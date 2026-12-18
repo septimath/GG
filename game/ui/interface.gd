@@ -559,7 +559,7 @@ func setup(game):
 	settings_action(row2,"Камера  V",root.change_view)
 	settings_action(row2,"Полёт  F",root.fly)
 	settings_action(row2,"FPS  F3",func():stats.visible=not stats.visible)
-	settings_label(menu,"WASD  ·  движение      Shift  ·  бег\nПробел ×2  ·  полёт      Ctrl  ·  быстрее\nПробел / Shift  ·  высота     C  ·  фасад",14,true)
+	settings_label(menu,"WASD  ·  движение      Shift  ·  бег\nCtrl  ·  присесть      P  ·  лестница\nВ приседе зимой ПКМ по снегу  ·  слепить\nУдерживайте ЛКМ для прицела, отпустите для броска\nПробел ×2  ·  полёт      Ctrl в полёте  ·  быстрее\nПробел / Shift  ·  высота     C  ·  фасад",14,true)
 	menu=groups[2]
 	settings_section(menu,"Гараж",true)
 	car_picker=choice(menu,"model","Кузов",preload("res://art/vehicle_pack.gd").NAMES,0)

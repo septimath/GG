@@ -39,7 +39,7 @@ static func below(g,p:Vector2,hi:float)->float:
 	var ground:float=g.region.altitude(p)
 	return maxf(ground,level(g.city,p,ground,hi))
 
-static func can_walk(g,p:Vector2,feet:float,step:float)->bool:
+static func can_walk(g,p:Vector2,feet:float,step:float,height:=1.72)->bool:
 	var ground:float=g.region.altitude(p)
 	if ground>feet+step: return false
 	var wall=g.city.obstacle(p,feet<ground+.53)
@@ -51,7 +51,7 @@ static func can_walk(g,p:Vector2,feet:float,step:float)->bool:
 		if roof==-INF and feet<ground+wall[3]+1.8: return false
 	if feet-ground<1.8 and g.drivetrain.occupies(g,p): return false
 	# Don't step through a chimney, knee-high parapet or raised platform.
-	return level(g.city,p,feet+step+.01,feet+1.72)==-INF
+	return level(g.city,p,feet+step+.01,feet+height)==-INF
 
 static func grounded(g)->bool:
 	if g.vertical!=0.: return false
@@ -67,6 +67,7 @@ static func walk(g,step:Vector2,dt:float):
 	var feet:float=g.region.altitude(g.p)+g.lift
 	var grounded_now:bool=g.vertical==0.
 	var rise:=STEP if grounded_now else .035
+	var height:float=g.stance.height()
 	var n:=maxi(1,ceili(step.length()/.16))
 	for i in n:
 		for delta in [Vector2(step.x/n,0.),Vector2(0.,step.y/n)]:
@@ -78,7 +79,7 @@ static func walk(g,step:Vector2,dt:float):
 				if door>=0 and delta.dot(g.mall.NORMALS[door].rotated(-g.mall.YAW))<0.:
 					g.mall.enter(g,door)
 					return
-			if not can_walk(g,q,feet,rise): continue
+			if not can_walk(g,q,feet,rise,height): continue
 			g.p=q
 			if grounded_now:
 				var foot:=below(g,q,feet+rise)
@@ -91,6 +92,8 @@ static func walk(g,step:Vector2,dt:float):
 	var base:float=g.region.altitude(g.p)
 	var support:=below(g,g.p,feet+rise)
 	g.vertical=maxf(-70.,g.vertical-9.8*dt)
+	if g.vertical>0. and level(g.city,g.p,feet+height,feet+height+g.vertical*dt)!=-INF:
+		g.vertical=0.
 	feet+=g.vertical*dt
 	if feet<=support:
 		feet=support

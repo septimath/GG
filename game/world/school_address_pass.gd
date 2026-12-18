@@ -72,8 +72,9 @@ static func apply(id:Vector2i,b,entry:Dictionary,polys:Array,region,edits:Dictio
 	for ring_id in rings.size():
 		var ring:PackedVector2Array=rings[ring_id]
 		for i in ring.size():
-			if PER_CELL[id]==S33: Sannikova.face(b,region,ring,i,ring_id!=0,datum,paint,config,distant,letters)
+			if PER_CELL[id]==S33: Sannikova.face(b,region,ring,i,ring_id!=0,datum,paint,config,distant,letters,entry)
 			else: face(b,entry,region,ring,i,ring_id!=0,datum,paint,trim,config,distant,letters)
+	if entry.has("school_panes"): Sannikova.finish_glass(entry)
 	var solids:Array=rings
 	if not bridge.is_empty():
 		var bx:Vector2=config.bridge_x

@@ -220,6 +220,9 @@ func local_sample(now:float) -> Dictionary:
 		elif game.hand_action.strike>.035:
 			model=3
 			direction.x=game.hand_action.strike
+		# Walking peers face yaw only. Roll is free for a continuous stance
+		# blend, including crouched gestures, without changing the protocol.
+		if model in [0,3]: direction.z=game.stance.crouch
 	if mode=="car": boost=game.drivetrain.nitro
 	if game.map_paused:
 		speed=0.

@@ -104,3 +104,7 @@ Godot Engine 4.8, © Godot Engine contributors, MIT, https://godotengine.org/lic
 Файлы game/ui/garage/0.webp–9.webp — прозрачные рендеры собственных игровых моделей из vehicle_pack.gd, biplane.gd и aircraft_pack.gd. Подготовлены в Godot 4.8 в отдельной сцене. Сторонние изображения машин и самолётов не используются.
 
 Для проверки композиции интерфейса использованы рекомендации [unslop](https://github.com/heydamir/unslop) Дамира Соколовского (Damir Sokolovsky, @heydamir), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). В игру не включены код или иллюстрации из этого набора.
+
+## Кабинет географии на Санникова, 3к3
+
+Мебель, учебные плакаты и коридор воссозданы по фотографиям пользователя. Исходные фотографии и изображения людей не включены. Для карт и глобусов в `game/art/geography.webp` использованы общедоступные векторные данные [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) (контуры стран из [world-atlas](https://github.com/topojson/world-atlas), [озёра и реки](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson)) и шрифт Golos Text. Цветовые пояса, рельеф, флаг и экраны нарисованы специально для игры. Схемы на плакатах стилизованы.

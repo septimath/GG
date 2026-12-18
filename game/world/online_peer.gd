@@ -7,6 +7,8 @@ const ADMIN_MARK=preload("res://ui/admin_mark.svg")
 var props=Props.new()
 var wing:MeshInstance3D
 var seated:=0.
+var crouch:=0.
+const Stance=preload("res://world/stance.gd")
 var steering:=0.
 var previous_yaw:=0.
 const Models=preload("res://art/models.gd")
@@ -183,6 +185,8 @@ func redraw(at:Vector3,space:int,world_active:bool,dt:float,now:float) -> void:
 	# Keep the name upright while the model rolls.
 	visor.global_basis=Basis.IDENTITY
 	var elevation:=2.15 if mode=="walk" else (2.52 if mode=="car" else 2.95)
+	crouch=lerpf(crouch,clampf(packet.roll,0.,1.) if mode=="walk" and model in [0,3] else 0.,weight)
+	elevation-=.54*crouch
 	if mode=="walk" and model==1: elevation+=4.65*clampf(packet.pitch,0.,1.)
 	elif mode=="walk" and model==2: elevation=1.74
 	elif mode=="car" and model==Vehicle.TRUCK: elevation=3.76
@@ -190,7 +194,7 @@ func redraw(at:Vector3,space:int,world_active:bool,dt:float,now:float) -> void:
 	visor.visible=range_m<235.
 	var pace=float(packet.speed)
 	if person!=null:
-		gait=fposmod(gait+pace*dt*TAU/(2.55 if pace>3.7 else 1.64),TAU)
+		gait=fposmod(gait+pace*dt*TAU/lerpf(2.55 if pace>3.7 else 1.64,1.02,crouch),TAU)
 		gait_blend=lerpf(gait_blend,clampf(pace/.7,0.,1.),weight)
 		seated=move_toward(seated,1. if model==2 else 0.,dt*3.2)
 		Models.Person.drive(person,gait,gait_blend if model in [0,3] else 0.,float(pace>3.7))
@@ -198,6 +202,7 @@ func redraw(at:Vector3,space:int,world_active:bool,dt:float,now:float) -> void:
 		person.material_override.set_shader_parameter("canopy",inflation)
 		person.material_override.set_shader_parameter("falling",.74*(1.-inflation) if model==1 else 0.)
 		person.material_override.set_shader_parameter("sitting",seated)
+		person.material_override.set_shader_parameter("posture",Stance.pelvis(crouch))
 		person.material_override.set_shader_parameter("punch",clampf(packet.pitch,0.,1.) if model==3 else 0.)
 		if inflation>.01 and not wing:
 			wing=Chute.equip(self,game.city.mat)
