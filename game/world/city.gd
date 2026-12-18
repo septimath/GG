@@ -104,6 +104,8 @@ const OtradnoyePalette=preload("res://world/otradnoye_far_palette.gd")
 const Khachaturyana4=preload("res://world/khachaturyana_4.gd")
 const Khachaturyana2=preload("res://world/khachaturyana_2.gd")
 const Khachaturyana18=preload("res://world/khachaturyana_18.gd")
+const SannikovaHomes=preload("res://world/sannikova_homes.gd")
+const SannikovaService=preload("res://world/sannikova_service.gd")
 const SannikovaPanels=preload("res://world/sannikova_panels.gd")
 const Malevich=preload("res://world/malevich.gd")
 const FlightPads=preload("res://world/flight_pads.gd")
@@ -329,6 +331,7 @@ func pump(budget_us:=4200):
 		if staging or Time.get_ticks_usec()>=stop: return
 
 func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
+	District.SannikovaYard.prepare(id,data,layer)
 	var node=Node3D.new()
 	staging=node
 	var entry={"node":node,"walls":[],"roads":data[1],"solids":{},"wall_bins":{},"stops":[],"signals":[],"directed":{},"rails":null,"balconies":[],"woods":[],"near":true,"far":distant}
@@ -489,6 +492,9 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 	if not await spending.checkpoint(): return
 	FlightPads.draw_roofs(buildings,region,id,distant)
 	if id==Khachaturyana20G.CELL: Khachaturyana20G.draw(buildings,entry,region,distant,letters)
+	if not distant:
+		SannikovaHomes.build(id,buildings,entry,region,letters)
+		if not await spending.checkpoint(): return
 	var skyline=buildings.attach(node,mat)
 	if buildings.support: buildings.support.finish(entry,skyline)
 	if distant and skyline: skyline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -535,6 +541,15 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 		tree_index+=1
 		if (tree_index&63)==0 and not await spending.checkpoint(): return
 		if row[2]<0 and (district.clearance(Vector2(row[0],row[1])) or OtradnoyeSouth.clearance(Vector2(row[0],row[1])) or Schools.clearance(Vector2(row[0],row[1])) or FlightPads.clear_trees(air_strips,Vector2(row[0],row[1]))): continue
+		if not distant and id.x in [-8,-7,-6] and id.y in [3,4,5]:
+			var trunk:=Vector2(row[0],row[1])
+			if StreetSolids.hit(entry.solids,trunk) or District.SannikovaPlay.clear(trunk):continue
+			var on_path:=false
+			for mask in entry.paving:
+				if trunk.distance_squared_to(mask[0])>mask[1].length_squared()+80.:continue
+				var edge:Vector2=(trunk-mask[0]).rotated(mask[2]).abs()-mask[1]
+				if edge.x<.46 and edge.y<.46:on_path=true;break
+			if on_path:continue
 		var h=absf(row[2])
 		if h>=3. and not distant:
 			StreetSolids.put(entry.solids,Vector2(row[0],row[1]),maxf(.34,h*.023))
@@ -701,8 +716,9 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 	if landmark in ["panel","tower"]: tint=Color("d4d2c8")
 	if special: tint=Color("dadbdd")
 	if estate>=0: tint=Color("d8dad4")
+	var local_profile=SannikovaService.PROFILES.get(key)
 	var metadata={}
-	if h>0. and poly[1]<=.01 and seam.is_empty() and landmark=="" and estate<0 and series==0 and not khach18 and not khach2 and not khach4 and poly[3].size()==1:
+	if not local_profile and h>0. and poly[1]<=.01 and seam.is_empty() and landmark=="" and estate<0 and series==0 and not khach18 and not khach2 and not khach4 and poly[3].size()==1:
 		metadata=facades.lookup(entry,key,xy)
 		if metadata:
 			if int(metadata.osm)==27505455 and h==8. and entry.has("kits"):
@@ -713,6 +729,7 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 	if khach18: tint=Khachaturyana18.WHITE
 	if khach2: tint=Khachaturyana2.WHITE
 	if khach4: tint=Khachaturyana4.SAGE
+	if local_profile: tint=Color(local_profile[2])
 	if not paint_key.is_empty(): key=paint_key
 	if distant: tint=OtradnoyePalette.wall(key,tint,edits)
 	if khach16_shop: tint=Khachaturyana16Shop.BLUE
@@ -755,6 +772,10 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 			var up=Vector3.UP*(top-bottom)
 			var n=(up.cross(d-a)).normalized()
 			var width=p.distance_to(q)
+			if local_profile:
+				if Geometry2D.is_point_in_polygon((p+q)*.5+Vector2(n.x,n.z)*.15,ring):n=-n
+				SannikovaService.draw(b,entry,region,letters,p,q,n,base,top,bottom,tint,local_profile,i,distant)
+				continue
 			if khach4:
 				Khachaturyana4.facade(b,a,d,n,ring,base,h,tint,distant,region)
 				continue

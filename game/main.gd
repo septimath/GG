@@ -1312,7 +1312,7 @@ func _process(delta):
 		last_stats=now
 		var name_="Авто" if driving else ("Полёт" if flying else "Прогулка")
 		if school.busy: name_="Лестница"
-		elif school.inside: name_="Кабинет географии"
+		elif school.inside: name_="Коридор  ·  3 этаж" if school.in_corridor() else "Кабинет географии"
 		elif seating.active: name_="Сидя  ·  E встать"
 		elif seating.closest(self).is_finite() and not (drivetrain.can_board(self) or plane.can_board(self)): name_="E  сесть"
 		elif plane.pilot_fall.jump: name_=("Парашют" if plane.pilot_fall.inflate>.1 else "Спуск")+"  %d м"%roundi(plane.pilot_fall.clearance)

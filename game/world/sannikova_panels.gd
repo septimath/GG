@@ -6,9 +6,10 @@ const P44=[
 	[-1590.6,1253.6,-1600.0,1248.2],[-1628.8,1053.5,-1635.8,1065.9], # 1, 3к1
 	[-1521.2,1129.9,-1548.0,1177.7], # both eastern returns across the tile seam
 	[-1650.2,1061.9,-1650.6,1048.2],[-1447.2,997.2,-1498.8,1091.1], # 3к2, 7+9к1
+	[-1641.5,1301.1,-1645.2,1287.7], # Khachaturyana 7, residential slab above the separate shop
 ]
 # Additional panel-series addresses matched to compiled OSM outlines. The
-# individually authored Khachaturyana 7 and Kargopolskaya 11k1 stay untouched.
+# shop at Khachaturyana 7 and Kargopolskaya 11k1 stay untouched.
 const P44_DISTRICT=[
 	[-1807.4,1184.9,-1803.7,1314.5],[-1791.6,919.2,-1810.,919.5],[-1639.5,873.6,-1733.7,820.],[-1804.7,723.8,-1797.3,711.8], # Kargopolskaya 2/6/10/11k2
 	[-1214.7,554.6,-1231.4,585.5],[-1496.8,385.8,-1503.5,382.1],[-1855.3,192.4,-1854.3,190.8],[-1565.8,349.6,-1576.2,343.9],[-1847.9,453.1,-1835.8,459.8], # Dekabristov 10k3/10k1/2k1/2k3/4k3
@@ -75,6 +76,12 @@ static func internal_edge(poly,a:Vector2,b:Vector2)->bool:
 		return (lo>=-865.86 and hi<=-851.04) or (lo>=-824.67 and hi<=-797.43)
 	return false
 
+static func mapped_block(ring:PackedVector2Array)->bool:
+	for group in [P44,P44_DISTRICT.slice(0,3)]:
+		for head in group:
+			if ring[0].distance_squared_to(Vector2(head[0],head[1]))<.01: return true
+	return false
+
 static func p44_face(b,a:Vector3,d:Vector3,n:Vector3,ring:PackedVector2Array,base:float,h:float,tint:Color,distant:bool,finish_style:int,surveyed_entry:int,region):
 	var w:=a.distance_to(d)
 	var mid:=(a+d)*.5
@@ -136,49 +143,11 @@ static func p44_face(b,a:Vector3,d:Vector3,n:Vector3,ring:PackedVector2Array,bas
 		f.box(stair_x,core_top*.5,core_depth*.46,stair_w,core_top,core_depth,cap)
 		f.panel(stair_x,(core_top+pitch)*.5,core_depth+.013,stair_w-.09,core_top-pitch,tint,28,panel_style+2.,Vector2(1.,16.))
 		f.box(stair_x,core_top-.08,core_depth*.4,stair_w+.15,.18,core_depth+.29,cap)
-		if not distant and is_entry:
-			if surveyed_entry==KARG_6_PROFILE:
-				continue # This frontage has known coordinates: no inferred extra doors.
-			if surveyed_entry in [1,2]:
-				var landing:Vector3=f.at(stair_x,0.,2.2)
-				var ground:float=region.altitude(Vector2(landing.x,landing.z))
-				var door_frame=F.new(b,Vector3(f.origin.x,ground,f.origin.z),f.yaw)
-				sannikova_entry(door_frame,stair_x,i,surveyed_entry)
-				continue
+		if not distant and is_entry and surveyed_entry==0 and not mapped_block(ring):
 			f.panel(stair_x,1.39,core_depth+.02,1.54,2.24,DOOR)
 			f.panel(stair_x+.27,1.54,core_depth+.039,.48,.96,Color("455760"),6)
 			f.box(stair_x,2.77,.72,stair_w+.28,.16,1.47,cap)
 			for j in 3: f.box(stair_x,.12-j*.072,.68+j*.32,stair_w-.2,.21,.47,Color("929794"))
-	if not distant and surveyed_entry==KARG_6_PROFILE:
-		karg_6_front_entries(f,region)
-
-static func karg_6_front_entries(f,region):
-	# Place each of the four actual east doors in its mapped along-wall
-	# position. Only the photographed fourth has its own measured look.
-	for point in KARG_6_EAST_ENTRIES:
-		var p:=Vector3(point.x,f.origin.y,point.y)
-		var x:float=(p-f.origin).dot(f.right)
-		var landing:Vector3=f.at(x,0.,2.80)
-		var ground:float=region.altitude(Vector2(landing.x,landing.z))
-		var entry=F.new(f.b,Vector3(f.origin.x,ground,f.origin.z),f.yaw)
-		if point==KARG_6_ENTRY:
-			karg_6_porch(entry,x)
-			var a:Vector3=entry.at(x-2.29,0.,3.00)
-			var c:Vector3=entry.at(x+2.29,0.,3.00)
-			var d:Vector3=entry.at(x+2.29,0.,6.95)
-			var e:Vector3=entry.at(x-2.29,0.,6.95)
-			f.b.kind=Vector2(22,0)
-			f.b.tint=Color("636762")
-			f.b.quad(region.point(Vector2(a.x,a.z),.143),region.point(Vector2(c.x,c.z),.143),
-				region.point(Vector2(d.x,d.z),.143),region.point(Vector2(e.x,e.z),.143),Vector3.UP)
-			if f.b.paving!=null:
-				f.b.paving.append([Vector2((a.x+d.x)*.5,(a.z+d.z)*.5),Vector2(2.30,1.99),f.yaw])
-			continue
-		entry.box(x,1.28,.18,1.92,2.54,.54,Color("93917e"))
-		entry.panel(x,1.32,.458,1.62,2.28,Color("59564c"))
-		entry.panel(x,1.83,.484,.45,.68,Color("506867"),6)
-		entry.box(x,2.75,.51,2.57,.18,1.16,Color("c1c3ba"))
-		for j in 3: entry.box(x,.22-j*.078,.62+j*.30,2.34,.22,.44,Color("666e70"))
 
 static func karg_6_porch(f,x:float):
 	# Address-linked panorama, August 2025: brown vestibule below a shallow
@@ -367,7 +336,7 @@ static func face(b,a:Vector3,d:Vector3,n:Vector3,ring:PackedVector2Array,base:fl
 		for y in [start,h-.87]: f.box(rack_x,y,.42,rack_width,.17,.83,tint)
 		if distant: continue
 		f.box(rack_x,start+height*.5,.81,.093,height,.07,MILK)
-		if entrance:
+		if entrance and model!=30:
 			f.box(stairs_x,1.27,.12,2.68,2.52,.26,tint)
 			f.panel(stairs_x,1.22,.27,1.55,2.12,DOOR)
 			f.panel(stairs_x+.16,1.53,.283,.40,.83,Color("334451"),6)

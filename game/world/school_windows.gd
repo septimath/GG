@@ -26,7 +26,11 @@ func pane(x:float,y:float,w:float,h:float):
 	var v:=Vector3.UP*h*.5
 	glass.quad(p+u-v,p-u-v,p-u+v,p+u+v,Vector3.BACK)
 
-func build(parent,span:float):
+# Sign follows the exterior normal so the less reflective face is indoors.
+func courtyard(p:Vector3,u:Vector3,v:Vector3):
+	glass.quad(p-u-v,p+u-v,p+u+v,p-u+v,v.cross(u).normalized())
+
+func build(span:float):
 	var half:=span*1.5
 	var r:=span*.5-.279
 	var mid:=(LOW+HIGH)*.5
@@ -85,10 +89,9 @@ func build(parent,span:float):
 	solids.append(AABB(Vector3(l,-3.39,-.13),Vector3(right-l,bottom+3.39,.235)))
 	solids.append(AABB(Vector3(l,top,-.13),Vector3(right-l,4.74-top,.235)))
 	solids.append(AABB(Vector3(span-r,LOW-.024,-.26),Vector3(2.*r,.05,.412)))
-	var finish:=StandardMaterial3D.new()
-	finish.vertex_color_use_as_albedo=true
-	finish.roughness=.65
-	wood.attach(parent,finish)
+
+func attach(parent,finish:ShaderMaterial):
+	wood.attach(parent,finish).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	clear.shader=preload("res://art/school_glass.gdshader")
 	glass.attach(parent,clear).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	wood=null

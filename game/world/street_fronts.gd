@@ -121,6 +121,7 @@ func frontage(entry,b,m,i,a,d,normal,ring,base,h,tint,refined,distant:=false):
 	if distant: return false
 	var has_door:=false
 	for door in m.get("doors",[]):
+		if osm in [27861397,28086241,28086183,239129146,1514832171,28086246,27861505]: continue
 		if int(door[0])!=i or w<2.5 or h<3.1: continue
 		var x:float=(door[1]-w*.5)*signf(face.right.dot(d-a))
 		var y:float=city.region.altitude(p.lerp(q,door[1]/w))-base+.061

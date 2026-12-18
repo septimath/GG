@@ -7,6 +7,10 @@ uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat
 uniform float half_width;
 uniform float first_desk;
 uniform float pitch;
+uniform vec4 court; // gallery centre, facade z, spacing and skew
+uniform float hall_half;
+uniform float night;
+uniform sampler2D plaster : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 p;
 varying vec3 local;
 varying vec3 n;
@@ -18,7 +22,7 @@ void vertex() {
 	// Ordinary MeshInstances have zero custom data. Desks and chairs carry
 	// their positions so they share the same window and floor light gradient.
 	if(INSTANCE_CUSTOM.w > .5)
-		p += vec3(INSTANCE_CUSTOM.x*10.-5.,INSTANCE_CUSTOM.y,-INSTANCE_CUSTOM.z*10.);
+		p += vec3(INSTANCE_CUSTOM.x*48.-24.,INSTANCE_CUSTOM.y,-INSTANCE_CUSTOM.z*16.);
 	n = NORMAL;
 	ray = VERTEX - (inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD, 1.)).xyz;
 }
@@ -41,6 +45,13 @@ void fragment() {
 	vec3 v = normalize(ray);
 	vec3 c = COLOR.rgb;
 	float sky = smoothstep(-4.8,0.,p.z);
+	bool gallery = p.z < -6.873;
+	float phase = (p.x-court.x)/max(.01,court.z);
+	float depth = p.z - (court.y+court.w*(p.x-court.x));
+	float jamb = abs(fract(phase)-.5);
+	float daylight = (1.-night) * (1.-smoothstep(.3,3.7,depth)) * (1.-smoothstep(.29,.52,jamb));
+	if (gallery) sky = daylight;
+	else sky *= 1.-night;
 	float rim = 1.-clamp(abs(dot(n,v)),0.,1.);
 	float light = .862 + .138*n.y + .066*n.z - .032*n.x;
 	float side = min(half_width-abs(p.x),min(abs(p.z+6.75),abs(p.z)));
@@ -53,6 +64,14 @@ void fragment() {
 	light *= .86+.14*smoothstep(.01,.61,p.y+abs(n.y));
 	light += .07*max(n.z,0.)*smoothstep(1.3,2.0,p.y);
 	vec3 white = mix(vec3(1.055,1.01,.966),vec3(.965,1.026,1.085),sky);
+	if (gallery) {
+		float end_wall = hall_half-abs(p.x-court.x);
+		light = (.74+.122*n.y-.03*n.x+.07*n.z) * (.91+.09*smoothstep(.02,.6,end_wall));
+		light += .20*daylight + .07*cos(phase*6.283)*cos(phase*6.283)*top;
+		light *= .77+.23*smoothstep(.0,.47,p.y+abs(n.y));
+	} else {
+		light *= 1.-.12*night;
+	}
 	if(k < 1.5) {
 		// A few broad shadows tie furniture to the floor, including when
 		// global shadow mapping is disabled by the player's graphics preset.
@@ -75,6 +94,10 @@ void fragment() {
 			ao *= (.65+.35*smoothstep(.02,.41,teacher))*(.67+.33*smoothstep(.34,.83,half_width-q.x));
 			c += vec3(.056,.067,.079)*pow(rim,2.)*sky;
 		} else {
+			ao=.61+.39*smoothstep(.05,.66,min(depth,-6.87-q.y));
+			// Diffuse window reflections on worn marble floor tiles.
+			float sheen = (1.-smoothstep(.32,.46,abs(fract(phase+v.x*.19)-.5)))*pow(rim,1.8);
+			c += vec3(.18,.20,.24)*sheen*(1.-night);
 			vec2 cell = q/.46;
 			float vein = sin(q.x*17.+q.y*24.+2.*sin(q.x*21.)+sin(q.y*34.)+grain(floor(q*60.))*1.65);
 			c *= .86+.16*grain(floor(cell))+.054*vein-seam(cell)*.5;
@@ -104,8 +127,10 @@ void fragment() {
 		light *= .76 + .24*smoothstep(.015,.51,p.y);
 		if(abs(n.y)<.5) {
 			// Slight falloff where the lateral walls meet the ceiling and floor.
-			float corner = abs(n.x)>.9 ? min(abs(p.z),abs(p.z+6.75)) : half_width-abs(p.x);
+			float corner = gallery ? min(depth,abs(p.z+6.878)) : abs(n.x)>.9 ? min(abs(p.z),abs(p.z+6.75)) : half_width-abs(p.x);
 			light *= .85+.15*smoothstep(0.,.44,corner);
+			vec2 st = vec2(abs(n.x)>.9?p.z:p.x,p.y);
+			c *= .937+.139*texture(plaster,st*.53).r;
 			light *= .92+.08*smoothstep(.02,.46,3.65-p.y);
 		}
 	} else if(k < 5.5) {
@@ -113,7 +138,13 @@ void fragment() {
 		white = vec3(1.);
 	} else {
 		// Varnished globe / curved chair vinyl / lacquered steel.
-		if(k>6.5) c *= texture(atlas,UV).rgb;
+		if (k>8.5) {
+			light = .86+.37*(1.-night);
+			c *= .967+.033*cos(local.x*426.);
+		} else if (k>7.5) {
+			c *= 1.-.118*seam(p.xz/.6);
+			light = .98+.10*cos(phase*6.283);
+		} else if(k>6.5) c *= texture(atlas,UV).rgb;
 		else if(UV2.y>.5) {
 			float cushion = max(abs(local.y-.711)/.114,abs(local.z)/.202);
 			light += .036-.105*smoothstep(.78,1.,cushion);

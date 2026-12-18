@@ -13,6 +13,16 @@ void fragment() {
 	float sky = smoothstep(-.06,.46,r.y);
 	float band = smoothstep(.02,.04,abs(r.y-.23+.10*r.x));
 	vec3 reflection = mix(vec3(.05,.13,.19), vec3(.24,.405,.56), sky);
+	// Reflected skyline of panel blocks. Compute the angular silhouette per
+	// view direction, without extra cameras, cubemaps or screen copies.
+	vec2 dir = r.xz / max(.1,max(abs(r.x),abs(r.z)));
+	float az = abs(r.x)>abs(r.z) ? dir.y : dir.x;
+	float step_y = .24+.115*floor(fract(az*.73+.16)*3.);
+	vec2 cell = fract(vec2(az*19.,r.y*31.));
+	float block = (1.-smoothstep(-.022,.022,r.y-step_y)) * smoothstep(-.13,.01,r.y);
+	float pane = step(.23,cell.x)*step(.35,cell.y);
+	vec3 reflected = mix(vec3(.236,.254,.271),vec3(.096,.15,.209),pane);
+	reflection = mix(reflection,reflected,block*.69);
 	reflection += vec3(.037,.054,.065)*(1.-band);
 	ALBEDO = reflection*(1.-.82*night);
 	float tint = secondary ? .65 : (FRONT_FACING ? .49 : .11);

@@ -2,6 +2,7 @@ extends Node3D
 ## School 962. The three real facade bays set the length of the classroom.
 ## +Z points through the windows. Students face -X, windows on their left.
 const Batch=preload("res://world/batch.gd")
+const Gallery=preload("res://world/geography_gallery.gd")
 const CREAM=Color("eeeade")
 const LIME=Color("ded79f")
 const IVORY=Color("f3f1e7")
@@ -21,19 +22,26 @@ var b:=Batch.new()
 var half:float
 var finish:=ShaderMaterial.new()
 
-func build(span:float):
+var hall:AABB
+var lettering:=preload("res://world/lettering.gd").new()
+
+func build(span:float,court:Transform3D,count:int,pitch:float,windows,signs):
 	half=span*1.5
 	finish.shader=preload("res://art/geography.gdshader")
 	finish.set_shader_parameter("atlas",preload("res://art/geography.webp"))
 	finish.set_shader_parameter("half_width",half)
+	# Reuse the city's Golos type atlas without disturbing its street batch.
+	lettering.metrics=signs.metrics
+	lettering.ink=signs.ink
 	_shell()
-	_corridor()
+	hall=Gallery.new().build(self,court,count,pitch,windows)
 	_windows(span)
 	_front()
 	_teacher()
 	_shelves()
 	_lights()
 	_pupils()
+	lettering.finish(self)
 	var mesh:=b.attach(self,finish) as MeshInstance3D
 	mesh.name="Geography"
 	mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -106,7 +114,7 @@ func _ball(p:Vector3,r:float,col:Color,segments:=8,globe:=false,phase:=0.):
 func _shell():
 	var width:=2.*half
 	_face(Vector3(0.,0.,WALL*.5),Vector3.RIGHT*width,Vector3.FORWARD*(-WALL),Color("c78957"),0)
-	_face(Vector3(0.,HEIGHT,-4.825),Vector3.RIGHT*width,Vector3.BACK*9.65,CREAM)
+	_face(Vector3(0.,HEIGHT,WALL*.5),Vector3.RIGHT*width,Vector3.BACK*(-WALL),CREAM)
 	for side in [-1.,1.]:
 		var x:float=(half+.045)*side
 		_box(x,1.22,WALL*.5,.09,2.44,-WALL,LIME)
@@ -114,69 +122,42 @@ func _shell():
 		_solid(Vector3(x,HEIGHT*.5,WALL*.5),Vector3(.09,HEIGHT,-WALL))
 		_box(x-side*.058,.041,WALL*.5,.026,.082,-WALL,Color("c9b383"))
 		_box(x-side*.068,3.55,WALL*.5,.046,.076,-WALL,IVORY)
-	# The fixed partition's one collision volume also spans the open doorway.
-	_solid(Vector3(0.,HEIGHT*.5,WALL-.064),Vector3(width,HEIGHT,.128))
+	# Split the partition and lintel at the same jambs used by the mesh.
 	var door:=-half+1.15
 	for ab in [Vector2(-half,door-.53),Vector2(door+.53,half)]:
 		var x:float=(ab.x+ab.y)*.5
 		var w:float=ab.y-ab.x
-		_box(x,1.22,WALL-.064,w,2.44,.128,Color("c8d9b5"))
+		_solid(Vector3(x,HEIGHT*.5,WALL-.064),Vector3(w,HEIGHT,.128))
+		_box(x,1.22,WALL-.064,w,2.44,.128,Color("d2d9a8"))
 		_box(x,.041,WALL+.015,w,.082,.03,Color("ac9e7c"))
-	_box(door,2.32,WALL-.064,1.06,.24,.128,Color("c8d9b5"))
+	_solid(Vector3(door,(HEIGHT+2.18)*.5,WALL-.064),Vector3(1.06,HEIGHT-2.18,.128))
+	_box(door,2.32,WALL-.064,1.06,.24,.128,Color("d2d9a8"))
 	_box(0.,3.045,WALL-.064,width,HEIGHT-2.44,.128,CREAM)
 	for side in [-1.,1.]:
-		_box(door+side*.53,1.11,WALL-.05,.078,2.22,.195,IVORY)
+		_box(door+side*.53,1.11,WALL-.05,.078,2.22,.195,Color("b57a40"),true)
 		_box(door+side*.511,1.11,WALL+.04,.018,2.22,.045,Color("c8bc9b"))
-	_box(door,2.22,WALL-.049,1.14,.081,.20,IVORY)
+	_box(door,2.22,WALL-.049,1.14,.081,.20,Color("b57a40"))
 	_box(door,.009,WALL-.048,1.01,.018,.21,Color("afa68d"))
 	# Real open leaf with edge, hinge knuckles and handle on the corridor side.
 	var hinge:=door+.472
-	_box(hinge,1.084,WALL-.61,.047,2.16,.98,Color("ddc59e"))
-	_box(hinge-.026,1.10,WALL-.62,.009,1.96,.81,Color("e7d0b0"))
+	_box(hinge,1.084,WALL-.61,.047,2.16,.98,Color("b67838"),true)
+	for side in [-1.,1.]:
+		var dx:float=hinge+.027*side
+		_face(Vector3(dx,1.087,WALL-.61),Vector3.FORWARD*.958,Vector3.UP*2.143,Color("c98b4a"),3)
+		_box(dx,1.06,WALL-.61,.015,1.846,.758,Color("94572e"))
+		_face(Vector3(dx+.009*side,1.06,WALL-.61),Vector3.BACK*.724,Vector3.UP*1.812,Color("d69b52"),3)
+		_box(dx,1.03,WALL-1.,.035,.16,.05,Color("998569"))
+		_box(dx+.068*side,1.045,WALL-.948,.021,.025,.13,SILVER)
+		_box(dx+.036*side,1.045,WALL-1.,.074,.025,.024,SILVER)
+	_solid(Vector3(hinge,1.04,WALL-.95),Vector3(.214,.064,.147))
 	for h in [.25,1.86]:
 		_box(hinge,h,WALL-.12,.053,.109,.037,STEEL)
-	_box(hinge-.036,1.,WALL-1.,.015,.18,.047,Color("948675"))
-	_box(hinge-.075,1.04,WALL-1.,.09,.027,.025,SILVER)
-	_box(hinge-.119,1.04,WALL-.94,.025,.027,.135,SILVER)
+	_box(hinge+.043,1.71,WALL-.61,.013,.142,.35,IVORY)
+	lettering.line(Vector3(hinge+.052,1.71,WALL-.61),PI*.5,"ГЕОГРАФИЯ",.038,.31,COAL)
 	# Physical world map on the pale green side wall.
 	_print(3,Vector3(-.68,1.95,WALL+.014),Vector3.RIGHT*2.36,Vector3.UP*1.58)
 	for y in [1.14,2.76]:
 		_box(-.68,y,WALL+.015,2.46,.032,.038,Color("786955"))
-
-func _corridor():
-	_face(Vector3(0.,0.,-8.20),Vector3.RIGHT*half*2.,Vector3.FORWARD*2.9,Color("c0b5a1"),1)
-	var orange:=Color("e89264")
-	for s in [-1.,1.]:
-		_box((half+.045)*s,1.825,-8.2,.09,HEIGHT,2.9,orange)
-	_box(0.,.405,-9.48,half*2.,.81,.20,orange)
-	_box(0.,3.3,-9.48,half*2.,.7,.2,orange)
-	_box(0.,.795,-9.347,half*2.,.068,.33,IVORY)
-	# Sunlit courtyard elevation behind the PVC frame and peach vertical blinds.
-	_box(0.,1.89,-9.632,half*2.,2.20,.022,Color("c9e0ee"),false,true)
-	for floor in 2:
-		var y:=1.01+.696*floor
-		_box(0.,y,-9.599,half*2.,.7,.018,Color("c6ced0"),false,true)
-		for i in 13:
-			var x:=(i-6)*half*.152
-			_box(x,y,-9.569,.515,.433,.018,Color("8fa7b0"),false,true)
-			_box(x,y,-9.551,.028,.433,.017,IVORY)
-			_box(x,y+.117,-9.548,.515,.026,.017,IVORY)
-	_box(0.,1.99,-9.542,half*2.,.135,.018,Color("d8d1a9"),false,true)
-	for i in 7:
-		var x:=half*(i/3.-1.)
-		_box(x,1.884,-9.438,.094,2.16,.076,IVORY)
-		_box(x+.032,1.75,-9.377,.027,.135,.056,IVORY)
-	for h in [.864,2.46,2.917]:
-		_box(0.,h,-9.438,half*2.,.068,.075,IVORY)
-	for i in 72:
-		var x:=half*((i+.5)/36.-1.)
-		var h:=.45+.081*cos(i*.21)
-		b.box(Vector3(x,2.997-h*.5,-9.332),Vector3(half/34.,h,.008),Color("deb19b") if i%2 else Color("f0c9b3"),.32)
-		_box(x,2.999-h,-9.328,half/35.,.023,.015,Color("bf917f"))
-	_box(0.,.228,-9.296,half*2.,.286,.121,Color("a85434"))
-	for i in 118:
-		_box(half*((i+.5)/59.-1.),.23,-9.237,.024,.291,.094,Color("d27849"))
-	_box(0.,3.51,-8.09,half*2.,.10,.18,IVORY,false,true)
 
 func _windows(span:float):
 	_box(0.,3.148,-.232,half*2.,.044,.054,SILVER)
@@ -414,7 +395,7 @@ func _lights():
 	_garland(Vector3(half,3.25,-1.74),Vector3(-.73,3.52,-6.72),.319,6)
 
 
-func _instances(part:String,places:PackedVector3Array):
+func _instances(part:String,places:PackedVector3Array,yaw:=0.):
 	var mm:=MultiMesh.new()
 	mm.transform_format=MultiMesh.TRANSFORM_3D
 	mm.use_custom_data=true
@@ -423,9 +404,9 @@ func _instances(part:String,places:PackedVector3Array):
 	mm.instance_count=places.size()
 	for i in places.size():
 		mm.set_instance_color(i,Color.WHITE)
-		mm.set_instance_transform(i,Transform3D(Basis.IDENTITY,places[i]))
+		mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,yaw),places[i]))
 		var p:=places[i]
-		mm.set_instance_custom_data(i,Color((p.x+5.)*.1,p.y,-p.z*.1,1.))
+		mm.set_instance_custom_data(i,Color((p.x+24.)/48.,p.y,-p.z/16.,1.))
 	var node:=MultiMeshInstance3D.new()
 	node.name=part
 	node.multimesh=mm

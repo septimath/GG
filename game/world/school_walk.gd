@@ -15,6 +15,7 @@ var busy:=false
 var inside:=false
 var bounds:AABB
 var volume:AABB
+var hall_volume:AABB
 var inverse:Transform3D
 var colliders:Array[AABB]=[]
 var feet:Vector3
@@ -42,13 +43,16 @@ func sync(g):
 		transform=tile.classroom
 		inverse=transform.affine_inverse()
 		windows=Windows.new()
-		windows.build(self,tile.bay)
+		windows.build(tile.bay)
 		room=Room.new()
 		add_child(room)
-		room.build(tile.bay)
+		room.build(tile.bay,inverse*tile.corridor,tile.corridor_count,tile.corridor_span,windows,g.city.letters)
+		room.finish.set_shader_parameter("plaster",g.city.mat.get_shader_parameter("concrete_diff"))
+		windows.attach(self,room.finish)
 		var half:float=tile.bay*1.5
 		bounds=AABB(Vector3(-half,0.,-6.75),Vector3(half*2.,3.65,6.75))
 		volume=bounds.grow(.31)
+		hall_volume=room.hall.grow(.25)
 		for box:AABB in room.boxes: colliders.append(box)
 		colliders.append(windows.solids[0]) # open sash
 		colliders.append(AABB(Vector3(-half,-.18,-6.75),Vector3(half*2.,.18,6.75)))
@@ -68,7 +72,7 @@ func sync(g):
 	if visible and tile and tile.has("school_glass") and (last_glass!=tile.school_glass or last_night!=g.sky.night):
 		last_night=g.sky.night
 		last_glass=tile.school_glass
-		for mat in [last_glass,last_glass.next_pass,windows.clear]:
+		for mat in [last_glass,last_glass.next_pass,windows.clear,room.finish]:
 			mat.set_shader_parameter("night",last_night)
 	if room:
 		weather(g,visible and g.p.distance_squared_to(Vector2(position.x,position.z))<44.*44.)
@@ -82,6 +86,7 @@ func weather(g,on:bool):
 		shelter=ShaderMaterial.new()
 		shelter.shader=preload("res://art/school_precipitation.gdshader")
 		shelter.set_shader_parameter("to_room",inverse)
+		shelter.set_shader_parameter("gallery",Vector4(room.hall.position.x,room.hall.end.x,room.hall.position.z,room.hall.end.z))
 		shelter_rain=shelter.duplicate()
 		shelter_rain.set_shader_parameter("rain",true)
 	g.sky.flakes.material_override=shelter if on else null
@@ -138,15 +143,20 @@ func traverse(g,dt:float):
 	if not inside:
 		g.lift=Deck.below(g,g.p,g.region.altitude(g.p)+.38)-g.region.altitude(g.p)
 
+func in_corridor()->bool:
+	return inside and feet.z<Room.WALL-.064
+
 func walk(g,motion:Vector2,dt:float,fast:bool):
 	var shift:=inverse.basis*Vector3(motion.x,0.,motion.y)*dt*(3.48 if fast else 1.94)
 	var n:=maxi(1,ceili(shift.length()/.105))
 	var height:float=g.stance.height()
+	var extent:=bounds.merge(room.hall)
 	for i in n:
 		for axis in [0,2]:
 			var target:=feet
 			target[axis]+=shift[axis]/n
-			if absf(target.x)>bounds.end.x-RADIUS or target.z>-.145-RADIUS or target.z<bounds.position.z+RADIUS: continue
+			if target.x<extent.position.x+RADIUS or target.x>extent.end.x-RADIUS: continue
+			if target.z>-.145-RADIUS or target.z<extent.position.z+RADIUS: continue
 			var blocked:=false
 			var body:=AABB(target-Vector3(RADIUS,-.005,RADIUS),Vector3(2.*RADIUS,height,2.*RADIUS))
 			for box in colliders:
@@ -160,15 +170,19 @@ func walk(g,motion:Vector2,dt:float,fast:bool):
 # landing from above nor disabling flight should bypass the ladder.
 func crosses(a:Vector3,b:Vector3)->bool:
 	if not room or not visible: return false
-	return AABB(volume.position-Vector3.UP*1.51,volume.size+Vector3.UP*1.51).intersects_segment(inverse*a,inverse*b)!=null
+	for area:AABB in [volume,hall_volume]:
+		if AABB(area.position-Vector3.UP*1.51,area.size+Vector3.UP*1.51).intersects_segment(inverse*a,inverse*b)!=null: return true
+	return false
 
 func camera_limit(eye:Vector3,end:Vector3)->Vector3:
 	var a:Vector3=inverse*eye
 	var b:Vector3=inverse*end
-	# Keep the boom on this side of the walls even at the open door.
+	# Actual partition jambs and the open leaf below clip the boom while
+	# allowing the camera to follow a player through the doorway.
+	var extent:=bounds.merge(room.hall)
 	for axis in 3:
-		var lo:=bounds.position[axis]+.18
-		var hi:=bounds.end[axis]-(.32 if axis==2 else .18)
+		var lo:=extent.position[axis]+.18
+		var hi:=extent.end[axis]-(.32 if axis==2 else .18)
 		var limit:=clampf(b[axis],lo,hi)
 		if b[axis]!=limit and absf(b[axis]-a[axis])>.001:
 			b=a.lerp(b,clampf((limit-a[axis])/(b[axis]-a[axis]),0.,1.))
@@ -192,7 +206,7 @@ func trace(from:Vector3,to:Vector3,radius:float)->Dictionary:
 	var b:=inverse*to
 	if a.y< -3.8 and b.y< -3.8: return {}
 	var front:=windows.outer.grow(radius).intersects_segment(a,b)!=null
-	var indoor:=volume.intersects_segment(a,b)!=null
+	var indoor:=volume.intersects_segment(a,b)!=null or hall_volume.intersects_segment(a,b)!=null
 	if not front and not indoor: return {}
 	var nearest:=INF
 	var point:Vector3

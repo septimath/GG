@@ -6,6 +6,8 @@ const GreenParkCourt=preload("res://world/greenpark_court.gd")
 const GreenParkPlaza=preload("res://world/greenpark_plaza.gd")
 const NorthTerrace=preload("res://world/north_terrace.gd")
 const Otrada=preload("res://world/otrada.gd")
+const SannikovaYard=preload("res://world/sannikova_yard.gd")
+const SannikovaPlay=preload("res://world/sannikova_play.gd")
 const DekSport=preload("res://world/dekabristov_court.gd")
 const DekCourts=preload("res://world/dekabristov_court_paving.gd")
 const Metro=preload("res://art/metro.gd")
@@ -91,7 +93,7 @@ func populate(id,entry,data,layer:Dictionary={},streets=null):
 			if streets and key=="playground" and point.distance_to(Vector2(-562.3,833.7))<3.:
 				streets.play(b,groups,entry,point)
 				continue
-			if Otradnoye.replaces_fixture(key,point): continue
+			if Otradnoye.replaces_fixture(key,point) or SannikovaPlay.replaces_fixture(key,point): continue
 			add(groups,key,p,yaw)
 			if key=="subway_entrance":
 				for side in [0.,PI]:
@@ -120,6 +122,11 @@ func populate(id,entry,data,layer:Dictionary={},streets=null):
 	if not await spending.checkpoint(): return
 	Otrada.populate(self,id,b,groups)
 	DekCourts.build(self,id,entry)
+	if id.x>=-9 and id.x<=-6 and id.y>=3 and id.y<=5:
+		if streets:SannikovaYard.build(self,id,b,groups,entry,streets)
+		if not await spending.checkpoint(): return
+		SannikovaPlay.build(self,id,b,groups,entry)
+		if not await spending.checkpoint(): return
 	if id==DekSport.CELL: DekSport.build(self,b,entry.solids)
 	if owns(id,FORT): await fort(b,parent,groups,entry.solids)
 	if not await spending.checkpoint(): return
@@ -352,7 +359,7 @@ func crossing(b,_parent,solids):
 			for h in [.32,.94]: b.box(p+Vector3.UP*h,Vector3(2,.06,.06),METAL,.249)
 
 func clearance(q):
-	if DekSport.clear(q): return true
+	if DekSport.clear(q) or SannikovaPlay.clear(q): return true
 	if q.distance_squared_to(DekCourts.ISLAND)<13.: return true
 	# The synthetic tree at this single point hides the photographed gate.
 	# Leave the surrounding crowns and the mapped tree south of the shed.

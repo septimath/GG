@@ -3,16 +3,20 @@ extends RefCounted
 ## Yandex's front/approach/gallery photos; no source photography in the mesh.
 const F=preload("res://world/street_frame.gd")
 const Solids=preload("res://world/street_solids.gd")
-const RIM=Color("dfe0d6")
+const RIM=Color("deded6")
 const CAP=Color("4b5358")
-const PLINTH=Color("303a3a")
-const TILE=Color("c8bf77")
-const WHITE=Color("e2e4dc")
+const PLINTH=Color("292d30")
+const TILE=Color("d2c983")
+const WHITE=Color("ebece7")
 const GLAZE=Color("667372")
 const ROOM_FLOOR=6.26
 const WINDOW_Y=8.02
 const SILL=WINDOW_Y-ROOM_FLOOR-.986
-const ASPHALT=Color("696b67")
+const STEEL=Color("898f90")
+const SILL_TRIM=Color("92999a")
+const CONCRETE=Color("a6a59d")
+const LIGHT=Color("eedec1")
+const Porch=preload("res://world/sannikova_porch.gd")
 
 static func frame_quad(f,a:Vector3,b:Vector3,c:Vector3,d:Vector3,color:Color):
 	var p:Vector3=f.at(a.x,a.y,a.z)
@@ -36,48 +40,97 @@ static func finish_glass(entry):
 	entry.erase("school_panes")
 	entry.school_glass=back
 
-static func stone_rim(f,x:float,y:float,w:float,h:float,glazed:bool,seed:int,distant:bool,paint:Color,opening:=false,panes=null):
+# The same four splays frame an opaque tiled panel or a fully open bay.
+# The classroom and gallery fit joinery into the .279 m / 1.972 m cut-out.
+static func stone_rim(f,detail,panes,x:float,y:float,w:float,h:float,glazed:bool,seed:int,distant:bool,paint:Color,opening:=false):
+	var lip_x:=.225 if glazed else .21
+	var lip_y:=.229 if glazed else .155
+	var face_w:=w-2.*lip_x
+	var face_h:=h-2.*lip_y
+	var rim:=paint.lightened(.068+float(posmod(seed*7,13))*.005)
+	if distant:
+		f.panel(x,y,.056,w,h,rim)
+		f.panel(x,y,.067,face_w,face_h,GLAZE.darkened(.15) if glazed else TILE)
+		if glazed:
+			f.panel(x,y,.082,.075,face_h,WHITE)
+			f.panel(x,y+face_h*.25,.082,face_w,.065,WHITE)
+		return
 	var z:=.260
 	var inset:=.078
 	var l:=x-w*.5
 	var r:=x+w*.5
 	var low:=y-h*.5
 	var high:=y+h*.5
-	var rim:=paint.lightened(.085)
-	var lip_x:=.225 if glazed else .16
-	var lip_y:=.229 if glazed else .117
-	if distant:
-		f.panel(x,y,.056,w,h,rim)
-		if glazed and panes:
-			panes.panel(x,y,.061,w-lip_x*2.,h-lip_y*2.,WHITE,4,seed)
-		else:
-			f.panel(x,y,.063,w-lip_x*2.,h-lip_y*2.,GLAZE.darkened(.15) if glazed else TILE)
-		if glazed:
-			f.panel(x,y,.070,.070,h-lip_y*2.,WHITE)
-			f.panel(x,y+.32,.070,w-lip_x*2.,.057,WHITE)
-		return
-	frame_quad(f,Vector3(l,low,z),Vector3(l+lip_x,low+lip_y,inset),Vector3(l+lip_x,high-lip_y,inset),Vector3(l,high,z),rim.darkened(.05))
-	frame_quad(f,Vector3(r-lip_x,low+lip_y,inset),Vector3(r,low,z),Vector3(r,high,z),Vector3(r-lip_x,high-lip_y,inset),rim.darkened(.19))
+	frame_quad(f,Vector3(l,low,z),Vector3(l+lip_x,low+lip_y,inset),Vector3(l+lip_x,high-lip_y,inset),Vector3(l,high,z),rim.darkened(.045))
+	frame_quad(f,Vector3(r-lip_x,low+lip_y,inset),Vector3(r,low,z),Vector3(r,high,z),Vector3(r-lip_x,high-lip_y,inset),rim.darkened(.095))
 	frame_quad(f,Vector3(l,low,z),Vector3(r,low,z),Vector3(r-lip_x,low+lip_y,inset),Vector3(l+lip_x,low+lip_y,inset),rim)
-	frame_quad(f,Vector3(l+lip_x,high-lip_y,inset),Vector3(r-lip_x,high-lip_y,inset),Vector3(r,high,z),Vector3(l,high,z),rim.darkened(.23))
-	# The groove between precast frames remains narrow under the sun.
-	f.panel(x,low-.025,.047,w,.033,CAP.lightened(.20))
+	frame_quad(f,Vector3(l+lip_x,high-lip_y,inset),Vector3(r-lip_x,high-lip_y,inset),Vector3(r,high,z),Vector3(l,high,z),rim.darkened(.18))
+	if detail:
+		# Hairline formwork joints and a folded zinc sill, including at the
+		# walkable windows. Nothing crosses the open portion of a sash.
+		detail.panel(x,low-.027,.265,w,.033,paint.darkened(.29))
+		if glazed:
+			detail.panel(x,low+lip_y+.006,.129,face_w+.061,.064,SILL_TRIM)
+			detail.panel(x,low+lip_y-.027,.132,face_w+.058,.018,CAP)
+		if seed%7==3:
+			detail.panel(l+.23,low-.021,.268,.114,.05,paint.darkened(.2))
+			detail.panel(l+.19,low+.006,.268,.056,.02,paint.darkened(.15))
 	if opening: return
-	var face_w:=w-2.*lip_x
-	var face_h:=h-2.*lip_y
 	if not glazed:
-		f.panel(x,y,inset+.005,face_w,face_h,TILE,8,2.,Vector2(face_w,face_h)*2.45)
+		# Small square ceramic tiles, six to seven courses under the coping.
+		var grid:=Vector2(roundf(face_w/.098)*.205,roundf(face_h/.098)*.29)
+		f.panel(x,y,inset+.002,face_w+.004,face_h+.004,TILE.lightened(.012*(seed%4)),8,2.,grid)
 		return
-	f.panel(x,y,.048,face_w,face_h,WHITE)
-	if panes: panes.panel(x,y,.081,face_w-.104,face_h-.109,WHITE,4,seed)
-	var pane:=GLAZE.lerp(Color("7a8686"),float(posmod(seed*7,13))*.036)
-	if not panes: f.panel(x,y,inset+.032,face_w-.104,face_h-.109,pane,6)
-	var mullion_x:=x+face_w*(.045 if seed%3==0 else -.037)
-	f.panel(mullion_x,y,inset+.047,.056,face_h,WHITE)
-	f.panel(x,y+face_h*.25,inset+.045,face_w,.059,WHITE)
-	f.panel(x,low+lip_y+.041,inset+.044,face_w,.057,WHITE.darkened(.15))
+	f.panel(x,y,.077,face_w+.009,face_h+.009,WHITE)
+	if panes:
+		panes.panel(x,y,.089,face_w-.133,face_h-.134,WHITE,4,seed)
+	else:
+		f.panel(x,y,.089,face_w-.133,face_h-.134,GLAZE,6)
+	if detail:
+		var bar:=x+face_w*(.039 if seed%4==1 else -.022)
+		detail.panel(bar,y,.108,.092,face_h-.06,WHITE)
+		detail.panel(x,y+face_h*.25,.108,face_w-.08,.086,WHITE)
 
+static func grade(f,region,x:float,z:=0.)->float:
+	var p:Vector3=f.at(x,0.,z)
+	return region.altitude(Vector2(p.x,p.z))-f.origin.y
 
+# Ground level rises by over 2.6 m between the south and northeast corners.
+# Keep a continuous dark plinth and concrete perimeter strip on that slope.
+static func foot(f,detail,region,l:float,r:float,inside:bool):
+	var y0:=grade(f,region,l)
+	var y1:=grade(f,region,r)
+	frame_quad(f,Vector3(l,y0-.38,.03),Vector3(r,y1-.38,.03),Vector3(r,y1+.52,.03),Vector3(l,y0+.52,.03),PLINTH)
+	if not detail: return
+	frame_quad(detail,Vector3(l,y0+.48,.07),Vector3(r,y1+.48,.07),Vector3(r,y1+.54,.07),Vector3(l,y0+.54,.07),Color("4a5050"))
+	var h:=.115 if inside else .065
+	var color:=CONCRETE.darkened(.025*posmod(roundi(l),4))
+	frame_quad(detail,Vector3(l,y0+h,.008),Vector3(l,grade(f,region,l,.76)+h,.76),Vector3(r,grade(f,region,r,.76)+h,.76),Vector3(r,y1+h,.008),color)
+
+static func cut_upper(f,width:float,h:float,span:float,mid:float,num:int,paint:Color):
+	var low:=ROOM_FLOOR+SILL
+	var high:=WINDOW_Y+.986
+	f.panel(0.,(low+3.06)*.5,0.,width,low-3.06,paint)
+	f.panel(0.,(h+high)*.5,0.,width,h-high,paint)
+	var edge:=-width*.5
+	for j in num:
+		var left:=mid+span*(j-num*.5)+.279
+		f.panel((edge+left)*.5,WINDOW_Y,0.,left-edge,high-low,paint)
+		edge=left+span-.558
+	f.panel((edge+width*.5)*.5,WINDOW_Y,0.,width*.5-edge,high-low,paint)
+
+static func plaque(f,detail,x:float):
+	if not detail:
+		f.panel(x,3.27,.28,.88,.60,Color("406aa1"))
+		return
+	# Photograph shows a recessed blue tablet in a stepped metal housing.
+	detail.box(x,3.27,.25,1.19,.96,.24,CAP)
+	for k in 4:
+		var z:=.38+k*.026
+		detail.panel(x,3.27,z,1.15-k*.077,.93-k*.071,STEEL if k%2==0 else Color("555b5d"))
+	detail.panel(x,3.27,.486,.84,.632,Color("315d94"))
+	detail.word(x,3.37,.501,"ШКОЛА",.117,.66,WHITE)
+	detail.word(x,3.18,.501,"№ 962",.137,.63,WHITE)
 
 static func face(b,region,ring:PackedVector2Array,i:int,inside:bool,datum:float,paint:Color,config:Dictionary,distant:bool,letters,entry:Dictionary):
 	var a:=ring[i-1]
@@ -90,28 +143,30 @@ static func face(b,region,ring:PackedVector2Array,i:int,inside:bool,datum:float,
 	if Geometry2D.is_point_in_polygon(p+n*.15,ring)!=inside: n=-n
 	var f=F.new(b,Vector3(p.x,datum,p.y),atan2(n.x,n.y),letters if not distant else null)
 	var panes
+	var detail
 	if not distant and entry.has("node"):
 		if not entry.has("school_panes"): entry.school_panes=preload("res://world/batch.gd").new()
 		panes=F.new(entry.school_panes,f.origin,f.yaw)
-	var lo:=minf(region.altitude(a),region.altitude(d))-datum-.20
+	if not distant and entry.has("detail"):
+		detail=F.new(entry.detail,f.origin,f.yaw,letters)
+	var lo:=minf(region.altitude(a),region.altitude(d))-datum-.42
 	var h:float=config.height
 	var bx:Vector2=config.bridge_x
 	var bz:Vector2=config.bridge_z
 	var center_x:float=(bx.y+bx.x)*.5
 	var passage:bool=absf(delta.y)<1.5 and minf(a.x,d.x)<bx.x and maxf(a.x,d.x)>bx.y and absf(p.y-(bz.x if inside else bz.y))<1.4
 	var front_entry:=inside and n.y>.90
-	# The western side is not close-photographed. The northern school front,
-	# visible from the street, keeps the same dimensional reveals as the court.
-	var simple:=distant or not inside and n.x<-.90
 	var entrance_x:float=(p.x+1693.61)*-f.right.x
 	var bridge_x:float=(center_x-p.x)*f.right.x
 	var arch_half:float=(bx.y-bx.x)*.5
 	var count:=maxi(1,roundi(width/2.88))
 	var span:=width/count
-	# On the south elevation the address plaque falls between bays 8 and 9.
-	# The marked three are the two to its left and the first to its right.
 	var classroom:=passage and not inside and not distant
+	var corridor:=passage and inside and not distant
 	var first:=floori(count*.5+bridge_x/span+.5)-2
+	# Window sills, cappings and trim are not extra walkable mezzanines.
+	var support=b.support
+	b.support=null
 	if passage:
 		var l:=bridge_x-arch_half
 		var r:=bridge_x+arch_half
@@ -119,102 +174,89 @@ static func face(b,region,ring:PackedVector2Array,i:int,inside:bool,datum:float,
 			var mid:=span*(first+1.5-count*.5)
 			entry.classroom=Transform3D(Basis(Vector3.UP,f.yaw),f.at(mid,ROOM_FLOOR,0.))
 			entry.bay=span
-			# Cut the backing only. Recessed reveals are still part of the city
-			# batch. Glazing, jambs and internal plaster belong to the room.
-			var low:=ROOM_FLOOR+SILL
-			var high:=WINDOW_Y+.986
-			f.panel(0.,(low+3.06)*.5,0.,width,low-3.06,paint)
-			f.panel(0.,(h+high)*.5,0.,width,h-high,paint)
-			var edge:=-width*.5
-			for j in 3:
-				var left:=mid+span*(j-1.5)+.279
-				f.panel((edge+left)*.5,WINDOW_Y,0.,left-edge,high-low,paint)
-				edge=left+span-.558
-			f.panel((edge+width*.5)*.5,WINDOW_Y,0.,width*.5-edge,high-low,paint)
+			cut_upper(f,width,h,span,mid,3,paint)
+		elif corridor:
+			entry.corridor=Transform3D(Basis(Vector3.UP,f.yaw),f.at(0.,ROOM_FLOOR,0.))
+			entry.corridor_count=count
+			entry.corridor_span=span
+			cut_upper(f,width,h,span,0.,count,paint)
 		else:
 			f.panel(0.,(h+3.06)*.5,0.,width,h-3.06,paint)
 		f.panel((-width*.5+l)*.5,(lo+3.06)*.5,0.,l+width*.5,3.06-lo,paint)
 		f.panel((width*.5+r)*.5,(lo+3.06)*.5,0.,width*.5-r,3.06-lo,paint)
-		f.panel(bridge_x,3.24,.036,arch_half*2.,.39,paint.lightened(.09))
-		var board_x:=bridge_x-.30
+		f.panel(bridge_x,3.21,.233,arch_half*2.,.59,paint.lightened(.075))
 		if not inside:
-			if distant:
-				f.panel(board_x,3.26,.067,.61,.43,Color("436a95"))
-			else:
-				f.box(board_x,3.29,.255,.69,.51,.20,CAP)
-				f.panel(board_x,3.29,.366,.50,.342,Color("476e9c"))
-				f.word(board_x,3.31,.375,"ШКОЛА",.085,.43,WHITE)
-				f.word(board_x,3.20,.375,"№ 962",.088,.40,WHITE)
-		# Keep the black foundation only where a ground wall exists.
-		f.panel((-width*.5+l)*.5,(lo+.52)*.5,.023,l+width*.5,.52-lo,PLINTH)
-		f.panel((width*.5+r)*.5,(lo+.52)*.5,.023,width*.5-r,.52-lo,PLINTH)
+			plaque(f,detail,span*(first+2.-count*.5))
+			if detail: detail.plate(bridge_x+arch_half+.94,2.22,.311,"3К3","Санникова")
 	else:
 		f.panel(0.,(h+lo)*.5,0.,width,h-lo,paint)
-		f.panel(0.,(lo+.54)*.5,.024,width,.54-lo,PLINTH)
-	f.panel(0.,h-.085,.040,width,.17,CAP)
-	if not distant: f.box(0.,h-.075,.065,width,.071,.15,CAP.darkened(.12))
+	# Thin white piers between the splayed concrete panels. Keep all joints
+	# clear of the third floor glazing. Short return walls are mostly tiled.
 	for j in count:
 		var x:=span*(j+.5-count*.5)
 		var w:=span-.108
-		var blind:=not inside and (width<13.7 or absf(n.x)>.92 and (j==0 or j==1 or j==count-1))
-		# Yellow tiled transom caps are continuous on the photographed south and east.
-		stone_rim(f,x,10.28,w,.99,false,j,simple,paint)
+		var left:=x-span*.5
+		var right:=left+span
+		var blind:=not inside and (width<8. or (width<14. and j>0 and j<count-1) or absf(n.x)>.92 and (j==0 or j==count-1))
+		var arch:=passage and absf(x-bridge_x)<arch_half+w*.5-.15
+		var portal:=front_entry and absf(x-entrance_x)<5.18
+		var ground:=grade(f,region,x)
+		if not arch:
+			foot(f,detail,region,left,right,inside)
+		elif left<bridge_x-arch_half:
+			foot(f,detail,region,left,bridge_x-arch_half,inside)
+		elif right>bridge_x+arch_half:
+			foot(f,detail,region,bridge_x+arch_half,right,inside)
+		var seed:=j+i*3+(37 if inside else 0)
+		var rise:=clampf(ground,0.,2.65) if not passage else 0.
+		var levels:=[1.91+rise*.75,4.98+rise*.29,WINDOW_Y+rise*.113]
+		var bottom:=ground+.55
+		if detail:
+			var start:=3.50 if arch else (4.02 if portal else bottom)
+			detail.panel(left+.024,(start+h)*.5,.255,.051,h-start,paint)
+			detail.panel(right-.024,(start+h)*.5,.255,.051,h-start,paint)
 		for floor in 3:
-			if floor==0:
-				if passage and absf(x-bridge_x)<arch_half+w*.5-.15: continue
-				if front_entry and absf(x-entrance_x)<5.19: continue
-			var y:float=[1.80,4.98,8.02][floor]
-			if blind:
-				stone_rim(f,x,y,w,2.20,false,j+floor*9,simple,paint)
-			else:
-				stone_rim(f,x,y,w,2.43,true,j+floor*9+i*3,simple,paint,classroom and floor==2 and j>=first and j<first+3,panes)
-	if front_entry: entrance(f,entrance_x,region,distant,paint)
+			if floor==0 and (arch or portal):
+				bottom=3.50 if arch else 4.02
+				continue
+			var y:float=levels[floor]
+			var height:=2.43
+			if floor==0: height=clampf((y-ground-.565)*2.,1.35,2.43)
+			if floor==1: height=clampf((y-bottom-.10)*2.,1.47,2.43)
+			if blind: height-=.135
+			if detail and y-height*.5>bottom:
+				var band:float=y-height*.5-bottom
+				detail.panel(x,bottom+band*.5,.258,w,band,paint)
+			var opening:bool=floor==2 and (corridor or (classroom and j>=first and j<first+3))
+			stone_rim(f,detail,panes,x,y,w,height,not blind,seed+floor*9,distant,paint,opening)
+			bottom=y+height*.5
+		var top:=h-.145
+		var cap_low:=maxf(9.64,bottom+.15)
+		if detail: detail.panel(x,(bottom+cap_low)*.5,.258,w,cap_low-bottom,paint)
+		stone_rim(f,detail,panes,x,(cap_low+top)*.5,w,top-cap_low,false,seed,distant,paint)
+	b.support=support
+	roof_edge(f,detail,region,width,h,paint,inside,front_entry)
+	if front_entry: Porch.build(f,detail,entrance_x,region,distant,paint,entry,panes)
 
-static func entrance(f,x:float,region,distant:bool,paint:Color):
-	# Four double-leaf bays visible at the far end of the courtyard.
-	var brick:=Color("a06959")
-	var portal:=paint.lightened(.09)
-	var step:=Color("ba8072")
-	var center:Vector3=f.at(x,0.,1.7)
-	var ground:float=region.altitude(Vector2(center.x,center.z))-f.origin.y
-	var threshold:=ground+.45
-	f.box(x,threshold+.034,1.03,11.30,.16,1.94,brick)
-	for k in 3:
-		var end:=1.98+(k+1)*.33
-		var y:=threshold-float(k+1)*.125
-		f.box(x,y-.056,(1.75+end)*.5,11.30,.13,end-1.75,step)
-		f.panel(x,y-.02,end+.003,11.29,.044,brick.darkened(.15))
-	f.panel(x,1.76,.044,11.05,2.86,portal)
-	for j in 4:
-		var dx:=x+(j-1.5)*2.57
-		f.panel(dx,1.75,.133,2.02,2.74,Color("888d86"))
-		f.panel(dx,1.75,.158,1.88,2.61,WHITE)
-		for side in [-1.,1.]:
-			var xx:float=dx+side*.456
-			f.panel(xx,2.04,.179,.59,.94,Color("43515b"),6)
-			if not distant: f.panel(dx+side*.135,1.33,.196,.044,.24,Color("798581"))
-	if distant: return
-	for j in 5:
-		f.box(x+(j-2.)*2.57,1.96,.16,.095,2.55,.11,portal)
-	f.panel(x,3.38,.062,11.3,.13,RIM)
-	var ramp0:Vector3=f.at(x+5.65,threshold,1.09)
-	var ramp1:Vector3=f.at(x+12.10,0.,1.09)
-	ramp1.y=region.altitude(Vector2(ramp1.x,ramp1.z))+.11
-	var side:Vector3=f.normal*1.23
-	f.b.kind=Vector2(4,0)
-	f.b.tint=Color("99968d")
-	f.b.quad(ramp0,ramp1,ramp1+side,ramp0+side,Vector3.UP)
-	for s in [Vector3.ZERO,side]:
-		var r0:Vector3=ramp0+s
-		var r1:Vector3=ramp1+s
-		var rail:=Color("adafaf")
-		F.Models.limb(f.b,r0+Vector3.UP*.90,r1+Vector3.UP*.9,.029,.029,rail)
-		for k in 5:
-			var c:Vector3=r0.lerp(r1,k/4.)
-			f.b.box(c+Vector3.UP*.45,Vector3(.041,.90,.041),rail)
-	f.tube(Vector3(x+4.5,3.30,.17),Vector3(x+5.67,4.03,1.09),.027,CAP)
-	for i in 3:
-		f.panel(x+5.38,3.71+float(i)*.092,1.09,.62,.09,[Color("b9b9af"),Color("455c87"),Color("8c4147")][i])
+static func roof_edge(f,detail,region,w:float,h:float,paint:Color,inside:bool,entrance:bool):
+	f.panel(0.,h-.075,.282,w,.15,CAP)
+	if not detail: return
+	detail.box(0.,h+.025,.068,w+.044,.061,.525,CAP)
+	detail.panel(0.,h-.036,.338,w,.036,STEEL)
+	if w<14.:return
+	for side in [-1.,1.]:
+		var x:float=side*(w*.5-.049)
+		var low:=grade(f,region,x)+.30
+		var drop:=h-low-.23
+		detail.tube(Vector3(x,low,.36),Vector3(x,h-.23,.36),.066,STEEL)
+		detail.tube(Vector3(x,low,.36),Vector3(x,low-.17,.55),.07,CAP)
+		detail.box(x,h-.18,.34,.265,.238,.20,STEEL)
+		for i in 4: detail.box(x,low+.42+i*drop*.237,.349,.158,.05,.148,CAP)
+	if not inside and not entrance and w>26.:
+		for x in [-w*.24,w*.13]:
+			detail.box(x,h+.31,-3.85,1.35,.68,.89,paint.darkened(.27))
+			detail.box(x,h+.69,-3.85,1.58,.102,1.06,CAP)
+			for k in 4: detail.panel(x,h+.18+.104*k,-3.395,1.1,.056,PLINTH)
 
 static func bridge(b,entry,region,config:Dictionary,datum:float,paint:Color,distant:bool):
 	var bx:Vector2=config.bridge_x
@@ -236,10 +278,19 @@ static func bridge(b,entry,region,config:Dictionary,datum:float,paint:Color,dist
 				Solids.put(entry.solids,Vector2(x,z),.23)
 				# Dark protective collars and upright guards in the entrance photograph.
 				for k in 2:
-					b.box(Vector3(x,ground+.52+float(k)*.40,z),Vector3(.40,.026,.42),PLINTH)
+					entry.get("detail",b).box(Vector3(x,ground+.52+float(k)*.40,z),Vector3(.40,.026,.42),PLINTH)
 				for sx in [-1.,1.]:
 					for sz in [-1.,1.]:
-						b.box(Vector3(x+sx*.194,ground+.49,z+sz*.201),Vector3(.022,.98,.023),PLINTH)
+						entry.get("detail",b).box(Vector3(x+sx*.194,ground+.49,z+sz*.201),Vector3(.022,.98,.023),PLINTH)
+
+
+	if not distant and entry.has("detail"):
+		var batch=entry.detail
+		for x in [-1694.52,-1689.96,-1685.42]:
+			batch.box(Vector3(x,datum+2.854,center.y),Vector3(.06,.053,depth),CAP)
+			for z in [1164.28,1169.77]:
+				batch.box(Vector3(x,datum+2.79,z),Vector3(.76,.097,.32),STEEL)
+				batch.box(Vector3(x,datum+2.733,z),Vector3(.67,.031,.261),LIGHT,0.,true)
 
 static func ground_quad(b,region,p:PackedVector2Array,color:Color,height:float):
 	b.kind=Vector2(22,0.)
@@ -256,7 +307,7 @@ static func court(b,region,ring:PackedVector2Array,config:Dictionary,paving):
 		var r:=ring[3].lerp(ring[2],(i+1)/6.)
 		var s:=ring[0].lerp(ring[1],(i+1)/6.)
 		for j in 6:
-			ground_quad(b,region,PackedVector2Array([p.lerp(q,j/6.),p.lerp(q,(j+1)/6.),s.lerp(r,(j+1)/6.),s.lerp(r,j/6.)]),ASPHALT,.093)
+			ground_quad(b,region,PackedVector2Array([p.lerp(q,j/6.),p.lerp(q,(j+1)/6.),s.lerp(r,(j+1)/6.),s.lerp(r,j/6.)]),Color("595e60"),.093)
 	var center:float=(config.bridge_x.x+config.bridge_x.y)*.5
 	# Address photo from behind the south hedge: a single path leads to the open gallery.
 	var path_start:float=config.bridge_z.x+.13
@@ -265,7 +316,7 @@ static func court(b,region,ring:PackedVector2Array,config:Dictionary,paving):
 		paving.append([Vector2(center,path_start+18.),Vector2(2.11,18.),0.])
 	for i in 12:
 		var z:=path_start+float(i)*3.0
-		ground_quad(b,region,PackedVector2Array([Vector2(center-2.1,z),Vector2(center+2.1,z),Vector2(center+2.1,z+3.0),Vector2(center-2.1,z+3.0)]),ASPHALT,.102)
+		ground_quad(b,region,PackedVector2Array([Vector2(center-2.1,z),Vector2(center+2.1,z),Vector2(center+2.1,z+3.0),Vector2(center-2.1,z+3.0)]),Color("595e60"),.102)
 		if z<config.bridge_z.y+.20: continue
 		for dir in [-1.,1.]:
 			var p:=Vector2(center+2.15*dir,z+1.5)
@@ -277,7 +328,7 @@ static func approach_hedges(config:Dictionary)->Array:
 	# solid leaf cards with the opaque city material.
 	var x:float=(config.bridge_x.x+config.bridge_x.y)*.5
 	var z:float=config.bridge_z.y
-	return [[x-3.25,z+8.3,x-3.29,z+15.7],
-		[x+3.20,z+8.3,x+3.24,z+15.7],
-		[x-3.29,z+19.1,x-3.37,z+24.9],
-		[x+3.24,z+19.1,x+3.31,z+24.9]]
+	return [[x-3.25,z+13.6,x-3.29,z+15.7],
+		[x+3.20,z+13.6,x+3.24,z+15.7],
+		[x-3.29,z+19.1,x-3.37,z+24.3],
+		[x+3.24,z+19.1,x+3.31,z+24.3]]
