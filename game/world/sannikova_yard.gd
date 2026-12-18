@@ -3,6 +3,7 @@ extends RefCounted
 ## imported perimeter follow the mapped gate nodes. Keep their leaves folded.
 const F=preload("res://world/street_frame.gd")
 const Solid=preload("res://world/street_solids.gd")
+const FlightPads=preload("res://world/flight_pads.gd")
 const Play=preload("res://world/sannikova_play.gd")
 const METAL=Color("364a44")
 const CONCRETE=Color("aaa99e")
@@ -112,6 +113,26 @@ static func build(d,id,b,groups,entry,streets):
 		for j in range(-3,4): streets.mark(b,p+Vector2(.065*j,0.),Vector2(.025,0.),Vector2(0.,.415),.117,Color("7c817e"))
 
 const DARK=Color("343b3c")
+# These are shared parking lots, not empty space reserved outside the strip.
+# A 1.5 m shoulder beyond the painted edge covers the widest playable wings.
+const STRIP_SHOULDER:=1.5
+const CAR_HALF_LENGTH:=2.6
+const CAR_HALF_WIDTH:=1.15
+
+static func intersects_strip(rows:Array,p:Vector2,along:Vector2,half_length:float,half_width:float,shoulder:float)->bool:
+	# Project the whole object onto both runway axes; a centre-only check can
+	# still leave the end of a car or its collider across the edge.
+	for strip in rows:
+		var axis:=Vector2.RIGHT.rotated(deg_to_rad(strip[2]))
+		var side:=axis.orthogonal()
+		var cross_axis:=along.orthogonal()
+		var delta:Vector2=p-strip[1]
+		var dx:=absf(axis.dot(along))*half_length+absf(axis.dot(cross_axis))*half_width
+		var dz:=absf(side.dot(along))*half_length+absf(side.dot(cross_axis))*half_width
+		if absf(delta.dot(axis))<=strip[3]*.5+dx+shoulder and absf(delta.dot(side))<=FlightPads.HALF_WIDTH+dz+shoulder:
+			return true
+	return false
+
 static func lot(d,b,groups,entry,streets,row:Array):
 	var center:Vector2=row[0]
 	var along:=Vector2.RIGHT.rotated(-row[3])
@@ -123,12 +144,18 @@ static func lot(d,b,groups,entry,streets,row:Array):
 	if center.y>1200. and center.y<1245.:sign_=1. if center.y>1220. else -1.
 	var side:=across*sign_
 	var origin:Vector2=center+side*(row[2]*.5-.19)-along*row[1]*.5
+	# Lots are owned by their centre; their far end can enter another cell.
+	var strips:Array=[]
+	for strip in FlightPads.STRIPS:
+		if center.distance_to(strip[1])<=Vector2(row[1],row[2]).length()*.5+strip[3]*.5+FlightPads.HALF_WIDTH+5.:
+			strips.append(strip)
 	for i in n+1:
 		var p:=origin+along*step*i
-		streets.line(b,p,p-side*4.92,.077,.085,Color("c2c1b6"))
+		if not intersects_strip(strips,p-side*2.46,side,2.46,.04,0.):
+			streets.line(b,p,p-side*4.92,.077,.085,Color("c2c1b6"))
 		if i==0 or i>=n-1 or (i*7+n)%5<2:continue
 		var q:=p+along*step*.5-side*2.57
-		if Play.clear(q):continue
+		if Play.clear(q) or intersects_strip(strips,q,across,CAR_HALF_LENGTH,CAR_HALF_WIDTH,STRIP_SHOULDER):continue
 		var blocked:=false
 		for line in entry.roads:
 			if q.distance_to(Geometry2D.get_closest_point_to_segment(q,Vector2(line[0],line[1]),Vector2(line[2],line[3])))<line[4]*.5+2.6:blocked=true;break

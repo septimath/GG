@@ -23,10 +23,8 @@ grep -q "EW FORT TEST OK" build/fort-test.log
 if grep -q "ERROR:" build/fort-test.log; then exit 1; fi
 timeout 90 "$godot" --headless --path game --script res://tests/driving.gd 2>&1 | tee build/driving-test.log
 grep -q 'EW DRIVE OK' build/driving-test.log
-# Temporarily non-blocking: known flight regression; keep diagnostics.
-if ! timeout 90 "$godot" --headless --path game --script res://flight_test.gd 2>&1 | tee build/flight-test.log || ! grep -q 'EW PLANE TEST OK' build/flight-test.log; then
-  echo "::warning::Flight regression test failed; publication explicitly allowed"
-fi
+timeout 90 "$godot" --headless --path game --script res://flight_test.gd 2>&1 | tee build/flight-test.log
+grep -q 'EW PLANE TEST OK' build/flight-test.log
 timeout 90 "$godot" --headless --path game --script res://tests/aircraft_crash.gd 2>&1 | tee build/aircraft-crash-test.log
 grep -q 'EW AIRCRAFT CRASH OK' build/aircraft-crash-test.log
 timeout 90 "$godot" --headless --path game --script res://tests/online_scene.gd 2>&1 | tee build/online-scene-test.log
