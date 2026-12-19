@@ -55,6 +55,7 @@ const SHRUB_BEDS=[
 	[Vector2(-1412,684),Vector2(-1382,696),5.9],
 ]
 const GRID=9
+const EMPTY=[]
 const COVERAGE=[82,90,77,100,79,99,96,91,84]
 var cache={}
 var crowns=[]
@@ -62,13 +63,23 @@ var remote_crowns=[]
 var shrub_mesh
 var hedge_mesh
 var avenue_mesh
+var sprigs=preload("res://world/crown_detail.gd").new()
 
 func setup(mat,distant):
 	remote_crowns=distant
+	sprigs.material=mat
 	for variety in 2: crowns.append(Models.infill_tree(mat,variety))
 	shrub_mesh=Models.infill_shrub(mat)
 	hedge_mesh=Models.hedge(mat)
 	avenue_mesh=Models.avenue_tree(mat)
+
+func follow(city,eye:Vector3,enabled:bool):
+	sprigs.follow(city,eye,enabled)
+
+# Visibility range is measured from the batch centre, not the nearest stem.
+# Leave room for 32 m of walk detail, a camera step and the range margin.
+static func detail_range(node:MultiMeshInstance3D,minimum:float)->float:
+	return maxf(minimum,node.get_aabb().size.length()*.5+48.)
 
 func zones_for(id:Vector2i)->Array:
 	var lo=id*256
@@ -186,11 +197,11 @@ func open(p:Vector2,roads:Array,masks:Array,devices:Array,district,air_strips:Ar
 
 func quality_changed(entry,quality:int)->void:
 	if entry.far: return
-	for group in entry.get("extra_plants",[]):
+	for group in entry.get("extra_plants",EMPTY):
 		var mm:MultiMesh=group[0].multimesh
 		mm.visible_instance_count=group[1][mini(quality,2)]
 		if group[2]=="grove": mm.mesh=avenue_mesh if entry.near and quality>0 else remote_crowns[0]
-	for row in entry.get("infill",[]):
+	for row in entry.get("infill",EMPTY):
 		row[0].multimesh.mesh=remote_crowns[row[1]] if quality==0 or not entry.near else crowns[row[1]]
 
 func populate(id:Vector2i,entry,source,district,local,quality:int)->void:
@@ -210,11 +221,28 @@ func populate(id:Vector2i,entry,source,district,local,quality:int)->void:
 			Fixtures.put(entry.solids,p,maxf(.32,h*.026))
 	for k in groups.size():
 		if groups[k].is_empty(): continue
-		var mesh=shrub_mesh if k==2 else (remote_crowns[k] if entry.far or quality==0 else crowns[k])
+		var mesh=shrub_mesh if k==2 else (remote_crowns[k] if entry.far else crowns[k])
 		var grove=Models.instances(entry.node,mesh,groups[k])
 		grove.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if k==2: grove.visibility_range_end=110.
-		elif not entry.far: entry.get_or_add("infill",[]).append([grove,k])
+		if k==2: grove.visibility_range_end=detail_range(grove,110.)
+		elif not entry.far:
+			entry.get_or_add("infill",[]).append([grove,k])
+			if quality==0: grove.multimesh.mesh=remote_crowns[k]
+	if entry.far: return
+	# Short points on the park approaches are shrubs, not miniature spruce
+	# or birch. Fold them into the same density tiers as the district layer.
+	var strips
+	for row in local:
+		var h:=absf(row[2])
+		if h>=3. or h<.1: continue
+		if strips==null: strips=FlightPads.strips_in(id)
+		var p:=Vector2(row[0],row[1])
+		if reserved(p,entry,district,strips): continue
+		var seed_:=absi(hash(p))
+		var width:=minf(h*1.32,1.53)
+		var basis:=Basis(Vector3.UP,(seed_%628)*.01).scaled(Vector3(width,minf(h,1.85),width))
+		var tier:=0 if row[2]>=0 or seed_%100<30 else (1 if seed_%100<68 else 2)
+		entry.get_or_add("low_points",[]).append([tier,Transform3D(basis,source.point(p))])
 
 const Schools=preload("res://world/schools.gd")
 
@@ -222,6 +250,8 @@ func reserved(p:Vector2,entry,district,air_strips:Array)->bool:
 	if district.clearance(p) or South.clearance(p) or Schools.clearance(p) or FlightPads.clear_trees(air_strips,p): return true
 	if entry.far: return false
 	if Fixtures.hit(entry.solids,p): return true
+	for wall in entry.wall_bins.get(Vector2i((p/32.).floor()),EMPTY):
+		if Geometry2D.is_point_in_polygon(p,wall[0][0]): return true
 	for mask in entry.paving:
 		var delta:Vector2=p-mask[0]
 		if delta.length_squared()>(mask[1].length_squared()+200.): continue
@@ -229,13 +259,40 @@ func reserved(p:Vector2,entry,district,air_strips:Array)->bool:
 		if edge.x<1. and edge.y<1.: return true
 	return false
 
+# Add low, asymmetric understory beside a subset of pre-cleared grove
+# anchors. Do not offset from an unfiltered mapped or synthetic street tree.
+# Keep within the compiled 1.48 m buffer, accounting for road end caps too.
+func companion(p:Vector2,seed_:int,id:Vector2i,entry,source,district,air_strips,group):
+	var angle:=(seed_%628)*.01
+	var pos:=p+Vector2.RIGHT.rotated(angle)*.87
+	# Only consider sites whose nearest road belongs to this tile.
+	var edge:=(pos-Vector2(id)*256.-Vector2.ONE*128.).abs()
+	if edge.x>81. or edge.y>81. or reserved(pos,entry,district,air_strips): return
+	for line in entry.roads:
+		var a:=Vector2(line[0],line[1])
+		var d:=Vector2(line[2],line[3])
+		var w:float=line[4]
+		var margin:=w*.5+(1.65 if w>=6. else 0.)+1.43
+		# Cheap rejection before projecting onto every road in this cell.
+		# Keep the entire divided-carriageway buffer in the broad phase.
+		var reach:=maxf(10.,margin)
+		if pos.x<minf(a.x,d.x)-reach or pos.x>maxf(a.x,d.x)+reach: continue
+		if pos.y<minf(a.y,d.y)-reach or pos.y>maxf(a.y,d.y)+reach: continue
+		if Divided.direction_for(a,d,w)!=0: margin=10.
+		if pos.distance_squared_to(Geometry2D.get_closest_point_to_segment(pos,a,d))<margin*margin: return
+	var h:=.59+(seed_%67)*.008
+	var basis:=Basis(Vector3.UP,angle).scaled(Vector3(.94,h,.77))
+	group.append(Transform3D(basis,source.point(pos)))
+
 # Distances to roads, entrances, playing fields and buildings were checked
 # against the whole map during baking. Recheck the hand-built scene features.
 func extend_groves(id,entry,source,district,layer,quality,air_strips,poses):
-	if not layer.has("plants") and not layer.has("hedges"): return
+	if not layer.has("plants") and not layer.has("hedges") and not entry.has("low_points"): return
 	var groups=[[[],[],[]],[[],[],[]]]
-	var infill:Array=cache.get(id,[])
-	for row in layer.get("plants",[]):
+	for pair in entry.get("low_points",EMPTY): groups[1][pair[0]].append(pair[1])
+	entry.erase("low_points")
+	var infill:Array=cache.get(id,EMPTY)
+	for row in layer.get("plants",EMPTY):
 		var p:=Vector2(row[0],row[1])
 		var h:float=row[2]
 		var low:=h<3.
@@ -258,7 +315,9 @@ func extend_groves(id,entry,source,district,layer,quality,air_strips,poses):
 			poses[(seed_>>9)%2][tier].append(pose)
 		else:
 			groups[int(low)][tier].append(pose)
-			if not low: Fixtures.put(entry.solids,p,maxf(.31,h*.021))
+			if not low:
+				Fixtures.put(entry.solids,p,maxf(.31,h*.021))
+				if seed_%4==0: companion(p,seed_,id,entry,source,district,air_strips,groups[1][maxi(tier,1)])
 	if entry.far: return
 	for k in 2:
 		var combined=[]
@@ -273,11 +332,11 @@ func extend_groves(id,entry,source,district,layer,quality,air_strips,poses):
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.multimesh.visible_instance_count=prefix[mini(quality,2)]
 		if k==1:
-			node.visibility_range_end=145.
+			node.visibility_range_end=detail_range(node,145.)
 			node.visibility_range_end_margin=12.
 		entry.get_or_add("extra_plants",[]).append([node,prefix,kind])
 	var hedge=[]
-	for row in layer.get("hedges",[]):
+	for row in layer.get("hedges",EMPTY):
 		var a:=Vector2(row[0],row[1])
 		var b:=Vector2(row[2],row[3])
 		if reserved(a,entry,district,air_strips) or reserved(b,entry,district,air_strips): continue
@@ -288,5 +347,5 @@ func extend_groves(id,entry,source,district,layer,quality,air_strips,poses):
 	if not hedge.is_empty():
 		var node=Models.instances(entry.node,hedge_mesh,hedge)
 		node.set_meta(&"plant_group","hedge")
-		node.visibility_range_end=210.
+		node.visibility_range_end=detail_range(node,210.)
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

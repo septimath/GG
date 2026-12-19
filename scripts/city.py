@@ -211,6 +211,13 @@ for i in range(-32,32):
             if rng.random() < (0,.22,.43,.98)[kind]:
                 chunks[i,j][2].append([x,y,-rng.randint(4,17)])
 vegetation_filter()
+from district_layers import boundary, in_view, bake as bake_district
+from plant_clearance import exclude_conflicts
+area = boundary(project)
+nearby = {k: c for k, c in chunks.items() if in_view(area.bounds, k)}
+removed, scatter_removed = exclude_conflicts(nearby, area)
+print("Otradnoye trees excluded from geometry:", removed, "mapped,", scatter_removed, "procedural")
+mapped -= removed
 index={}
 with (OUT/'city.bin').open('wb') as out:
     for (i,j),data in sorted(chunks.items()):
@@ -220,7 +227,6 @@ with (OUT/'city.bin').open('wb') as out:
         index[f'{i},{j}']=[out.tell(),len(packed),len(raw)]
         out.write(packed)
 assert len(index)>1500 and mapped>0
-from district_layers import bake as bake_district
 layers=bake_district(OUT,chunks,project)
 (OUT/'index.json').write_text(json.dumps(dict(cells=index,rings=rings,scale=S,district=layers),separators=(',',':')))
 palette=['dce5df','9fcaaa','70b7cb','b0bcb7','f8faf6','fffdf5']

@@ -375,4 +375,6 @@ def bake(layer, cells, area, project, conflicts):
         match_buildings(layer, cells, data, avoid)
         streets(layer, cells, data, area, avoid)
         fences(layer, cells, data, area, avoid, conflicts)
+        from footways import bake as bake_footways
+        bake_footways(layer, cells, area, avoid, conflicts)
     return avoid

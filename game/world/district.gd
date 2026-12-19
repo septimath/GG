@@ -154,6 +154,16 @@ func populate(id,entry,data,layer:Dictionary={},streets=null):
 				var angle:=atan2(pose.basis.z.x,pose.basis.z.z)
 				for seat in row:
 					b.seat_line(pose*Vector3(seat.x,seat.y,seat.z),angle+seat.w)
+		# Visibility is measured from the centre of the MultiMesh. Keep
+		# long median strips in short sections so the near end never pops.
+		if key in ["flower_detail","otradnoye_flowers"]:
+			var poses:Array=groups[key]
+			for start in range(0,poses.size(),14):
+				var flowers=Models.instances(parent,props[key],poses.slice(start,start+14))
+				flowers.visibility_range_end=(44. if key=="flower_detail" else 105.)+flowers.get_aabb().size.length()*.5
+				flowers.visibility_range_end_margin=6.
+				flowers.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			continue
 		var node=Models.instances(parent,props[key],groups[key])
 		if key=="shelter_glass": node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visibility_range_end=240

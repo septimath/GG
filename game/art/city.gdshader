@@ -47,7 +47,13 @@ void fragment(){
 			rough=texture(grass_rough,t).r;
 			NORMAL_MAP=texture(grass_nor_gl,t).rgb;
 			NORMAL_MAP_DEPTH=.42;
-			col*=.65+texture(grass_diff,uv*.016).g*.68;
+			// World-space broad variation across tile seams. A second,
+			// rotated scale breaks the 6.45 m repeating patch at eye level.
+			vec2 swath=vec2(uv.x*.8+uv.y*.6,uv.y*.8-uv.x*.6);
+			float turf=texture(grass_diff,swath*.016).g;
+			float dry=smoothstep(.27,.64,turf+.26*texture(grass_rough,swath*.057).r);
+			col*=mix(vec3(.61,.79,.84),vec3(1.25,1.05,.83),dry);
+			if(season<.5) col*=vec3(.98,1.06,.91);
 		}
 		if(season>1.5 && season<3.5){
 			vec2 tile=uv*4.2;
@@ -83,7 +89,11 @@ void fragment(){
 		float wheel=abs(fract((UV.x+w*.5)/3.)-.5);
 		float tire=smoothstep(.14,.235,wheel)*(1.-smoothstep(.28,.41,wheel));
 		road*=1.-.17*tire*(1.-smoothstep(.03,.33,edge));
-		col=mix(road*vec3(.76,.84,.93),walk*.77,sidewalk);
+		float gutter=1.-smoothstep(.04,.71,abs(x-w*.5));
+		float grain=asphalt?texture(asphalt_diff,uv*.041).g:.28;
+		road*=.82+.43*grain;
+		road*=1.-gutter*(.13+.18*wetness);
+		col=mix(road*vec3(.79,.84,.89),walk*.77,sidewalk);
 		rough=asphalt ? texture(asphalt_rough,t).r : .76;
 		if(concrete) rough=mix(rough,texture(concrete_rough,uv*.28).r,sidewalk);
 		if(asphalt){
@@ -99,7 +109,8 @@ void fragment(){
 			stripe=min(abs(x-w*.5+.32),max(abs(x-1.53),step(.52,fract(UV.y*.127))));
 		}
 		float paint=(1.-smoothstep(.06-edge,.085+edge,stripe))*step(5.9,w);
-		col=mix(col,vec3(.82,.8,.72),paint*.87);
+		float wear=asphalt?texture(asphalt_rough,t*2.18).r:.74;
+		col=mix(col,vec3(.82,.8,.72),paint*(.51+.35*smoothstep(.2,.84,wear)));
 		cover=snow*mix(.35,.9,sidewalk);
 		snow_tint*=.91+.13*clamp(mix(road.g,walk.g,sidewalk)*2.5,0.,1.);
 	}else if(kind<2.5){
@@ -164,6 +175,16 @@ void fragment(){
 	}else{
 		cover=snow*max(0.,dot(NORMAL,VIEW_MATRIX[1].xyz));
 #include "res://art/fixture_light.gdshaderinc"
+#include "res://art/footways.gdshaderinc"
+		if(kind>40.5 && kind<41.5){
+			if(season<.5) col=mix(col,vec3(.69,.54,.60),.26*UV2.y);
+			if(season>1.5) col=mix(col,vec3(.34,.211,.076),.39);
+			if(season>2.5){
+				col=vec3(.19,.138,.086);
+				cover=max(cover,snow*.8);
+			}
+			rough=.76;
+		}
 		if(kind>7.5 && kind<8.5){
 			if(UV2.y>4.5){
 				// Kargopolskaya 9: sober square ceramic cladding. On the south
@@ -576,7 +597,8 @@ void fragment(){
 			vec2 cell=floor(UV);
 			vec2 local=fract(UV)-.5;
 			vec2 aa=clamp(fwidth(UV)*.66,vec2(.003),vec2(.26));
-			float seed=hash(cell+vec2(floor(pos.x*.029),floor(pos.z*.027)));
+			// Seed by complete bay. World-grid boundaries must not split a pane.
+			float seed=hash(cell+vec2(UV2.y*11.17,COLOR.g*7.));
 			bool ribbon=kind>26.5;
 			bool stairs=abs(UV2.y-5.)<.4 || abs(UV2.y-7.)<.4;
 			bool p44=abs(UV2.y-6.)<.4 || abs(UV2.y-8.)<.4;
@@ -600,9 +622,21 @@ void fragment(){
 			if(abs(UV2.y-3.)<.5){
 				vec2 brick=UV*vec2(12.,36.);
 				brick.x+=.5*mod(floor(brick.y),2.);
-				col*=.82+.18*inset(fract(brick)-.5,vec2(.48,.435),clamp(aa*10.,vec2(.036),vec2(.45)));
+				vec2 mortar=clamp(fwidth(brick)*.6,vec2(.02),vec2(.48));
+				float face=inset(fract(brick)-.5,vec2(.475,.439),mortar);
+				float relief=1.-smoothstep(.16,.48,mortar.y);
+				vec3 clay=col*(.79+.31*hash(floor(brick)));
+				col=mix(col,mix(vec3(.35,.321,.28),clay,face),relief);
 			}
-			if(concrete) col*=.84+.33*texture(concrete_diff,(pos.xy+pos.zy*vec2(.73,0.))*.165).g;
+			if(concrete){
+				vec2 finish=UV*vec2(ribbon?.29:.82,.77);
+				float aggregate=texture(concrete_diff,finish).g;
+				float drip=texture(concrete_rough,finish*vec2(3.05,.19)).r;
+				float joint=1.-smoothstep(.006,.11,.5-abs(local.y));
+				col*=(.82+.34*aggregate)*(1.-.12*joint*drip);
+				rough=clamp(.62+drip*.31,.66,.95);
+			}
+			if(!ribbon && !solid) col*=mix(.74,1.,smoothstep(0.,1.22,UV.y));
 			if(!solid){
 				vec2 p=local;
 				vec2 wh=vec2(.288,.239);
@@ -626,15 +660,21 @@ void fragment(){
 				float pane=inset(p,wh-(stairs?vec2(.01,.016):vec2(.021,.02)),aa);
 				if(!stairs) pane*=smoothstep(.005-aa.x,.017+aa.x,abs(p.x-.084));
 				if(!stairs && !ribbon) pane*=smoothstep(.005-aa.y,.014+aa.y,abs(p.y-.117));
-				float view_y=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).y;
-				vec3 glass=mix(vec3(.042,.079,.116),vec3(.29,.4,.48),smoothstep(-.21,.59,view_y+seed*.116));
-				glass*=.59+.44*seed;
+				vec3 ray=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).xyz;
+				float sky=smoothstep(-.05,.36,ray.y+seed*.07);
+				float fresnel=pow(1.-clamp(dot(VIEW,NORMAL),0.,1.),4.);
+				vec3 glass=mix(vec3(.032,.05,.062),vec3(.33,.46,.55),sky);
+				glass*=.55+.41*seed+.19*fresnel;
+				glass*=1.-.61*night;
+				// Reveal shadow under the lintel and along the recessed jambs.
+				vec2 recess=smoothstep(vec2(0.),vec2(.057),wh-abs(p+vec2(0.,.017)));
+				glass*=.65+.35*recess.x*recess.y;
 				if(seed>.78) glass=mix(glass,vec3(.64,.615,.54),.51*step(.131,abs(p.x)));
 				if(seed<.17) glass=mix(glass,vec3(.43,.522,.551),.56*step(p.y,.07));
 				col*=1.-.42*inset(p+vec2(0.,.019),wh+vec2(.023,.034),aa);
 				col=mix(col,ribbon && seed<.22?vec3(.16,.12,.096):vec3(.775,.775,.729),surround);
 				col=mix(col,glass,pane);
-				rough=mix(.783,.18,pane);
+				rough=mix(rough,.15+.072*seed,pane);
 				EMISSION=vec3(1.,.65,.355)*night*step(.721,seed)*pane*.76;
 			}
 		}else if(kind>11.5 && kind<12.5){
@@ -649,7 +689,7 @@ void fragment(){
 		}
 	}
 	if(kind<.5 && season>1.5 && season<2.5) col*=vec3(1.12,.93,.80);
-	if(kind<1.5 || (kind>9.5 && kind<10.5) || (kind>17.5 && kind<18.5)){
+	if(kind<1.5 || (kind>36.5 && kind<39.5) || (kind>9.5 && kind<10.5) || (kind>17.5 && kind<18.5)){
 		vec2 shade_uv=(uv+vec2(3136.,1216.))/4096.;
 		float ao=texture(shade_map,shade_uv).r;
 		vec2 gate=smoothstep(vec2(.0),vec2(.014),min(shade_uv,1.-shade_uv));

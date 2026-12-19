@@ -8,11 +8,13 @@ const MASK_RANGE=40.
 const OFF=Vector2i(99999,99999)
 var material=ShaderMaterial.new()
 var offsets:Array[Vector2i]=[]
+var active_offsets:Dictionary={}
 var patches={}
 var masks=[]
 var mask_origin=Vector2.INF
 var center=OFF
 var quality=0
+var season=-1
 var cursor=0
 var poses:Array[Transform3D]=[]
 var owners:Array[Vector3i]=[]
@@ -24,26 +26,51 @@ func _init():
 	custom_aabb=AABB(Vector3(-8200,45,-10800),Vector3(16400,325,21600))
 	hide()
 
-# Three little fans, not an alpha card. Each blade is just one tapered triangle.
+# Indexed clumps share one opaque material. The brighter tips and the bend
+# on the longest blades keep their shape when seen level with the pavement.
+func blade(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,lo:Color,hi:Color):
+	st.set_normal(Vector3.UP)
+	st.set_color(lo)
+	st.add_vertex(a)
+	st.add_vertex(b)
+	st.set_color(hi)
+	st.add_vertex(c)
+
 func tuft()->ArrayMesh:
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng=RandomNumberGenerator.new()
 	rng.seed=91551
-	for root in [Vector3.ZERO,Vector3(.136,0,.068),Vector3(-.09,0,.149)]:
-		for i in 6:
-			var u=Vector3.RIGHT.rotated(Vector3.UP,i*2.4+rng.randf_range(-.44,.44))
-			var base=root+u*rng.randf_range(.004,.059)-Vector3.UP*.021
-			var across=Vector3(-u.z,0,u.x)*rng.randf_range(.011,.022)
-			var tip=base+Vector3.UP*rng.randf_range(.142,.206)+u*rng.randf_range(.023,.095)
-			var tint=Color("547a31").lerp(Color("abb96a"),rng.randf())
-			if i==1 and root.z>.1: tint=Color("c6b373")
-			for v in [base-across,base+across,tip]:
-				st.set_normal(Vector3.UP)
-				st.set_color(tint if v==tip else Color("31441f"))
-				st.add_vertex(v)
+	for root in [Vector3.ZERO,Vector3(.143,0,.068),Vector3(-.104,0,.141)]:
+		for i in (5+quality):
+			var u:=Vector3.RIGHT.rotated(Vector3.UP,i*2.4+rng.randf_range(-.44,.44))
+			var base:Vector3=root+u*rng.randf_range(.004,.054)-Vector3.UP*.023
+			var across:=Vector3(-u.z,0,u.x)*rng.randf_range(.009,.018)
+			var tip:=base+Vector3.UP*rng.randf_range(.115,.208)+u*rng.randf_range(.023,.084)
+			var tint:=Color("547931").lerp(Color("abae65"),rng.randf())
+			var lo:=Color("32431e")
+			if i==0 and quality>=2:
+				var mid:=base.lerp(tip,.64)-u*.026
+				var edge:=across*.62
+				var green:=lo.lerp(tint,.56)
+				blade(st,base-across,base+across,mid-edge,lo,green)
+				blade(st,mid-edge,mid+edge,base+across,green,lo)
+				blade(st,mid-edge,mid+edge,tip+u*.027,green,tint)
+			else: blade(st,base-across,base+across,tip,lo,tint)
+	if quality>=2:
+		# A small five-petalled head. The vertex shader folds it below
+		# ground except in scattered groups during the flowering season.
+		var flower:=Vector3(.039,.174,-.022)
+		var cream:=Color(.89,.84,.64,.1)
+		var pollen:=Color(.93,.61,.14,.1)
+		var stem:=Color(.34,.41,.18,.1)
+		blade(st,Vector3(-.005,-.02,0),Vector3(.005,-.02,0),flower,stem,stem)
+		for i in 5:
+			var u:=Vector3.RIGHT.rotated(Vector3.UP,TAU*i/5.)
+			var rim:=flower+u*.027+Vector3.UP*.009
+			var side:=u.cross(Vector3.UP)*.011
+			blade(st,rim-side,rim+side,flower,cream,pollen)
 	material.shader=preload("res://art/lawn.gdshader")
-	# Keep the instance surface indexed on the Web compatibility renderer.
 	st.index()
 	st.set_material(material)
 	return st.commit()
@@ -53,13 +80,17 @@ func set_detail(level:int):
 	if not multimesh:
 		multimesh=MultiMesh.new()
 		multimesh.transform_format=MultiMesh.TRANSFORM_3D
-		multimesh.mesh=tuft()
+	multimesh.mesh=tuft()
+	season=-1
 	var r=2+quality
 	offsets.clear()
+	active_offsets.clear()
 	for i in range(-r,r+1):
 		for j in range(-r,r+1):
 			var key=Vector2i(i,j)
-			if key.length_squared()<=(r+1)*(r+1): offsets.append(key)
+			if key.length_squared()<=(r+1)*(r+1):
+				offsets.append(key)
+				active_offsets[key]=true
 	offsets.sort_custom(func(a,b):return a.length_squared()<b.length_squared())
 	multimesh.visible_instance_count=-1
 	multimesh.instance_count=offsets.size()*(4+quality)*(4+quality)
@@ -120,14 +151,17 @@ func plant(city,key:Vector2i)->Array[int]:
 	for i in range(-1,2):
 		for j in range(-1,2):
 			var id=cell+Vector2i(i,j)
-			if city.loaded.has(id): walls.append_array(city.loaded[id].wall_bins.get(bin,[]))
+			var entry=city.loaded.get(id)
+			if not entry: continue
+			var bin_walls=entry.wall_bins.get(bin)
+			if bin_walls: walls.append_array(bin_walls)
 	var steps=4+quality
 	for x in steps:
 		for z in steps:
 			var seed_=hash(key*steps+Vector2i(x,z))
 			var jitter=Vector2(seed_&255,(seed_>>8)&255)/256.
 			var p=origin+(Vector2(x,z)+jitter)*(TILE/steps)
-			if blocked(p,boxes,walls) or city.district.clearance(p) or city.OtradnoyeSouth.clearance(p): continue
+			if blocked(p,boxes,walls) or city.district.clearance(p) or city.OtradnoyeSouth.clearance(p) or city.Schools.clearance(p): continue
 			var angle=((seed_>>16)&255)*(TAU/256.)
 			var h=(.67+((seed_>>24)&255)*.0025)*(1.+.26*sin(.38*p.x+.45*p.y))
 			var frame=Basis(Vector3.UP,angle).scaled(Vector3(1,h,1))
@@ -155,9 +189,14 @@ func retire(id:Vector2i):
 
 func follow(city,eye:Vector3,enabled:bool):
 	if not enabled or city.quality==0:
-		hide()
+		if visible: hide()
 		return
 	if quality!=city.quality: set_detail(city.quality)
+	var current=city.leaves.get_shader_parameter(&"season")
+	if current==null: current=1
+	if current!=season:
+		season=current
+		material.set_shader_parameter(&"season",float(season))
 	var p=Vector2(eye.x,eye.z)
 	var key=Vector2i((p/TILE).floor())
 	if key==center and cursor==offsets.size():
@@ -169,7 +208,9 @@ func follow(city,eye:Vector3,enabled:bool):
 		cursor=0
 		if mask_origin.distance_squared_to(p)>10.*10.: collect(city,p)
 		for id in patches.keys():
-			if not offsets.has(id-center): retire(id)
+			# Preserve distance-sorted planting, with constant-time retirement
+			# membership even on diagonal steps or jumps across the map.
+			if not active_offsets.has(id-center): retire(id)
 	while cursor<offsets.size():
 		var id=center+offsets[cursor]
 		cursor+=1

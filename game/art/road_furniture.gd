@@ -9,7 +9,9 @@ const PEARL = Color("f5f4e9")
 const RED = Color("d93237")
 
 static func crossing(f, x, h):
-	f.box(x,h,.075,.98,.98,.095,Color("d7ed33"))
+	f.box(x,h,.075,.98,.98,.095,STEEL)
+	f.panel(x,h,.126,.961,.961,Color("d7ed33"))
+	f.panel(x,h,.129,.856,.856,PEARL)
 	f.panel(x,h,.132,.807,.807,BLUE)
 	f.b.tint = PEARL
 	f.b.tri(f.at(x-.368,h-.303,.142),f.at(x,h+.337,.142),f.at(x+.368,h-.303,.142))
@@ -23,10 +25,29 @@ static func crossing(f, x, h):
 		f.panel(x+k*.103,h-.239,.168,.063,.051,BLACK)
 
 static func head(f, x, y, group):
-	f.box(x,y,.053,.46,1.38,.28,BLACK)
+	f.box(x,y,.053,.431,1.325,.28,BLACK)
+	f.panel(x,y,.194,.477,1.374,Color("465158"))
+	f.panel(x,y,.198,.459,1.356,BLACK)
 	for i in 3:
 		var h: float = y + .424*(1-i)
-		f.box(x,h+.178,.285,.383,.035,.235,BLACK)
+		# Curved brow with cropped sides. The shared lamp shader retains
+		# the intersection's actual phase and a round lens in each cell.
+		var last:Vector3 = f.right*-.185
+		var center:Vector3 = f.at(x,h,.199)
+		var back:Vector3 = f.normal
+		var a := center+last
+		var front := a+back*.061
+		f.b.kind = Vector2(4,0)
+		f.b.tint = BLACK
+		for k in range(1,7):
+			var angle := PI*k/6.
+			var radial:Vector3 = f.right*(-.185*cos(angle))+Vector3.UP*(.185*sin(angle))
+			var q := center+radial
+			var tip := q+back*(.061+.142*sin(angle))
+			f.b.quad(a,q,tip,front,(radial+last).normalized())
+			last=radial
+			front=tip
+			a=q
 		f.panel(x,h,.203,.34,.34,[Color("ff2936"),Color("ffb620"),Color("13f292")][i],11,float(group*3+i))
 
 static func placard(f, kind):
@@ -70,7 +91,8 @@ static func build(key: String, mat):
 	var overhead := key.contains("arm")
 	var z := key.contains("zebra")
 	var h := 6.31 if overhead else (4.67 if controlled else 3.19)
-	f.box(0,h*.5,0,.125,h,.125,STEEL)
+	f.tube(Vector3.ZERO,Vector3.UP*h,.068,STEEL)
+	f.box(0,.049,0,.31,.098,.31,Color("585f63"))
 	f.box(0,.295,0,.198,.59,.198,BLACK)
 	for i in 3: f.box(0,.114+i*.157,0,.204,.075,.204,PEARL)
 	if z: crossing(f,0.,2.638)
@@ -80,6 +102,8 @@ static func build(key: String, mat):
 		if overhead:
 			f.box(-2.334,h-.06,0,4.81,.15,.14,STEEL)
 			f.tube(Vector3(0,h-1.21,0),Vector3(-1.62,h,0),.055,STEEL)
+			for x in [-1.62,-4.59]:
+				f.box(x,h-.072,0,.147,.198,.167,Color("58656d"))
 			head(f,-4.59,h-.72,group)
 			if z: crossing(f,-2.74,h-.56)
 	return b.mesh(mat)
