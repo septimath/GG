@@ -752,6 +752,7 @@ func building(b,entry,poly,distant=false,seam:Dictionary={},paint_key:String="")
 		cursor+=int(count)
 		rings.append(ring)
 		if khach18a: Khachaturyana18A.paving(b,ring,region,distant)
+		if yakushkina7: Yakushkina7.apron(b,ring,region,distant)
 		if h==0: continue
 		b.tint=tint
 		b.kind=Vector2(2,seed_%15)

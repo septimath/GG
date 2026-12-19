@@ -55,3 +55,56 @@ static func glass(f,w:float,distant:bool):
 		if distant:continue
 		f.panel(u-s*.05,2.362,.064,s*.092,.356,GLAZING.lightened(.10),6)
 	f.box(x,2.694,.078,s+.20,.096,.146,WHITE.darkened(.14))
+
+# At №7 the paved apron joins an existing narrow path, not Yakushkina Drive.
+# Three vertices of the mapped footway (city.bin); the ground-level 2022
+# camera is over the missing asphalt, while the 2025 street camera sees lawn.
+const WALK_LINE=[Vector2(-541.9,1034.4),Vector2(-529.5,1012.3),Vector2(-508.8,973.5)]
+const ASPHALT=Color("8a8882")
+const NORTH_RETURN=4.2 # Only the visible corner; not the hidden service yard.
+
+static func apron(b,ring:PackedVector2Array,region,distant:bool):
+	var o:Vector2=(ring[0]+ring[1])*.5
+	var u:Vector2=ring[0].direction_to(ring[1])
+	var n:=Vector2(-u.y,u.x)
+	var hw:=ring[0].distance_to(ring[1])*.5
+	# Split at the mapped T junction, since the sidewalk bends slightly here.
+	var sections=[-hw,(WALK_LINE[1]-o).dot(u),hw,hw+NORTH_RETURN]
+	var masks=b.paving
+	b.paving=null
+	for k in range(3):
+		var lo:float=sections[k]
+		var hi:float=sections[k+1]
+		var start:=0. if k<2 else -5.5
+		var z0:=path_offset(o,u,n,lo,k)
+		var z1:=path_offset(o,u,n,hi,k)
+		# Mask the overlap all the way to the path center: the difference
+		# due to the bend is still within its already paved 1.9 m width.
+		if masks!=null:
+			var end:=maxf(z0,z1)
+			masks.append([o+u*(lo+hi)*.5+n*(start+end)*.5,
+				Vector2(hi-lo,end-start)*.5,-u.angle()])
+		var nx:=maxi(1,ceili((hi-lo)/(4.5 if distant else 2.35)))
+		var nz:=maxi(1,ceili((maxf(z0,z1)-start)/(4.5 if distant else 2.35)))
+		b.kind=Vector2(1,4)
+		b.tint=ASPHALT
+		for i in nx:
+			var t:=float(i)/nx
+			var tt:=float(i+1)/nx
+			var a:=o+u*lerpf(lo,hi,t)
+			var d:=o+u*lerpf(lo,hi,tt)
+			var za:=lerpf(z0,z1,t)
+			var zd:=lerpf(z0,z1,tt)
+			for j in nz:
+				var f:=float(j)/nz
+				var g:=float(j+1)/nz
+				b.quad(region.point(a+n*lerpf(start,za,f),.048),region.point(d+n*lerpf(start,zd,f),.048),
+					region.point(d+n*lerpf(start,zd,g),.048),region.point(a+n*lerpf(start,za,g),.048),
+					Vector3.UP,Vector2(.46,0),Vector2(.46,1))
+	b.paving=masks
+
+static func path_offset(o:Vector2,u:Vector2,n:Vector2,x:float,k:int)->float:
+	var seg:=mini(k,1)
+	var a:Vector2=WALK_LINE[seg]-o
+	var d:Vector2=WALK_LINE[seg+1]-WALK_LINE[seg]
+	return (a+d*((x-a.dot(u))/d.dot(u))).dot(n)
