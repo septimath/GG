@@ -134,7 +134,7 @@ def write_review_queue(rows, target):
     """Group footprint candidates into blocks for a manual panorama pass."""
     groups = defaultdict(list)
     for row in rows:
-        groups[row["cell"]].append(row)
+        groups[row["survey_cell"]].append(row)
     blocks = []
     for cell, local in sorted(groups.items(), key=lambda item: tuple(map(int, item[0].split(",")))):
         statuses = Counter(row["survey_status"] for row in local)
@@ -204,7 +204,8 @@ def main():
                      if m.get("street") and m.get("number")]
             rows[ident] = {
                 "render_footprint_id": hashlib.sha256(repr(ident).encode()).hexdigest()[:16],
-                "cell": key, "latitude": f"{lat:.6f}", "longitude": f"{lon:.6f}",
+                "cell": key, "survey_cell": f"{math.floor(cx/256)},{math.floor(cz/256)}",
+                "latitude": f"{lat:.6f}", "longitude": f"{lon:.6f}",
                 "map_outline_area_m2": round(outline_area(root), 1),
                 "mesh_height_m": height, "records": 1,
                 "low_rise_geometry_candidate": 2.35 <= height <= 7.4 and lower <= .01 and len(rings) == 1,
