@@ -1,5 +1,6 @@
 extends RefCounted
 ## The independently mapped №10, not the green hall opposite at №7.
+const Forecourt=preload("res://world/yakushkina_forecourt.gd")
 const F=preload("res://world/street_frame.gd")
 const CELL=Vector2i(-2,4)
 const RING=[-448.7,1058.6,-433.3,1031.8,-469.8,1011.0,-485.3,1037.8]
@@ -28,6 +29,7 @@ static func build(b,entry:Dictionary,ring:PackedVector2Array,p,region,key:String
 	var ground:float=region.altitude(Vector2(-459.275,1034.8))
 	var finish:=Color(edits.get(key,SILVER))
 	entry.walls.append([[ring],key,finish,H])
+	Forecourt.new(b,region,ring,distant).build(ring[3].distance_to(ring[0]))
 	for i in 4:
 		var a:=ring[i]
 		var d:=ring[(i+1)%4]
@@ -50,7 +52,7 @@ static func build(b,entry:Dictionary,ring:PackedVector2Array,p,region,key:String
 			for y in [.96,2.18,3.16]:
 				f.panel(0.,float(y),.013,w-.06,.021,paint.darkened(.13))
 		match i:
-			2: public(f,w,distant)
+			2: public(f,w,distant,region)
 			3:
 				f.panel(-w*.092,1.587,.039,3.01,3.13,paint.lightened(.075))
 				f.panel(-w*.092,1.60,.049,2.72,3.02,paint.lightened(.108))
@@ -73,25 +75,30 @@ static func build(b,entry:Dictionary,ring:PackedVector2Array,p,region,key:String
 		b.tri(Vector3(a.x,ground+H,a.y),Vector3(d.x,ground+H,d.y),Vector3(e.x,ground+H,e.y))
 	return true
 
-static func public(f,w:float,distant:bool):
+static func public(f,w:float,distant:bool,region):
 	var x:=w*.255
 	var entry_w:=5.35
-	f.panel(x,1.696,.050,entry_w,3.121,RECESS)
-	f.panel(x,1.550,.067,entry_w-.62,2.752,GLAZING.darkened(.15),6)
+	# Centre of this sloped footprint is 0.64 m above the west doorway.
+	# Keep the surveyed roof fixed but place steps, sill and rail feet at
+	# local grade. Stretch the jambs/door lights upward to the old head.
+	var toe:Vector3=f.at(x,0.,1.69)
+	var grade:float=region.altitude(Vector2(toe.x,toe.z))-f.origin.y
+	f.panel(x,1.696+grade*.5,.050,entry_w,3.121-grade,RECESS)
+	f.panel(x,1.550+grade*.5,.067,entry_w-.62,2.752-grade,GLAZING.darkened(.15),6)
 	f.box(x,3.574,.781,entry_w+.58,.813,1.62,GREEN)
 	f.box(x,3.148,.772,entry_w+.34,.106,1.58,METAL)
 	for side in [-1.,1.]:
 		var x0:float=x+side*(entry_w*.50-.045)
-		f.box(x0,1.72,.77,.232,2.87,1.56,WHITE)
+		f.box(x0,1.72+grade*.5,.77,.232,2.87-grade,1.56,WHITE)
 	for at_ in [-.345,-.096,.148,.356]:
-		f.panel(x+float(at_)*(entry_w-.62),1.556,.084,.085,2.75,METAL)
+		f.panel(x+float(at_)*(entry_w-.62),1.556+grade*.5,.084,.085,2.75-grade,METAL)
 	f.panel(x,2.508,.092,entry_w-.62,.073,METAL)
 	if not distant:
 		for i in 14:
 			var x0:=x-entry_w*.423+float(i)*.307
-			f.bar(x0,.58,x0+.293,.91,.092,.074,WHITE)
+			f.bar(x0,.58+grade,x0+.293,.91+grade,.092,.074,WHITE)
 		for of_ in [-.21,.155]:
-			f.panel(x+float(of_),1.369,.110,.061,.31,WHITE)
+			f.panel(x+float(of_),1.369+grade,.110,.061,.31,WHITE)
 	var nor:=x-entry_w*.372
 	var sign_front:=1.608
 	brand(f,nor,3.591,sign_front,.315,distant)
@@ -107,7 +114,8 @@ static func public(f,w:float,distant:bool):
 		f.panel(win_x,1.631,.043,2.63,2.29,METAL)
 		f.panel(win_x,1.631,.055,2.50,2.15,GLAZING,6)
 		if not distant:f.panel(win_x,1.632,.072,.062,2.17,METAL)
-	steps(f,x,entry_w,distant)
+	var stair_frame=F.new(f.b,f.origin+Vector3.UP*grade,f.yaw)
+	steps(stair_frame,x,entry_w,distant)
 
 static func brand(f,x:float,y:float,z:float,r:float,distant:bool):
 	f.disc(x,y,z,r,WHITE,13 if distant else 22)

@@ -369,6 +369,8 @@ func crossing(b,_parent,solids):
 			for h in [.32,.94]: b.box(p+Vector3.UP*h,Vector3(2,.06,.06),METAL,.249)
 
 func clearance(q):
+	# Procedural trunk on the paved west approach of Yakushkina 10 lies in the adjacent tile.
+	if q==Vector2(-477.,1019.): return true
 	if DekSport.clear(q) or SannikovaPlay.clear(q): return true
 	if q.distance_squared_to(DekCourts.ISLAND)<13.: return true
 	# The synthetic tree at this single point hides the photographed gate.
