@@ -1,17 +1,65 @@
-name: Otradnoye street review
+name: Otradnoye tile and rendering checks
 on:
   push:
     branches: ['review/otradnoye']
 permissions:
   contents: read
 jobs:
-  streets:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/Moscow.osm.pbf
+            build/planetiler.jar
+            build/moscow.mbtiles
+            data/sources
+            site/world/dem
+          key: earthwalk-svao-v1-${{ hashFiles('scripts/build.sh', 'scripts/pack_world.py') }}
+      - name: Build regional package
+        run: bash scripts/build.sh
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install playwright==1.58.0 psutil
-      - run: python scripts/street_review.py https://septimath.github.io/GG/ --revision a03a6cd09ec3a43f91b18639abff0ef4ffd691e6 --preview --sample
+      - uses: actions/cache@v4
+        with:
+          path: build/godot
+          key: godot-linux-${{ hashFiles('scripts/godot.sha512') }}
+      - name: Compile regional cells and install Godot 4.8
+        run: |
+          python -m pip install -r scripts/godot-requirements.txt playwright==1.58.0
+          python scripts/city.py
+          bash scripts/install_godot.sh
+      - name: Inspect tiles and render a Web build
+        run: |
+          set -euo pipefail
+          python scripts/verify_footways.py
+          python scripts/otradnoye_audit.py
+          godot="$PWD/build/godot/godot"
+          "$godot" --headless --path game --import > build/import.log 2>&1
+          if grep -E -A4 "ERROR:" build/import.log; then exit 1; fi
+          for test in housing_detail plant_mesh street_assets flower_beds; do
+            if [ -e "scripts/verify_$test.gd" ]; then
+              timeout 130 "$godot" --headless --path game --script "$PWD/scripts/verify_$test.gd" 2>&1 | tee build/$test.log
+              if grep -q "ERROR:" build/$test.log; then exit 1; fi
+            fi
+          done
+          mkdir -p build/preview
+          "$godot" --headless --path game --export-release Web "$PWD/site/ew-$GITHUB_SHA.html" >build/export.log 2>&1 || { tail -80 build/export.log; exit 1; }
+          python scripts/web_shell.py "ew-$GITHUB_SHA"
+          mv site build/preview/GG
+          python -m pip install psutil
+          python -m http.server 8117 --bind 127.0.0.1 --directory build/preview >/dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          python scripts/street_review.py http://127.0.0.1:8117/GG/ --revision "$GITHUB_SHA" --preview --routes metro korsakova kargopolskaya severnygreen

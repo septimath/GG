@@ -2,6 +2,7 @@ extends RefCounted
 ## Address-specific treatments are deliberately separate from the fallback
 ## apartment kit. All original collision polygons and paint keys survive.
 const F = preload("res://world/street_frame.gd")
+const Housing = preload("res://world/housing_detail.gd")
 const Batch = preload("res://world/batch.gd")
 const STEEL = Color("86959d")
 const MILK = Color("e5e6e1")
@@ -17,6 +18,7 @@ const OTR = 153269022
 const DEK = 27503490
 const RIBBONS = [SEV,OTR,1212393299]
 var city
+var on_housing:Callable # Optional census of built elevations for headless audits.
 
 func _init(owner):
 	city = owner
@@ -29,8 +31,8 @@ static func lookup(entry, key, xy):
 static func shade(m,original):
 	var colors={"white":"d4d4cd","lightgrey":"c7cbd1","grey":"a4a7a7","brown":"a97761","beige":"d6c7ae","yellow":"dbc485","red":"ad6654","green":"6b9374","blue":"6791af","orange":"ce8459"}
 	var code:String=m.get("colour","").get_slice(";",0).to_lower()
-	if m.get("material","")=="brick": original=Color("bd9279")
 	if m.kind=="apartments": original=[Color("c6c9c7"),Color("d6cfc2"),Color("c5c4bf"),Color("d5d7d4")][int(m.osm)%4]
+	if m.get("material","")=="brick" or Housing.address(m) in [Housing.BRICK,Housing.BAY]: original=Color("bd9279")
 	return Color.from_string(colors.get(code,code),original) if code!="" else original
 
 func kit(entry,key,frame,x,y,z):
@@ -91,13 +93,22 @@ func frontage(entry,b,m,i,a,d,normal,ring,base,h,tint,refined,distant:=false):
 	var plinth:Color=BRICK if osm==OTR or osm==DEK else tint.darkened(.39)
 	if residential:
 		var bottom:float=a.y-base
-		var style:=int(osm%3)
+		var style:=3 if m.get("material")=="brick" else int(osm%3)
+		var family:=Housing.NONE
+		if main_wall and osm not in RIBBONS and osm!=KH and city.lowrise.limits.has_point(mid) and Geometry2D.is_point_in_polygon(mid,city.lowrise.outline):
+			family=Housing.choose(id,m.get("material",""),levels,pitch)
+			if family!=Housing.NONE: style=Housing.STYLE[family]
 		var finish=Color("d7d8d6") if street else tint
-		b.kind=Vector2(26,4 if w<13. else (3 if m.get("material")=="brick" else style))
+		b.kind=Vector2(26,4 if w<13. else style)
 		b.tint=finish
 		var up:Vector3=Vector3.UP*(h-bottom)
 		b.quad(a,d,d+up,a+up,normal,Vector2(0,bottom/pitch),Vector2(bays,levels))
 		face.panel(0,bottom*.5+.354,.047,w,.708-bottom,plinth)
+		var ac_depth:=1.112 if full else .095
+		if family!=Housing.NONE:
+			ac_depth=Housing.draw(face,fine,family,w,bays,pitch,levels,tint,
+					m.get("doors",[]),i,signf(face.right.dot(d-a)),distant)
+			if on_housing.is_valid(): on_housing.call(osm,family,Housing.address(id)!=Housing.NONE)
 		if distant: return true
 		face.box(0,h-.044,0,w,.247,.325,tint.lightened(.124))
 		if main_wall:
@@ -108,7 +119,7 @@ func frontage(entry,b,m,i,a,d,normal,ring,base,h,tint,refined,distant:=false):
 				var sections:=maxi(2,roundi(w/8.5))
 				for j in sections:
 					loggia(face,w*((j+.5)/sections-.5),w/sections-.094,h,pitch,levels,MILK)
-			else:
+			elif family==Housing.NONE:
 				var rhythm:=5 if levels<=12 else 4
 				for j in range(1+osm%2,bays-1,rhythm):
 					loggia(face,-w*.5+(j+.5)*step,step*.975,h,pitch,levels,tint.lightened(.065))
@@ -117,7 +128,7 @@ func frontage(entry,b,m,i,a,d,normal,ring,base,h,tint,refined,distant:=false):
 				for level in range(1,levels,5):
 					fine.box(-w*.5+.296,level*pitch,.151,.182,.078,.182,DARK)
 				for j in range(2,levels,4):
-					kit(entry,"compressor",fine,step*(.946-bays*.5),j*pitch+.695,1.112 if full else .095)
+					kit(entry,"compressor",fine,step*(.946-bays*.5),j*pitch+.695,ac_depth)
 	if distant: return false
 	var has_door:=false
 	for door in m.get("doors",[]):

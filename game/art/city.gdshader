@@ -164,6 +164,7 @@ void fragment(){
 	}else{
 		cover=snow*max(0.,dot(NORMAL,VIEW_MATRIX[1].xyz));
 #include "res://art/fixture_light.gdshaderinc"
+#include "res://art/footways.gdshaderinc"
 		if(kind>7.5 && kind<8.5){
 			if(UV2.y>4.5){
 				// Kargopolskaya 9: sober square ceramic cladding. On the south
@@ -649,7 +650,7 @@ void fragment(){
 		}
 	}
 	if(kind<.5 && season>1.5 && season<2.5) col*=vec3(1.12,.93,.80);
-	if(kind<1.5 || (kind>9.5 && kind<10.5) || (kind>17.5 && kind<18.5)){
+	if(kind<1.5 || (kind>36.5 && kind<39.5) || (kind>9.5 && kind<10.5) || (kind>17.5 && kind<18.5)){
 		vec2 shade_uv=(uv+vec2(3136.,1216.))/4096.;
 		float ao=texture(shade_map,shade_uv).r;
 		vec2 gate=smoothstep(vec2(.0),vec2(.014),min(shade_uv,1.-shade_uv));
