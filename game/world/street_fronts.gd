@@ -2,6 +2,7 @@ extends RefCounted
 ## Address-specific treatments are deliberately separate from the fallback
 ## apartment kit. All original collision polygons and paint keys survive.
 const F = preload("res://world/street_frame.gd")
+const SevernyTowers = preload("res://world/severny_towers.gd")
 const Housing = preload("res://world/housing_detail.gd")
 const Batch = preload("res://world/batch.gd")
 const STEEL = Color("86959d")
@@ -92,6 +93,13 @@ func frontage(entry,b,m,i,a,d,normal,ring,base,h,tint,refined,distant:=false):
 	var full:bool=osm in RIBBONS and w>23. and (osm!=OTR or n.z>.3) and (osm!=1212393299 or n.x>.3)
 	var plinth:Color=BRICK if osm==OTR or osm==DEK else tint.darkened(.39)
 	var family:int=Housing.NONE
+	if residential and osm in SevernyTowers.OSM:
+		var tower:int=SevernyTowers.street_face(osm,n,w)
+		if tower!=0:
+			var grade:float=city.region.altitude(mid)-base
+			SevernyTowers.draw(face,fine,tower,w,h,a.y-base,grade,levels,tint,tint!=shade(m,Color.WHITE),distant)
+			if on_housing.is_valid(): on_housing.call(osm,Housing.TOWER,true)
+			return true
 	if residential:
 		var bottom:float=a.y-base
 		var style:=3 if m.get("material")=="brick" else int(osm%3)
