@@ -21,129 +21,16 @@ const Person=preload("res://art/person.gd")
 static func human(_mat,color,walking=false,variant=0):
 	return Person.new().build(color,variant,not walking)
 
-# Crossed tapers stay visible edge-on. Reuse the bark material through the
-# winter rather than attaching twig silhouettes to the leaf cards.
-static func taper(b,a,d,r,t,col):
-	var axis=a.direction_to(d)
-	var u=axis.cross(Vector3.RIGHT if absf(axis.x)<.91 else Vector3.FORWARD).normalized()
-	var v=u.cross(axis)
-	b.kind=Vector2(4,0)
-	b.tint=col
-	b.quad(a-u*r,a+u*r,d+u*t,d-u*t,v)
-	b.quad(a-v*r,a+v*r,d+v*t,d-v*t,u)
-
-static func branchlets(b,start,tip,out,wood,seed_):
-	for i in 3:
-		var side=1. if i%2==0 else -1.
-		var base=start.lerp(tip,.18+i*.26)
-		var axis=out.rotated(Vector3.UP,side*(.72+.31*sin(seed_+i)))
-		var end=base+axis*(.098-.014*i)+Vector3.UP*(.066+.026*i)
-		var bend=base.lerp(end,.52)+out*.017
-		taper(b,base,bend,.0034,.002,wood)
-		taper(b,bend,end,.002,.00042,wood)
-		taper(b,bend,end-axis*.052+Vector3.UP*.047-out*.029,.0013,.00031,wood)
+const Plants=preload("res://art/plant_mesh.gd")
 
 static func tree(mat,variant,far=false):
-	var b=Batch.new()
-	var rng=RandomNumberGenerator.new()
-	rng.seed=234+variant
-	var wood=Color("68503d") if variant!=1 else Color("c3bead")
-	if far: taper(b,Vector3.ZERO,Vector3.UP*.68,.016,.005,wood)
-	else:
-		limb(b,Vector3.ZERO,Vector3.UP*.48,.018,.009,wood)
-		limb(b,Vector3.UP*.48,Vector3(.018,.75,0),.009,.003,wood)
-	var leaf=[Color("627a36"),Color("7d903c"),Color("43633c")][variant]
-	# Crossed, inclined sprays use a masked texture with mipmaps. No alpha sorting.
-	if variant<2:
-		# Deciduous silhouette survives winter, including the distant LOD.
-		for j in (5 if far else 8):
-			var a=j*2.399+variant*.4
-			var h=.24+j*.047
-			var out=Vector3(cos(a),0,sin(a))
-			var fork=Vector3.UP*(h+.13)+out*(.08 if variant==1 else .13)
-			var tip=fork+out*.071+Vector3.UP*.13
-			if far:
-				var wing=Vector3(-out.z,0,out.x)
-				b.tint=wood
-				b.kind=Vector2(4,0)
-				var root=Vector3.UP*h
-				b.quad(root-wing*.011,root+wing*.011,tip+wing*.001,tip-wing*.001,out)
-			else:
-				limb(b,Vector3.UP*h,fork,.008-j*.00047,.0037,wood)
-				taper(b,fork,tip,.0043,.0011,wood)
-				branchlets(b,fork,tip,out,wood,j+variant)
-				var top=tip+Vector3.UP*(.053+.051*absf(sin(a)))+out*.022
-				taper(b,tip,top,.0015,.00039,wood)
-				taper(b,tip,top-out*.063,.0011,.00028,wood)
-	if not far:
-		for j in 5:
-			var d=Vector3.RIGHT.rotated(Vector3.UP,j*TAU/5.+.02)
-			taper(b,d*.006+Vector3.UP*.067,d*.038-Vector3.UP*.004,.012,.004,wood.darkened(.22))
-	var amount=2 if far else 8
-	for j in amount:
-		var a=j*2.4+rng.randf_range(-.22,.22)
-		var r=.143 if j<6 else .04
-		if variant==1: r*=.58
-		var p=Vector3(cos(a)*r,.43+j*.058,sin(a)*r)
-		var size=Vector2(.245,.265)*rng.randf_range(.78,1.19)
-		if variant==1: size*=Vector2(.74,1.22)
-		if far:
-			p=Vector3(0,.64,0)
-			size=Vector2(.26 if variant==1 else .38,.434)
-		elif j<6:
-			var start=Vector3(0,.23+j*.036,0)
-			var mid=start.lerp(p,.53)+Vector3(cos(a)*.045,0,sin(a)*.045)
-			b.tint=wood.darkened(.2)
-			b.kind=Vector2(4,0)
-			var side=Vector3(-sin(a),0,cos(a))*.012
-			b.quad(start-side,start+side,mid+side*.6,mid-side*.6,Vector3.UP)
-			b.quad(mid-side*.6,mid+side*.6,p+side*.2,p-side*.2,Vector3.UP)
-		b.kind=Vector2(7,variant)
-		b.tint=leaf.darkened(.23-j*.029)
-		for i in (1 if far else 2):
-			var angle=a+i*1.56
-			var x=Vector3(cos(angle),0,sin(angle))*size.x
-			var y=Vector3.UP.rotated(x.normalized(),.31 if i==0 else -.62)*size.y
-			b.quad(p-x+y,p+x+y,p+x-y,p-x-y,x.cross(y).normalized())
-	return b.mesh(mat)
+	return Plants.tree(mat,variant,far)
 
-# Lightweight infill: 6 canopy planes and just four permanent, low-poly
-# branches. Shares the seasonal material with original trees.
 static func infill_tree(mat,variant):
-	var b=Batch.new()
-	var wood=Color("706052") if variant==0 else Color("b7b2a1")
-	var foliage=Color("677d4a") if variant==0 else Color("6f874c")
-	limb(b,Vector3.ZERO,Vector3.UP*.52,.017,.008,wood)
-	taper(b,Vector3.UP*.52,Vector3(.016,.93,0),.008,.001,wood)
-	for i in 4:
-		var d=Vector3.RIGHT.rotated(Vector3.UP,TAU*i/4.+.32)
-		var a=Vector3.UP*(.25+.054*i)
-		var e=Vector3.UP*(.64+.034*i)+d*.18
-		var elbow=a.lerp(e,.48)+d*.034
-		taper(b,a,elbow,.009,.006,wood)
-		taper(b,elbow,e,.006,.0026,wood)
-		branchlets(b,elbow,e,d,wood,i)
-	for i in 6:
-		var u=Vector3.RIGHT.rotated(Vector3.UP,i*2.4)
-		var p=Vector3.UP*(.56+i*.052)+u*(.1 if i<4 else .029)
-		var right=u*(.244 if variant==0 else .208)
-		var up=Vector3.UP.rotated(u,(-1 if i%2==0 else 1)*.4)*(.19+.009*i)
-		b.kind=Vector2(7,variant)
-		b.tint=foliage.darkened(.16-.024*i)
-		b.quad(p-right+up,p+right+up,p+right-up,p-right-up,right.cross(up).normalized())
-	return b.mesh(mat)
+	return Plants.tree(mat,variant,false,true)
 
 static func infill_shrub(mat):
-	var b=Batch.new()
-	for i in 4:
-		var d=Vector3.RIGHT.rotated(Vector3.UP,i*2.39)
-		var p=Vector3.UP*.49+d*.17
-		var right=d*.50
-		var up=Vector3.UP.rotated(d,.45)*.49
-		b.kind=Vector2(7,2 if i==3 else 0)
-		b.tint=Color("6b8447").darkened(.083*i)
-		b.quad(p-right+up,p+right+up,p+right-up,p-right-up,right.cross(up).normalized())
-	return b.mesh(mat)
+	return Plants.shrub(mat)
 
 static func lamp(mat):
 	var b=Batch.new()
@@ -164,6 +51,11 @@ static func instances(parent,model,poses):
 	if model and model.get_surface_count(): Batch.preserve_shadow_sides(node,model.surface_get_material(0))
 	# The headless dummy renderer returns identity transforms on readback.
 	if Engine.has_meta(&"ew_census"): node.set_meta(&"source_poses",poses)
+	# Keep the same CPU transforms only on full cells with close foliage.
+	# No buffer readbacks from the WebGL driver during a walk.
+	if model and model.has_meta(&"sprig_profile"):
+		if not parent.has_meta(&"sprig_groups"): parent.set_meta(&"sprig_groups",[])
+		parent.get_meta(&"sprig_groups").append([m,poses,model.get_meta(&"sprig_profile")])
 	parent.add_child(node)
 	return node
 
@@ -276,52 +168,8 @@ static func bus(_mat):
 	material.set_shader_parameter(&"size_xz",Vector2(1.27,5.33))
 	return b.mesh(material)
 
-# One surface for the second line of trees. Bent taper, six unlocked
-# branch forks, inner sprays and a windward crown. Small branches stay in winter.
 static func avenue_tree(mat):
-	var b=Batch.new()
-	var wood=Color("776456")
-	var leaf=Color("598042")
-	var elbow=Vector3(.012,.32,-.015)
-	var trunk=Vector3(-.018,.61,.009)
-	limb(b,Vector3(0,-.012,0),elbow,.019,.012,wood)
-	taper(b,elbow,trunk,.012,.006,wood)
-	taper(b,trunk,Vector3(.021,.923,.016),.006,.001,wood)
-	for i in 7:
-		var d=Vector3.RIGHT.rotated(Vector3.UP,2.4*i)
-		var base=elbow.lerp(trunk,i*.132)
-		var fork=base+d*(.105+.026*sin(i*4.1))+Vector3.UP*(.096+.012*i)
-		var tip=fork+d*(.095-.009*i)+Vector3.UP*(.132+.03*sin(i))
-		taper(b,base,fork,.007,.004,wood)
-		taper(b,fork,tip,.004,.001,wood)
-		taper(b,fork,tip-d.rotated(Vector3.UP,.72)*.102+Vector3.UP*.049,.0036,.0006,wood)
-		var center=tip-d*.073
-		for side in 2:
-			var x=d.rotated(Vector3.UP,.58+side*1.46)*(.18+.031*cos(i))
-			var y=Vector3.UP.rotated(x.normalized(),.53-side*.81)*(.189+.021*i/7.)
-			b.kind=Vector2(7,1)
-			b.tint=leaf.darkened(.20-.041*i)
-			b.quad(center-x+y,center+x+y,center+x-y,center-x-y,x.cross(y).normalized())
-	return b.mesh(mat)
+	return Plants.tree(mat,Plants.LINDEN,false,true,true)
 
 static func hedge(mat):
-	var b=Batch.new()
-	# Sloping shoulders, shaded base and a broken, clipped top.
-	for side in [-1.,1.]:
-		var a=Vector3(-.504,.04,.38*side)
-		var d=Vector3(-.504,.89,.305*side)
-		b.kind=Vector2(8,0)
-		b.tint=Color("456037")
-		b.quad(a,a+Vector3.RIGHT*1.008,d+Vector3.RIGHT*1.008,d,Vector3.BACK*side)
-		var end=Vector3(.5*side,0,0)
-		b.quad(end+Vector3(0,.04,-.38),end+Vector3(0,.04,.38),end+Vector3(0,.89,.31),end+Vector3(0,.89,-.31),Vector3.RIGHT*side)
-	b.tint=Color("63804c")
-	b.quad(Vector3(-.505,.892,-.31),Vector3(.505,.892,-.31),Vector3(.505,.892,.31),Vector3(-.505,.892,.31),Vector3.UP)
-	for i in 5:
-		var p=Vector3(-.41+.203*i,.78,.073*sin(i*8.))
-		var x=Vector3(.18,0,.07)
-		var y=Vector3(0,.204,.21)
-		b.kind=Vector2(7,0)
-		b.tint=Color("64824a")
-		b.quad(p-x+y,p+x+y,p+x-y,p-x-y,Vector3.UP)
-	return b.mesh(mat)
+	return Plants.hedge(mat)

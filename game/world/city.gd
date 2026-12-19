@@ -554,12 +554,10 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 		if h>=3. and not distant:
 			StreetSolids.put(entry.solids,Vector2(row[0],row[1]),maxf(.34,h*.023))
 		var seed_=absi(hash(Vector2(row[0],row[1])))
-		if distant and (h<4.5 or seed_%5>=2): continue
+		if h<3. or (distant and (h<4.5 or seed_%5>=2)): continue
 		var tier=0 if row[2]>=0 or seed_%100<30 else (1 if seed_%100<68 else 2)
 		var xf=Transform3D(Basis(Vector3.UP,float(seed_%628)*.01).scaled(Vector3.ONE*h),region.point(Vector2(row[0],row[1])))
 		poses[seed_%3][tier].append(xf)
-		if not distant and seed_%4==0:
-			poses[2][maxi(tier,1)].append(Transform3D(Basis.from_scale(Vector3(2.8,1.7,2.8)),xf.origin+Vector3(1,-.5,1)))
 	if not await spending.checkpoint(): return
 	if distant:
 		entry.remote=poses

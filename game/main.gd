@@ -1286,7 +1286,9 @@ func _process(delta):
 	contacts.update(self)
 	winter.update(self,dt)
 	school.hint(self,dt)
-	lawn.follow(city,cam.position,not school.inside and not school.busy and not mall.active and ready_ms>=0 and sky.season==1 and not plane.active and lift<10.)
+	var outdoors:bool=not school.inside and not school.busy and not mall.active and ready_ms>=0 and not plane.active
+	city.green.follow(city,cam.position,outdoors and lift<30.)
+	lawn.follow(city,cam.position,outdoors and sky.season<3 and lift<10.)
 	ui.guide.update_path()
 	ui.flight_meter.visible=(driving or plane.active) and not ui.pause_menu.visible and not ui.transport_picker.visible
 	if ui.flight_meter.is_visible_in_tree():

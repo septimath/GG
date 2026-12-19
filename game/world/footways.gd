@@ -35,6 +35,7 @@ static func run(b,region,axis:Vector2,p:Vector2,width:float,length_m:float)->voi
 	# facade of the kerb reaches below the DEM even on the outside verge.
 	b.kind = KERB
 	b.tint = EDGE
+	b.quad(last[0],last[1],last[2],last[3],-heading)
 	b.quad(last[0],last[3],last[4],last[5],-heading)
 	for i in range(count+2):
 		var high := length_m if i==count+1 else 1.2+(length_m-2.4)*i/count
@@ -66,6 +67,7 @@ static func run(b,region,axis:Vector2,p:Vector2,width:float,length_m:float)->voi
 	b.kind = KERB
 	b.tint = EDGE
 	b.quad(last[5],last[4],last[3],last[0],heading)
+	b.quad(last[3],last[2],last[1],last[0],heading)
 
 static func build(b,region,roads,rows,runways)->void:
 	for row in rows:
@@ -82,6 +84,7 @@ static func build(b,region,roads,rows,runways)->void:
 		if divided: width=Divided.WIDTH
 		var start := float(row[2])
 		var end := float(row[3])
+		if end-start<4.79 or start<0. or end>a.distance_to(q)+.01: continue
 		var d := axis*sign_
 		var n := Vector2(-d.y,d.x)
 		var p := a+axis*(start if sign_>0 else end)+n*(width*.5+.03)

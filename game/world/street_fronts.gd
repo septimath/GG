@@ -91,10 +91,10 @@ func frontage(entry,b,m,i,a,d,normal,ring,base,h,tint,refined,distant:=false):
 	var bays:int=maxi(1,roundi(w/(3.14 if levels>12 else 3.28)))
 	var full:bool=osm in RIBBONS and w>23. and (osm!=OTR or n.z>.3) and (osm!=1212393299 or n.x>.3)
 	var plinth:Color=BRICK if osm==OTR or osm==DEK else tint.darkened(.39)
+	var family:int=Housing.NONE
 	if residential:
 		var bottom:float=a.y-base
 		var style:=3 if m.get("material")=="brick" else int(osm%3)
-		var family:=Housing.NONE
 		if main_wall and osm not in RIBBONS and osm!=KH and city.lowrise.limits.has_point(mid) and Geometry2D.is_point_in_polygon(mid,city.lowrise.outline):
 			family=Housing.choose(id,m.get("material",""),levels,pitch)
 			if family!=Housing.NONE: style=Housing.STYLE[family]
@@ -111,6 +111,7 @@ func frontage(entry,b,m,i,a,d,normal,ring,base,h,tint,refined,distant:=false):
 			if on_housing.is_valid(): on_housing.call(osm,family,Housing.address(id)!=Housing.NONE)
 		if distant: return true
 		face.box(0,h-.044,0,w,.247,.325,tint.lightened(.124))
+		if family!=Housing.NONE: Housing.cornice(face,fine,family,w,bays,h,tint)
 		if main_wall:
 			var step:float=w/bays
 			if street:
@@ -138,6 +139,7 @@ func frontage(entry,b,m,i,a,d,normal,ring,base,h,tint,refined,distant:=false):
 		var y:float=city.region.altitude(p.lerp(q,door[1]/w))-base+.061
 		var key:String="turquoise" if osm in [DEK,SEV] else ["rust","green","slate"][osm%3]
 		kit(entry,key,fine,x,y,.044)
+		if family!=Housing.NONE: Housing.doorway(fine,family,x,y,tint)
 		if str(door[2])!="":
 			fine.panel(x-.319,y+2.01,.514,.454,.333,DARK)
 			fine.word(x-.319,y+2.01,.538,str(door[2]),.224,.37)

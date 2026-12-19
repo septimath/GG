@@ -5,10 +5,20 @@ uniform vec4 shelter_tint : source_color = vec4(.25,.53,.61,.32);
 void fragment(){
 	if(shelter){
 		if(!FRONT_FACING) NORMAL=-NORMAL;
-		ALBEDO=shelter_tint.rgb;
-		ALPHA=shelter_tint.a;
-		ROUGHNESS=.11;
-		METALLIC=.34;
+		vec3 sky_ray=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+		float glare=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),3.);
+		float treeline=.035*sin(29.*sky_ray.x)+.024*cos(53.*sky_ray.z);
+		float horizon=smoothstep(.04,.19,sky_ray.y+treeline);
+		vec3 reflected=mix(vec3(.062,.11,.095),vec3(.48,.61,.69),horizon);
+		// A silk-screened dotted band makes the obstacle readable edge-on.
+		vec2 print_uv=(UV-vec2(0.,1.23))*vec2(9.,10.);
+		float aa=max(.012,length(fwidth(print_uv))*.5);
+		float radius=length(vec2(fract(print_uv.x)-.5,print_uv.y));
+		float mark=(1.-smoothstep(.19-aa,.23+aa,radius))*(1.-smoothstep(.22,.76,aa));
+		ALBEDO=mix(mix(shelter_tint.rgb,reflected,.32+.52*glare),vec3(.92),mark);
+		ALPHA=mix(.73*shelter_tint.a+.42*glare,.86,mark);
+		ROUGHNESS=.15+.28*mark;
+		METALLIC=.15;
 	}else{
 		vec3 n = FRONT_FACING ? NORMAL : -NORMAL;
 		vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW,n);

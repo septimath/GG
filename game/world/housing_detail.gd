@@ -8,7 +8,7 @@ const STYLE = [0,0,2,1,9,0,3,3,6]
 # Addresses are exact matches, never prefix matches on numbers. The remaining
 # stock gets a morphology-based approximation, not an inferred series tag.
 const ADDRESSES = {
-	"северный бульвар":{"1":TOWER,"3":TOWER,"7":TOWER,"12":SLAB,"17":SLAB},
+	"северный бульвар":{"1":TOWER,"3":TOWER,"4":AM,"7":TOWER,"12":SLAB,"17":SLAB},
 	"улица мусоргского":{"11":SLAB},
 	"улица бестужевых":{"4":P30,"6":PAIR,"12":P30,"27":SLAB},
 	"улица пестеля":{"8а":PAIR},
@@ -108,7 +108,7 @@ static func stack(f:F,fine:F,x:float,w:float,pitch:float,levels:int,
 			9. if family==P30 else 0.,Vector2(panes,levels-1))
 	if distant: return z
 	for side in [-1.,1.]:
-		var edge:=x+side*w*.5
+		var edge:float=x+side*w*.5
 		return_wall(f,edge,bottom,height,z,side,bevel,panel.darkened(.19))
 		var width:=.168 if family in [P30,TOWER] else .098
 		f.panel(edge-side*(bevel+width*.5),bottom+height*.5,z+.021,width,height,cream)
@@ -136,9 +136,11 @@ static func draw(f:F,fine:F,family:int,w:float,bays:int,pitch:float,levels:int,
 	var step:=w/bays
 	var unit:=pitch*(levels-1)
 	var stairs:={}
+	var portals:=PackedFloat32Array()
 	for door in doors:
 		if int(door[0])!=edge: continue
 		var along:float=(float(door[1])-w*.5)*direction+w*.5
+		portals.append(along-w*.5)
 		var j:=clampi(floori(along/step),0,bays-1)
 		if stairs.has(j): continue
 		stairs[j]=true
@@ -168,6 +170,13 @@ static func draw(f:F,fine:F,family:int,w:float,bays:int,pitch:float,levels:int,
 		if stairs.has(j) or (span==2 and stairs.has(j+1)): continue
 		var center:float=(j+.5*span)*step-w*.5
 		var width:float=step*span-(.16 if screen else .24)
+		if pitch<3.33:
+			var blocked:=false
+			for x in portals:
+				if absf(center-x)<width*.5+1.86:
+					blocked=true
+					break
+			if blocked: continue
 		var depth:=stack(f,fine,center,width,pitch,levels,family,tint,ordinal,distant)
 		if absf(step*(.946-bays*.5)-center)<width*.5+.48: ac=depth+.053
 		ordinal+=1
@@ -182,3 +191,57 @@ static func draw(f:F,fine:F,family:int,w:float,bays:int,pitch:float,levels:int,
 				fine.panel(x,.391,.063,.83,.316,STEEL)
 				for k in 3: fine.panel(x,.298+.093*k,.084,.808,.027,GRAY)
 	return ac
+
+# The existing roof lip remains the top support. The fascia, louvres and
+# hopper sit below it so they cannot obstruct rooftop movement or flight pads.
+static func cornice(f:F,fine:F,family:int,w:float,bays:int,h:float,tint:Color) -> void:
+	var masonry:=family in [BRICK,BAY]
+	var belt:Color=tint.darkened(.16 if masonry else .08)
+	if family in [TOWER,HIGH]: belt=tint.lerp(Color("687681"),.55)
+	f.panel(0,h-.315,.117,w,.299,belt)
+	f.panel(0,h-.181,.171,w,.055,STEEL)
+	f.panel(0,h-.469,.124,w,.051,tint.darkened(.39))
+	if fine.b.count>=18000: return
+	var step:=w/bays
+	for j in range(1,bays-1,3 if family in [P30,TOWER] else 5):
+		var x:float=(j+.5)*step-w*.5
+		fine.panel(x,h-.323,.131,1.026,.18,STEEL)
+		for k in 2:
+			fine.panel(x,h-.36+k*.076,.151,.988,.021,GRAY)
+	if w<=17.: return
+	# Connect to the vertical downpipe at x=0.296 m from the left reveal.
+	var left:=-w*.5+.296
+	fine.box(left,h-.345,.165,.322,.31,.265,GRAY)
+	fine.panel(left,h-.247,.308,.316,.051,STEEL)
+	fine.panel(left,.497,.231,.137,.177,GRAY)
+	fine.box(left,.342,.208,.146,.125,.203,STEEL)
+
+# These fittings sit on the common instanced porch and share its footprint.
+# Model separate finishes without creating a new mesh or label per entrance.
+static func doorway(f:F,family:int,x:float,y:float,tint:Color) -> void:
+	if f.b.count>=18000: return
+	var frame:=F.new(f.b,f.at(x,y,0.),f.yaw)
+	var dark:=Color("39454b")
+	var edge:=tint.lerp(MILK,.5)
+	frame.panel(-.333,.376,.496,1.184,.151,GRAY)
+	frame.panel(-.333,2.406,.495,1.177,.054,dark)
+	frame.panel(.737,1.531,.536,.039,1.769,STEEL)
+	frame.panel(.737,.744,.535,.562,.049,GRAY)
+	frame.panel(.737,2.398,.535,.562,.048,GRAY)
+	if family in [BRICK,BAY]:
+		for side in [-1.,1.]:
+			frame.box(side*1.54,1.405,.349,.197,2.44,.251,Color("885c4a"))
+			frame.panel(side*1.54,1.405,.481,.19,2.439,Color("ba8670"),14)
+			frame.panel(side*1.54,.336,.505,.2,.336,GRAY)
+		frame.panel(0,2.537,.413,3.244,.108,edge)
+	elif family in [SLAB,PAIR,AM]:
+		for side in [-1.,1.]:
+			frame.panel(side*1.4,2.503,.441,.49,.151,edge)
+			frame.box(side*1.39,2.574,1.038,.096,.089,1.638,STEEL)
+			frame.panel(side*1.39,2.513,1.859,.11,.043,GRAY)
+	else:
+		for side in [-1.,1.]:
+			frame.panel(side*1.323,1.46,.31,.48,2.272,tint.darkened(.16),14)
+			frame.panel(side*1.599,1.46,.32,.07,2.272,edge)
+			frame.panel(side*1.306,.575,.331,.487,.411,STEEL)
+		frame.box(0,2.536,.513,2.2,.112,.184,edge)

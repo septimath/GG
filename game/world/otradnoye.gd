@@ -1,6 +1,7 @@
 extends RefCounted
 # Otradnoye between Sannikova and Khachaturyana. Not the Otrada river walk.
 # Coordinates are metres in the game's OSM frame. See docs/otradnoye-park.md.
+const Beds=preload("res://art/flower_beds.gd")
 const Chess=preload("res://world/park_chess.gd")
 const Corner=preload("res://world/park_corner.gd")
 const Sport=preload("res://world/park_sport.gd")
@@ -122,7 +123,7 @@ func memorial():
 		b.kind=Vector2(4,0)
 		b.tint=Color("466939")
 		b.tri(foot,tip,tip+Vector3(.052,0,.035))
-		b.box(tip,Vector3(.11,.085,.094),Color("c12836") if i%3 else PALE,a)
+		Beds.corolla(b,tip,.074,a,Color("be3646") if i%3 else PALE,true)
 	for i in 4:
 		var a=PI*.25+i*PI*.5
 		var f=pt(PLAZA+Vector2(sin(a),cos(a))*3.18,.22)
@@ -189,28 +190,10 @@ func crane(center,angle,bank):
 			b.tri(root,prev[0].lerp(prev[2],(j+1)*.2),end)
 
 
-# A modular planting strip. One shared mesh for all beds in the district,
-# culled at the same range as the other park furnishings.
-func planting_mesh():
-	var patch=Batch.new()
-	var rng=RandomNumberGenerator.new()
-	rng.seed=87121
-	for i in 23:
-		var p=Vector3(rng.randf_range(-1.46,1.46),0.,rng.randf_range(-.87,.87))
-		var top=p+Vector3.UP*rng.randf_range(.16,.49)
-		patch.kind=Vector2(4,0)
-		for j in 4:
-			var arm=Vector3.RIGHT.rotated(Vector3.UP,PI*.5*j+i)
-			patch.tint=Color("48682e").lightened(rng.randf()*.17)
-			patch.tri(p-arm*.117,p+arm*.117,top+arm.cross(Vector3.UP)*.17)
-		patch.tint=[Color("96509e"),Color("efe2ce"),Color("b74564")][i%3]
-		var a=Vector3(.077,0,.034)
-		var c=Vector3(0,.098,0)
-		patch.quad(top-a,top+c,top+a,top-c,Vector3.UP)
-	return patch.mesh(d.mat)
-
 func avenue(id):
-	if not d.props.has("otradnoye_flowers"): d.props["otradnoye_flowers"]=planting_mesh()
+	if not d.props.has("otradnoye_flowers"):
+		d.props["otradnoye_flowers"]=Beds.strip(d.mat,false)
+		d.props["flower_detail"]=Beds.strip(d.mat,true)
 	# The OSM paths start ~10.6 m apart and converge slightly north of the
 	# crossing. A continuous strip used to cover the lawn between them.
 	for i in 19:
@@ -238,7 +221,10 @@ func avenue(id):
 		if not d.owns(id,q): continue
 		d.paving(b,q,YAW,Vector2(3.3,span[1]-span[0]),Color("4d5533"),.043,4)
 		for j in range(span[0]+1,span[1],2):
-			instance("otradnoye_flowers",PLAZA+RIGHT+WALK*j,YAW+PI*int(j%4>1),.053)
+			var spot=PLAZA+RIGHT+WALK*j
+			var angle=YAW+PI*int(j%4>1)
+			instance("otradnoye_flowers",spot,angle,.053)
+			instance("flower_detail",spot,angle,.053)
 
 func information(q,face,index):
 	var streets=["САННИКОВА","ДЕКАБРИСТОВ","ХАЧАТУРЯНА","ПЕСТЕЛЯ","ОТРАДНАЯ","СЕВЕРНЫЙ Б-Р","КАРГОПОЛЬСКАЯ","БЕСТУЖЕВЫХ","ЮРЛОВСКИЙ ПР.","ОЛОНЕЦКАЯ"]

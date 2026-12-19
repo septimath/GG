@@ -43,6 +43,12 @@ func geometry() -> bool:
 			# The door is measured from the opposite end of the edge.
 			H.draw(Frame.new(wall),trim,family,38.4,12,pitch,levels,Color.WHITE,
 					[[7,3.6,"1"]],7,-1.,far)
+			if not far:
+				H.cornice(Frame.new(wall),trim,family,38.4,12,levels*pitch,Color.WHITE)
+				H.doorway(trim,family,15.6,.04,Color.WHITE)
+				var detail_mesh:ArrayMesh=detail.st.commit()
+				var detail_bounds:=detail_mesh.get_aabb()
+				if not check(detail_bounds.end.y<=levels*pitch and detail_bounds.end.z<2.1 and detail.count<630,"cornice and porch size/budget"): return false
 			var mesh:ArrayMesh=wall.st.commit()
 			var bounds:=mesh.get_aabb()
 			if not check(bounds.position.x>=-19.21 and bounds.end.x<=19.21 and bounds.end.y<=levels*pitch+.01,"edge/roof bounds"): return false

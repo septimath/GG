@@ -40,11 +40,18 @@ jobs:
           python -m pip install -r scripts/godot-requirements.txt playwright==1.58.0
           python scripts/city.py
           bash scripts/install_godot.sh
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            game/data
+            site/assets
+          key: otradnoye-render-v1-${{ hashFiles('scripts/city.py','scripts/streets_osm.py','scripts/footways.py','scripts/district_layers.py') }}
       - name: Inspect tiles and render a Web build
         run: |
           set -euo pipefail
           python scripts/verify_footways.py
           python scripts/otradnoye_audit.py
+          python scripts/sector_report.py
           godot="$PWD/build/godot/godot"
           "$godot" --headless --path game --import > build/import.log 2>&1
           if grep -E -A4 "ERROR:" build/import.log; then exit 1; fi
@@ -56,10 +63,11 @@ jobs:
           done
           mkdir -p build/preview
           "$godot" --headless --path game --export-release Web "$PWD/site/ew-$GITHUB_SHA.html" >build/export.log 2>&1 || { tail -80 build/export.log; exit 1; }
+          cp index.html site/classic.html
           python scripts/web_shell.py "ew-$GITHUB_SHA"
           mv site build/preview/GG
           python -m pip install psutil
           python -m http.server 8117 --bind 127.0.0.1 --directory build/preview >/dev/null 2>&1 &
           server=$!
           trap 'kill "$server"' EXIT
-          python scripts/street_review.py http://127.0.0.1:8117/GG/ --revision "$GITHUB_SHA" --preview --routes metro korsakova kargopolskaya severnygreen
+          python scripts/street_review.py http://127.0.0.1:8117/GG/ --revision "$GITHUB_SHA" --preview --routes avenue park metro korsakova kargopolskaya severnygreen pestelya9 otrada greenpark-boulevard

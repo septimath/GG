@@ -156,8 +156,8 @@ func populate(id,entry,data,layer:Dictionary={},streets=null):
 					b.seat_line(pose*Vector3(seat.x,seat.y,seat.z),angle+seat.w)
 		var node=Models.instances(parent,props[key],groups[key])
 		if key=="shelter_glass": node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end=240
-		node.visibility_range_end_margin=24
+		node.visibility_range_end=44 if key=="flower_detail" else (105 if key=="otradnoye_flowers" else 240)
+		node.visibility_range_end_margin=6 if key in ["flower_detail","otradnoye_flowers"] else 24
 	entry.get_or_add("seats",PackedVector4Array())
 	entry.seats.append_array(b.seats)
 	b.support.finish(entry,b.attach(parent,mat))
