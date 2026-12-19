@@ -1,8 +1,11 @@
 extends MultiMeshInstance3D
 # One opaque near-field batch. Only the leading 4 m strip needs planting as
 # the camera moves. Cache world cells, never move a clump with the camera.
+const Greens=preload("res://world/otradnoye_greens.gd")
+const SEVERNY=Greens.ZONES[Greens.SEVERNY_VERGE]
 const TILE=4.
 const MARGIN=.39
+const VERGE=.94 # metres from a paved edge to full-height grass
 const BUDGET_US=850
 const MASK_RANGE=40.
 const OFF=Vector2i(99999,99999)
@@ -11,7 +14,12 @@ var offsets:Array[Vector2i]=[]
 var active_offsets:Dictionary={}
 var patches={}
 var masks=[]
+var boulevard_ring:=PackedVector2Array(SEVERNY[2])
+var boulevard_box:=Rect2(Vector2(SEVERNY[0]),Vector2(SEVERNY[1]-SEVERNY[0]))
 var mask_origin=Vector2.INF
+var seen_revision:=-1
+var seen_cell:=OFF
+var local_ids:=PackedInt64Array([0,0,0,0,0,0,0,0,0])
 var center=OFF
 var quality=0
 var season=-1
@@ -110,6 +118,7 @@ func collect(city,origin:Vector2):
 			var id=cell+Vector2i(i,j)
 			if not city.loaded.has(id): continue
 			var entry=city.loaded[id]
+			if entry.far: continue
 			for box in entry.get("paving",[]):
 				var d:Vector2=(origin-box[0]).rotated(box[2]).abs()-box[1]
 				if d.x<MASK_RANGE and d.y<MASK_RANGE: masks.append(box)
@@ -127,44 +136,96 @@ func collect(city,origin:Vector2):
 				if city.DividedRoad.direction_for(a,b,width)!=0: span=8.55
 				masks.append([(a+b)*.5,Vector2(a.distance_to(b)*.5+.72,span),-(b-a).angle()])
 
-func blocked(p:Vector2,boxes:Array,walls:Array)->bool:
+# Tile masks become valid only when City commits the whole near mesh. A
+# 3×3 identity check handles late neighbors and replacements at equal size.
+# The steady camera costs only an epoch and a cell comparison.
+func mask_tiles_changed(city,cell:Vector2i)->bool:
+	if seen_revision==city.mask_revision and seen_cell==cell: return false
+	var epoch_changed:bool=seen_revision!=city.mask_revision
+	var changed:=false
+	for i in 3:
+		for j in 3:
+			var slot:=3*i+j
+			var entry=city.loaded.get(cell+Vector2i(i-1,j-1))
+			var identity:int=entry.node.get_instance_id() if entry and not entry.far else 0
+			if epoch_changed and local_ids[slot]!=identity: changed=true
+			local_ids[slot]=identity
+	seen_revision=city.mask_revision
+	seen_cell=cell
+	return changed
+
+# Negative means hard surface. On the narrow trampled/mown fringe,
+# shorten the existing plants rather than adding a mesh over the sidewalk.
+# Use the same clearance pass for planting and winter's binary mask.
+func verge_growth(p:Vector2,boxes:Array,walls:Array)->float:
+	var gap:=VERGE
 	for box in boxes:
-		var d:Vector2=(p-box[0]).rotated(box[2]).abs()
-		if d.x<box[1].x+MARGIN and d.y<box[1].y+MARGIN: return true
+		var d:Vector2=(p-box[0]).rotated(box[2]).abs()-box[1]
+		var edge:=maxf(d.x,d.y)
+		if edge<MARGIN: return -1.
+		gap=minf(gap,edge)
 	for wall in walls:
-		if Geometry2D.is_point_in_polygon(p,wall[0][0]): return true
-	return false
+		var rings=wall[0]
+		if not Geometry2D.is_point_in_polygon(p,rings[0]): continue
+		var in_void:=false
+		for i in range(1,rings.size()):
+			if Geometry2D.is_point_in_polygon(p,rings[i]):
+				in_void=true
+				break
+		if not in_void: return -1.
+	if gap>=VERGE: return 1.
+	return lerpf(.48,1.,smoothstep(MARGIN,VERGE,gap))
+
+func blocked(p:Vector2,boxes:Array,walls:Array)->bool:
+	return verge_growth(p,boxes,walls)<0.
+
+# Observed maintained turf on the boulevard, not a survey of individual
+# blades. Sample only once per patch; blend the 4 m seam to avoid stripes.
+func turf_factor(mid:Vector2)->float:
+	if not boulevard_box.grow(4.).has_point(mid): return 1.
+	var inside:=Geometry2D.is_point_in_polygon(mid,boulevard_ring)
+	var distance_sq:=16.
+	for i in boulevard_ring.size():
+		var near:=Geometry2D.get_closest_point_to_segment(mid,boulevard_ring[i-1],boulevard_ring[i])
+		distance_sq=minf(distance_sq,mid.distance_squared_to(near))
+	var signed_dist:=sqrt(distance_sq)*(1. if inside else -1.)
+	return lerpf(1.,.60,smoothstep(-4.,4.,signed_dist))
 
 func plant(city,key:Vector2i)->Array[int]:
 	var group:Array[int]=[]
 	var origin=Vector2(key)*TILE
 	var mid=origin+Vector2.ONE*(TILE*.5)
+	var cell=Vector2i((mid/256.).floor())
+	var owner=city.loaded.get(cell)
+	if not owner or owner.far: return group
 	var boxes=[]
 	var walls=[]
 	for box in masks:
 		var d:Vector2=(mid-box[0]).rotated(box[2]).abs()-box[1]
 		if d.x< -2.83 and d.y< -2.83: return group
-		if d.x<3.25 and d.y<3.25: boxes.append(box)
+		# Half the patch diagonal plus the width of the mown fringe.
+		if d.x<2.83+VERGE and d.y<2.83+VERGE: boxes.append(box)
 	# A 4 m patch lies entirely within one existing 32 m wall bin.
 	var bin=Vector2i((mid/32.).floor())
-	var cell=Vector2i((mid/256.).floor())
 	for i in range(-1,2):
 		for j in range(-1,2):
 			var id=cell+Vector2i(i,j)
 			var entry=city.loaded.get(id)
-			if not entry: continue
+			if not entry or entry.far: continue
 			var bin_walls=entry.wall_bins.get(bin)
 			if bin_walls: walls.append_array(bin_walls)
+	var turf:=turf_factor(mid)
 	var steps=4+quality
 	for x in steps:
 		for z in steps:
 			var seed_=hash(key*steps+Vector2i(x,z))
 			var jitter=Vector2(seed_&255,(seed_>>8)&255)/256.
 			var p=origin+(Vector2(x,z)+jitter)*(TILE/steps)
-			if blocked(p,boxes,walls) or city.district.clearance(p) or city.OtradnoyeSouth.clearance(p) or city.Schools.clearance(p): continue
+			var growth:=verge_growth(p,boxes,walls)
+			if growth<0. or city.district.clearance(p) or city.OtradnoyeSouth.clearance(p) or city.Schools.clearance(p): continue
 			var angle=((seed_>>16)&255)*(TAU/256.)
 			var h=(.67+((seed_>>24)&255)*.0025)*(1.+.26*sin(.38*p.x+.45*p.y))
-			var frame=Basis(Vector3.UP,angle).scaled(Vector3(1,h,1))
+			var frame=Basis(Vector3.UP,angle).scaled(Vector3(1,h*growth*turf,1))
 			var slot=poses.size()
 			owners.append(Vector3i(key.x,key.y,group.size()))
 			group.append(slot)
@@ -199,6 +260,17 @@ func follow(city,eye:Vector3,enabled:bool):
 		material.set_shader_parameter(&"season",float(season))
 	var p=Vector2(eye.x,eye.z)
 	var key=Vector2i((p/TILE).floor())
+	# Most frames need no tile lookup (including standing still and walking
+	# inside one 4 m patch). Check identities only when the stream or eye moves.
+	if (key!=center or seen_revision!=city.mask_revision) and mask_tiles_changed(city,Vector2i((p/256.).floor())):
+		# Discard stale transforms atomically, then refill nearest-first
+		# under the same per-frame budget. No resize or GPU readback.
+		multimesh.visible_instance_count=0
+		poses.clear()
+		owners.clear()
+		patches.clear()
+		cursor=0
+		collect(city,p)
 	if key==center and cursor==offsets.size():
 		if not visible and not poses.is_empty(): show()
 		return

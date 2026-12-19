@@ -49,6 +49,9 @@ const ZONES=[
 		Vector2(-1386,785),Vector2(-1390,770),Vector2(-1378,748),
 		Vector2(-1421,728),Vector2(-1437,733),Vector2(-1453,737)]],
 ]
+# Index of the already surveyed planted verge on Severny Boulevard; the
+# grass layer reuses its precise polygon rather than painting a whole tile.
+const SEVERNY_VERGE=5
 const SHRUB_BEDS=[
 	[Vector2(-1422,1379),Vector2(-1395,1421),2.7],
 	[Vector2(-1239,645),Vector2(-1310,782),6.5],

@@ -19,7 +19,7 @@ python scripts/verify_footways.py
 python scripts/verify_clearance.py
 python scripts/otradnoye_audit.py
 python scripts/sector_report.py
-for spec in 'housing_detail:EW HOUSING OK' 'plant_mesh:EW PLANT MESH OK' 'street_assets:STREET ASSETS OK' 'flower_beds:EW FLOWERS OK'; do
+for spec in 'housing_detail:EW HOUSING OK' 'plant_mesh:EW PLANT MESH OK' 'lawn_stream:EW LAWN STREAM OK' 'street_assets:STREET ASSETS OK' 'flower_beds:EW FLOWERS OK'; do
   test_name="${spec%%:*}"
   timeout 120 "$godot" --headless --path game --script "$PWD/scripts/verify_$test_name.gd" 2>&1 | tee "build/$test_name.log"
   grep -q "${spec#*:}" "build/$test_name.log"

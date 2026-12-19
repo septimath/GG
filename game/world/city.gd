@@ -135,6 +135,8 @@ var distant_woods=preload("res://world/tree_blocks.gd").new()
 var lamp
 var balcony
 var loaded={}
+# Epoch for consumers of committed paving and wall masks (not a per-frame timer).
+var mask_revision:=0
 # Values are candidate lists, not collision results. Recheck each exact point.
 var prop_bins:Dictionary={}
 var wall_bins:Dictionary={}
@@ -886,6 +888,7 @@ func index_walls(entry):
 				bins[key].append(wall)
 
 func clear_bins():
+	mask_revision+=1
 	prop_bins.clear()
 	wall_bins.clear()
 
