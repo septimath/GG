@@ -17,6 +17,7 @@ done
 "$godot" --headless --path game --import
 python scripts/verify_footways.py
 python scripts/verify_clearance.py
+python scripts/verify_sector_report.py
 python scripts/otradnoye_audit.py
 python scripts/sector_report.py
 for spec in 'housing_detail:EW HOUSING OK' 'plant_mesh:EW PLANT MESH OK' 'lawn_stream:EW LAWN STREAM OK' 'street_assets:STREET ASSETS OK' 'flower_beds:EW FLOWERS OK'; do

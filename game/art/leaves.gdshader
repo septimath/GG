@@ -5,6 +5,7 @@ uniform float snow;
 uniform float season;
 uniform float night;
 varying float variation;
+varying vec3 world_position;
 
 void vertex(){
 	vec3 root=MODEL_MATRIX[3].xyz;
@@ -25,6 +26,9 @@ void vertex(){
 			COLOR.rgb*=mix(.73,1.08,smoothstep(.24,.94,h));
 		}
 	}
+	// Interpolate the position after wind bends the mesh. The same world-space
+	// coordinates drive bark and solid crowns without a matrix transform per pixel.
+	world_position=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 }
 void fragment(){
 	vec3 color=COLOR.rgb;
@@ -40,7 +44,7 @@ void fragment(){
 		NORMAL=normalize(NORMAL+VIEW_MATRIX[1].xyz*.57);
 		EMISSION=color*(1.-night)*.065;
 	}else if(UV2.x>7.5){
-		vec3 wp=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+		vec3 wp=world_position;
 		vec3 cluster=texture(canopy,.15+.7*fract(wp.xy*vec2(.94,1.24)+wp.z*vec2(.61,.23))).rgb;
 		color*=.67+cluster.r*.68;
 		if(season>1.5 && season<2.5) color*=vec3(1.44,.86,.56);
@@ -71,7 +75,7 @@ void fragment(){
 		NORMAL=normalize(rounded);
 		EMISSION=color*(1.-night)*(.054+.044*pattern.r);
 	}else{
-		vec3 wp=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+		vec3 wp=world_position;
 		// Vertical furrows with a slow meander. Project the grooves along
 		// the tangent of the dominant trunk face, avoiding axial stretching.
 		vec3 n=(INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz;
