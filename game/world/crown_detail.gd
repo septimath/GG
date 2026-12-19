@@ -38,7 +38,7 @@ func follow(city,eye:Vector3,enabled:bool):
 		if last!=Vector2.INF: hide_all()
 		return
 	var p:=Vector2(eye.x,eye.z)
-	var span:=Vector2.ONE*(RADIUS[q]+STEP)
+	var span:Vector2=Vector2.ONE*(RADIUS[q]+STEP)
 	var lo:=Vector2i(((p-span)/256.).floor())
 	var hi:=Vector2i(((p+span)/256.).floor())
 	# Include the actual local nodes. A teleport, stream replacement or
