@@ -4,11 +4,10 @@ extends RefCounted
 const ROAD = Vector2(1,4)
 const WALK = Vector2(38,1)
 const STONE = Vector2(37,0)
-const PAINT = Vector2(4,0)
+const MARKED_LOT = Vector2(1,-4) # shader uses local-metre UV on asphalt itself
 const TAR = Color("777777")
 const PAVEMENT = Color("95918c")
 const GRANITE = Color("a6a399")
-const MARK = Color("c6c4b9")
 const CURB_Z := 3.52
 const LOT_END := 15.2
 const SIDE_W := 2.15
@@ -49,7 +48,6 @@ func surface_y(x: float, z: float, part: int) -> float:
 		return lerpf(.042,rim_y(x),smoothstep(.1,CURB_Z-.16,z))
 	if part == 2: # narrow side walk; grade the corner into the west walk
 		return lerpf(.042,.069,clampf(-z/2.5,0.,1.))
-	if part == 3: return ROAD_Y+.012 # paint follows lot triangles to the DEM
 	return ROAD_Y
 
 func mask(boxes, x0: float, x1: float, z0: float, z1: float):
@@ -70,8 +68,8 @@ func strip(x0: float, x1: float, z0: float, z1: float,
 		for j in nz:
 			var u := lerpf(z0,z1,float(j)/nz)
 			var v := lerpf(z0,z1,float(j+1)/nz)
-			var uv0 := Vector2(s,u) if mode == STONE else Vector2(.46,.2)
-			var uv1 := Vector2(t,v) if mode == STONE else Vector2(.46,.8)
+			var uv0 := Vector2(s,u) if mode == STONE or mode == MARKED_LOT else Vector2(.46,.2)
+			var uv1 := Vector2(t,v) if mode == STONE or mode == MARKED_LOT else Vector2(.46,.8)
 			b.quad(point(s,u,surface_y(s,u,part)),point(t,u,surface_y(t,u,part)),
 				point(t,v,surface_y(t,v,part)),point(s,v,surface_y(s,v,part)),
 				Vector3.UP,uv0,uv1)
@@ -105,16 +103,10 @@ func build(side_length: float):
 	mask(masks,half_width,hi,-south_length,0.)
 	mask(masks,lo+.45,half_width+.95,CURB_Z,LOT_END)
 	strip(half_width,hi,-south_length,0.,WALK,PAVEMENT,2)
-	strip(lo+.45,half_width+.95,CURB_Z,LOT_END,ROAD,TAR,0)
+	strip(lo+.45,half_width+.95,CURB_Z,LOT_END,ROAD if far else MARKED_LOT,TAR,0)
 	# Explicitly split the ends at the two grade transitions.
 	var breaks := [lo,lo+1.45,hi-1.45,hi]
 	for i in range(breaks.size()-1):
 		strip(breaks[i],breaks[i+1],0.,CURB_Z-.16,WALK,PAVEMENT,1)
 		cap(breaks[i],breaks[i+1])
-	if not far:
-		# Several perpendicular dividers are legible; don't infer a measured
-		# space count or put permanent cars in the moving service aisle.
-		for i in range(-4,5):
-			var x := float(i)*2.68
-			strip(x-.047,x+.047,CURB_Z+.26,CURB_Z+4.77,PAINT,MARK,3)
 	b.paving = masks

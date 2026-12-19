@@ -32,6 +32,18 @@ float stair_band(vec2 grid, float offset, float blur){
 	float edge=min(abs(local_y),step_end);
 	return 1.-smoothstep(.095-blur,.095+blur,edge);
 }
+// Integral of nine real-width intervals in metres. Pixel-area filtering (not
+// a wider painted stripe) remains continuous even at a shallow viewing angle.
+float bay_integral(float x){
+	float p=clamp(x+10.72+.047,0.,21.44+.094);
+	return floor(p/2.68)*.094+min(mod(p,2.68),.094);
+}
+float bay_coverage(vec2 p,vec2 pixel){
+	vec2 w=max(pixel,vec2(.0005));
+	float across=(bay_integral(p.x+w.x*.5)-bay_integral(p.x-w.x*.5))/w.x;
+	float depth=max(0.,min(p.y+w.y*.5,8.29)-max(p.y-w.y*.5,3.78))/w.y;
+	return clamp(across*depth,0.,1.);
+}
 void fragment(){
 	float kind=UV2.x;
 	vec3 col=COLOR.rgb;
@@ -73,9 +85,12 @@ void fragment(){
 		// every exposed ground polygon a perfectly uniform colour.
 		snow_tint*=.90+.14*clamp(col.g*3.9,0.,1.);
 	}else if(kind<1.5 || (kind>17.5 && kind<18.5)){
-		float w=UV2.y;
-		float x=abs(UV.x);
-		float edge=max(fwidth(UV.x),.012);
+		// Negative width is used only by the marked near parking slab.
+		bool bays=UV2.y<0.;
+		float w=abs(UV2.y);
+		float lateral=bays?.46:UV.x;
+		float x=abs(lateral);
+		float edge=max(fwidth(lateral),.012);
 		float path=smoothstep(w*.5-edge,w*.5+edge,x);
 		float sidewalk=max(path,1.0-step(3.,w));
 		vec2 t=uv*.21;
@@ -86,7 +101,7 @@ void fragment(){
 		vec2 aa=clamp(fwidth(uv)*1.6,vec2(.006),vec2(.38));
 		float slab=inset(fract(tile)-.5,vec2(.482),aa);
 		walk*=.69+.22*slab+.085*hash(floor(tile));
-		float wheel=abs(fract((UV.x+w*.5)/3.)-.5);
+		float wheel=abs(fract((lateral+w*.5)/3.)-.5);
 		float tire=smoothstep(.14,.235,wheel)*(1.-smoothstep(.28,.41,wheel));
 		road*=1.-.17*tire*(1.-smoothstep(.03,.33,edge));
 		float gutter=1.-smoothstep(.04,.71,abs(x-w*.5));
@@ -111,6 +126,10 @@ void fragment(){
 		float paint=(1.-smoothstep(.06-edge,.085+edge,stripe))*step(5.9,w);
 		float wear=asphalt?texture(asphalt_rough,t*2.18).r:.74;
 		col=mix(col,vec3(.82,.8,.72),paint*(.51+.35*smoothstep(.2,.84,wear)));
+		if(bays){
+			float mask=bay_coverage(UV,fwidth(UV));
+			col=mix(col,vec3(.63,.60,.53),mask*(.50+.29*wear));
+		}
 		cover=snow*mix(.35,.9,sidewalk);
 		snow_tint*=.91+.13*clamp(mix(road.g,walk.g,sidewalk)*2.5,0.,1.);
 	}else if(kind<2.5){

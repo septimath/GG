@@ -23,7 +23,7 @@ func _initialize():
 		f.build(ring[3].distance_to(ring[0]))
 		var arr: Array = b.mesh(null).surface_get_arrays(0)
 		var xyz:PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
-		var cols:PackedColorArray=arr[Mesh.ARRAY_COLOR]
+		var uvs:PackedVector2Array=arr[Mesh.ARRAY_TEX_UV]
 		var modes:PackedVector2Array=arr[Mesh.ARRAY_TEX_UV2]
 		var modes_seen:Dictionary={}
 		var marks:=0
@@ -32,15 +32,19 @@ func _initialize():
 			var rel:=xyz[i].y-r.altitude(pt)
 			if not check(rel>=-.16 and rel<=Forecourt.WALK_Y+.002,"ground follows the slope, no floating corners"):return
 			modes_seen[modes[i]]=true
-			if cols[i]==Forecourt.MARK:
-				marks+=1
-				if not check(absf(rel-(Forecourt.ROAD_Y+.012))<.001 and modes[i]==Forecourt.PAINT,"lines on driving surface only"):return
-		if not check(modes_seen.has(Forecourt.ROAD) and modes_seen.has(Forecourt.WALK) and modes_seen.has(Forecourt.STONE),"consistent top, stone and lot at either distance"):return
+			if modes[i] in [Forecourt.ROAD,Forecourt.MARKED_LOT]:
+				if not check(absf(rel-Forecourt.ROAD_Y)<.001,"one asphalt surface; no elevated paint geometry"):return
+				if modes[i]==Forecourt.MARKED_LOT:
+					marks+=1
+					var meters:=Vector2((pt-f.origin).dot(f.along),(pt-f.origin).dot(f.out))
+					if not check(meters.distance_to(uvs[i])<.02,"parking UVs match facade-local metres continuously"):return
+			if not check(modes[i] in [Forecourt.ROAD,Forecourt.MARKED_LOT,Forecourt.STONE,Forecourt.WALK],"no separate white quads"):return
+		if not check(modes_seen.has(Forecourt.ROAD if far else Forecourt.MARKED_LOT) and modes_seen.has(Forecourt.WALK) and modes_seen.has(Forecourt.STONE),"consistent top, stone and lot at either distance"):return
 		if far:
 			if not check(marks==0 and b.count<near_count*.4 and b.paving==null,"LOD omits dividers, coalesces surfaces, no masks"):return
 		else:
 			near_count=b.count
-			if not check(marks>=36 and b.paving.size()==3,"visible demarcation and compact clipped masks"):return
+			if not check(marks>=36 and not modes_seen.has(Forecourt.ROAD) and b.paving.size()==3,"visible demarcation and compact clipped masks"):return
 			for q in [Vector2(2,2),Vector2(0,9),Vector2(f.half_width+1.,-10.)]:
 				if not check(covered(f.pos(q.x,q.y),b.paving),"each verified hard surface suppresses grass"):return
 			for q in [Vector2(f.half_width+4.,-12.),Vector2(-f.half_width-4.,2.),Vector2(0.,Forecourt.LOT_END+4.)]:
