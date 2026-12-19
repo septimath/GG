@@ -267,6 +267,13 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         ('jet', 'EW PAD 1 ', 'JET_SCREENSHOT'),
         ('helicopter', 'EW PAD 2 ', 'HELICOPTER_SCREENSHOT'),
     ]
+    # Each CI runner gets a fresh menu/map test and one disjoint slice.
+    # With no environment options the local command still exercises all routes.
+    parts = int(os.getenv('EW_PARTS', '1'))
+    part = int(os.getenv('EW_PART', '0'))
+    if not 0 <= part < parts <= len(routes):
+        raise ValueError((part, parts))
+    routes = routes[part::parts]
     quick_routes = {'pyaterochka7', 'school962', 'fortmetro', 'mall'}
     exercises = {"kargopolskaya11": fly_from_walk, "jet": test_jet_boost}
     for route,prefix,screenshot_var in routes:

@@ -15,6 +15,16 @@ for license in LICENSE.txt COPYRIGHT.txt; do
   curl -fsSL --retry 3 "https://raw.githubusercontent.com/godotengine/godot/4.8-stable/$license" >> site/credits.txt
 done
 "$godot" --headless --path game --import
+python scripts/verify_footways.py
+python scripts/verify_clearance.py
+python scripts/otradnoye_audit.py
+python scripts/sector_report.py
+for spec in 'housing_detail:EW HOUSING OK' 'plant_mesh:EW PLANT MESH OK' 'street_assets:STREET ASSETS OK' 'flower_beds:EW FLOWERS OK'; do
+  test_name="${spec%%:*}"
+  timeout 120 "$godot" --headless --path game --script "$PWD/scripts/verify_$test_name.gd" 2>&1 | tee "build/$test_name.log"
+  grep -q "${spec#*:}" "build/$test_name.log"
+  if grep -q 'ERROR:' "build/$test_name.log"; then exit 1; fi
+done
 timeout 120 "$godot" --headless --path game --script res://test.gd 2>&1 | tee build/test.log
 grep -q 'EW TEST OK' build/test.log
 if grep -q 'ERROR:' build/test.log; then exit 1; fi

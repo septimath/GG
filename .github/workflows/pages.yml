@@ -56,17 +56,45 @@ jobs:
           node --check services/relay/relay.mjs
           node --test scripts/lan/server.test.mjs
           bash scripts/lan/package.sh
-      - name: Launch Chromium at /GG/ before publication
-        run: python scripts/verify_browser.py
-      - name: Check phone multitouch controls
-        run: python scripts/verify_touch_browser.py
-      - name: Check Chrome app installation
-        run: python scripts/pwa/verify_install.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
-  deploy:
+  browser:
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, touch]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          path: build/package
+      - name: Test the exact Pages artifact
+        run: |
+          mkdir -p site
+          tar -xf build/package/artifact.tar -C site
+          python -m pip install playwright==1.58.0
+      - name: Launch Chromium at /GG/ before publication
+        if: matrix.part != 'touch'
+        env:
+          EW_PARTS: '5'
+          EW_PART: ${{ matrix.part }}
+        run: python scripts/verify_browser.py
+      - name: Check phone multitouch controls
+        if: matrix.part == 'touch'
+        run: python scripts/verify_touch_browser.py
+      - name: Check Chrome app installation
+        if: matrix.part == 'touch'
+        run: python scripts/pwa/verify_install.py
+  deploy:
+    needs: [build, browser]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
