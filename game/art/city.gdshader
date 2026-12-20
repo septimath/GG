@@ -616,8 +616,6 @@ void fragment(){
 			vec2 cell=floor(UV);
 			vec2 local=fract(UV)-.5;
 			vec2 aa=clamp(fwidth(UV)*.66,vec2(.003),vec2(.26));
-			// Seed by complete bay. World-grid boundaries must not split a pane.
-			float seed=hash(cell+vec2(UV2.y*11.17,COLOR.g*7.));
 			bool ribbon=kind>26.5;
 			bool stairs=abs(UV2.y-5.)<.4 || abs(UV2.y-7.)<.4;
 			bool p44=abs(UV2.y-6.)<.4 || abs(UV2.y-8.)<.4;
@@ -657,6 +655,9 @@ void fragment(){
 			}
 			if(!ribbon && !solid) col*=mix(.74,1.,smoothstep(0.,1.22,UV.y));
 			if(!solid){
+				// Recover the face's style ID and RGBA8 green before hashing.
+				// Perspective interpolation can otherwise flicker within one pane.
+				float seed=hash(cell+vec2(round(UV2.y)*11.17,round(COLOR.g*255.)/255.*7.));
 				vec2 p=local;
 				vec2 wh=vec2(.288,.239);
 				if(stairs){
