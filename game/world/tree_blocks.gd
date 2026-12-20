@@ -1,5 +1,5 @@
 extends RefCounted
-## Distant cells use the same three non-shadow-casting models. Group four
+## Distant cells use the same non-shadow-casting models. Group four
 ## neighbours per species instead of submitting many tiny MultiMeshes. Keep
 ## the source arrays by density tier, so a quality change is O(blocks).
 const Models=preload("res://art/models.gd")
@@ -24,9 +24,10 @@ func rebuild(city,base:Vector2i):
 	for offset in [Vector2i.ZERO,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.ONE]:
 		var cell=city.loaded.get(base+offset)
 		if cell and cell.has("remote"): inputs.append(cell.remote)
-	var rows=blocks.get(base,[null,null,null])
+	var rows=blocks.get(base,[])
+	rows.resize(Models.TREE_COUNT)
 	var any:=false
-	for species in 3:
+	for species in Models.TREE_COUNT:
 		var count:=[]
 		var poses:=[]
 		for tier in 3:

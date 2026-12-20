@@ -661,6 +661,8 @@ func configure(key):
 	var snow_cover=[0.,0.,0.,.70,1.][season]
 	city.leaves.set_shader_parameter("snow",snow_cover)
 	city.leaves.set_shader_parameter("season",float(season))
+	city.broadleaves.set_shader_parameter("snow",snow_cover)
+	city.broadleaves.set_shader_parameter("season",float(season))
 	city.light_parameter("snow",snow_cover)
 	city.biplane_glass.set_shader_parameter("snow",snow_cover)
 	city.mat.set_shader_parameter("season",float(season))

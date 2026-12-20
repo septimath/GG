@@ -68,13 +68,13 @@ var hedge_mesh
 var avenue_mesh
 var sprigs=preload("res://world/crown_detail.gd").new()
 
-func setup(mat,distant):
+func setup(mat,distant,broadleaves):
 	remote_crowns=distant
 	sprigs.material=mat
-	for variety in 2: crowns.append(Models.infill_tree(mat,variety))
+	for variety in 2: crowns.append(Models.infill_tree(broadleaves,variety))
 	shrub_mesh=Models.infill_shrub(mat)
 	hedge_mesh=Models.hedge(mat)
-	avenue_mesh=Models.avenue_tree(mat)
+	avenue_mesh=Models.avenue_tree(broadleaves)
 
 func follow(city,eye:Vector3,enabled:bool):
 	sprigs.follow(city,eye,enabled)

@@ -40,22 +40,34 @@ func run():
 	city.loaded[Vector2i.ZERO]={"node":tile,"far":false,"near":true}
 	var shapes:=[]
 	var costs:=[]
-	for kind in 3:
-		var tree:ArrayMesh=Models.tree(mat,kind)
-		var far:ArrayMesh=Models.tree(mat,kind,true)
+	var classic:=ShaderMaterial.new()
+	classic.shader=preload("res://art/tree_canopy.gdshader")
+	for kind in Models.TREE_COUNT:
+		var foliage=mat if kind==Plants.SPRUCE else classic
+		var tree:ArrayMesh=Models.tree(foliage,kind)
+		var far:ArrayMesh=Models.tree(foliage,kind,true)
 		check(tree.get_aabb().position.y<=0. and tree.get_aabb().end.y>.9,"tree touches ground")
 		check(not far.has_meta(&"sprig_profile"),"no detail in distant blocks")
-		costs.append([inspect(tree,100,600,"tree"),inspect(far,8,20,"far")])
-		shapes.append(tree)
-	shapes.append_array([Models.infill_shrub(mat),Models.hedge(mat),Models.infill_tree(mat,0),
-		Models.infill_tree(mat,1),Models.avenue_tree(mat)])
+		if kind==Plants.SPRUCE:
+			costs.append([inspect(tree,100,600,"pine"),inspect(far,8,20,"far pine")])
+		else:
+			costs.append([inspect(tree,730,730,"classic tree"),inspect(far,18,18,"far tree")])
+		if kind!=Models.DARK_CROWN: shapes.append(tree)
+		else: check(not tree.has_meta(&"sprig_profile"),"classic dark crown")
+	shapes.append_array([Models.infill_shrub(mat),Models.hedge(mat),Models.infill_tree(classic,0),
+		Models.infill_tree(classic,1),Models.avenue_tree(classic)])
 	var nodes:=[]
 	for profile in shapes.size():
 		var shape:ArrayMesh=shapes[profile]
-		check(shape.get_meta(&"sprig_profile")==profile,"prototype identity")
-		if profile>=3: inspect(shape,22,159,"understory")
+		if profile in [2,3,4]:
+			check(shape.get_meta(&"sprig_profile")==profile,"prototype identity")
+		else: check(not shape.has_meta(&"sprig_profile"),"no extra sprays on classic crowns")
+		if profile in [3,4]: inspect(shape,22,159,"understory")
+		elif profile>=5:
+			var expected:=147 if profile==7 else 219
+			inspect(shape,expected,expected,"classic infill")
 		var poses:=[]
-		for i in 8:
+		for i in 12:
 			poses.append(Transform3D(Basis.IDENTITY,Vector3(1+i,0,1+profile)))
 		poses.append(Transform3D(Basis.IDENTITY,Vector3(90,0,90)))
 		nodes.append(Models.instances(tile,shape,poses))
@@ -73,7 +85,7 @@ func run():
 	for node in nodes: node.multimesh.visible_instance_count=1
 	city.quality=3
 	for frame in 10: detail.follow(city,Vector3.ZERO,true)
-	check(detail.shown==8 and detail.batches.size()==8,"profiles and visible prefixes")
+	check(detail.shown==3 and detail.batches.size()==3,"profiles and visible prefixes")
 	for profile in detail.batches:
 		var mesh:ArrayMesh=detail.batches[profile].multimesh.mesh
 		inspect(mesh,300,1450,"close")

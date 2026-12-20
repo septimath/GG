@@ -124,10 +124,13 @@ var fixtures=ShaderMaterial.new()
 func light_parameter(key:StringName,value):
 	mat.set_shader_parameter(key,value)
 	fixtures.set_shader_parameter(key,value)
-	if key==&"night": leaves.set_shader_parameter(key,value)
+	if key==&"night":
+		leaves.set_shader_parameter(key,value)
+		broadleaves.set_shader_parameter(key,value)
 
 var biplane_glass:=ShaderMaterial.new()
 var letters=preload("res://world/lettering.gd").new()
+var broadleaves=ShaderMaterial.new()
 var leaves=ShaderMaterial.new()
 var trees=[]
 var far_trees=[]
@@ -179,10 +182,13 @@ func setup(source):
 	mat.set_meta(&"fixture_variant",fixtures)
 	leaves.shader=preload("res://art/leaves.gdshader")
 	leaves.set_shader_parameter("canopy",region.texture("crown"))
-	for i in 3:
-		trees.append(Models.tree(leaves,i))
-		far_trees.append(Models.tree(leaves,i,true))
-	green.setup(leaves,far_trees)
+	broadleaves.shader=preload("res://art/tree_canopy.gdshader")
+	broadleaves.set_shader_parameter("canopy",leaves.get_shader_parameter("canopy"))
+	for i in Models.TREE_COUNT:
+		var foliage=leaves if i==Models.Plants.SPRUCE else broadleaves
+		trees.append(Models.tree(foliage,i))
+		far_trees.append(Models.tree(foliage,i,true))
+	green.setup(leaves,far_trees,broadleaves)
 	district=District.new(region,mat)
 	district.spending=spending
 	facades=preload("res://world/street_fronts.gd").new(self)
@@ -528,7 +534,8 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 		lamp_group.visibility_range_end=320
 		lamp_group.visibility_range_end_margin=18
 	if not await spending.checkpoint(): return
-	var poses=[[[],[],[]],[[],[],[]],[[],[],[]]]
+	var poses=[]
+	for species in Models.TREE_COUNT: poses.append([[],[],[]])
 	if not distant:
 		Schools.scene_trees(id,poses,region,entry.solids)
 		district.greens(id,data[2])
@@ -560,12 +567,14 @@ func build_cell(id:Vector2i,distant:bool,data,layer:Dictionary)->void:
 		if h<3. or (distant and (h<4.5 or seed_%5>=2)): continue
 		var tier=0 if row[2]>=0 or seed_%100<30 else (1 if seed_%100<68 else 2)
 		var xf=Transform3D(Basis(Vector3.UP,float(seed_%628)*.01).scaled(Vector3.ONE*h),region.point(Vector2(row[0],row[1])))
-		poses[seed_%3][tier].append(xf)
+		var species=seed_%3
+		if species==Models.Plants.SPRUCE and seed_%6==5: species=Models.DARK_CROWN
+		poses[species][tier].append(xf)
 	if not await spending.checkpoint(): return
 	if distant:
 		entry.remote=poses
 	else:
-		for i in 3:
+		for i in Models.TREE_COUNT:
 			var combined=[]
 			var counts=[]
 			for group in poses[i]:
