@@ -97,7 +97,13 @@ func frontage(entry,b,m,i,a,d,normal,ring,base,h,tint,refined,distant:=false):
 		var tower:int=SevernyTowers.street_face(osm,n,w)
 		if tower!=0:
 			var grade:float=city.region.altitude(mid)-base
-			SevernyTowers.draw(face,fine,tower,w,h,a.y-base,grade,levels,tint,tint!=shade(m,Color.WHITE),distant)
+			var door_x:=0.
+			if tower==7:
+				for door in m.get("doors",[]):
+					if int(door[0])==i:
+						door_x=(float(door[1])-w*.5)*signf(face.right.dot(d-a))
+						break
+			SevernyTowers.draw(face,fine,tower,w,h,a.y-base,grade,levels,tint,tint!=shade(m,Color.WHITE),distant,city.region,door_x)
 			if on_housing.is_valid(): on_housing.call(osm,Housing.TOWER,true)
 			return true
 	if residential:
