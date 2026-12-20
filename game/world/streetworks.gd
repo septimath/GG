@@ -150,7 +150,6 @@ func enclosures(entry,rows,runways):
 func build(id,b,groups,entry,layer):
 	if host.owns(id,Vector2(-42.,1149.7)): clock_stop(b,groups,entry)
 	if host.owns(id,Vector2(-1288.,794.)): parking(b,groups,entry,Vector2(-1300.,810.),Vector2(-1283.,779.),-3.8,1.06,true)
-	if host.owns(id,Vector2(-932.,314.)): parking(b,groups,entry,Vector2(-946.,321.),Vector2(-921.,308.5),-3.85,.472)
 	if host.owns(id,Vector2(24.,1374.)): add_post(groups,entry,"no_stop",Vector2(24.,1374.),0.)
 	if host.owns(id,Vector2(-366.,1573.)): add_post(groups,entry,"limit",Vector2(-366.,1573.),-.91)
 	var runways = Pads.strips_in(id)

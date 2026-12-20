@@ -1,11 +1,14 @@
 extends SceneTree
 
 const Batch = preload("res://world/batch.gd")
+const District = preload("res://world/district.gd")
 const Footways = preload("res://world/footways.gd")
+const Lettering = preload("res://world/lettering.gd")
 const Region = preload("res://world/region.gd")
 const Road = preload("res://art/road_furniture.gd")
 const Street = preload("res://art/street.gd")
 const Shelter = preload("res://art/shelter.gd")
+const Streetworks = preload("res://world/streetworks.gd")
 
 class Flat:
 	func point(p:Vector2, rise:float)->Vector3:
@@ -17,6 +20,46 @@ func fail(reason:String)->void:
 
 func _initialize()->void:
 	verify.call_deferred()
+
+func walk_rise(region,entry:Dictionary,p:Vector2)->float:
+	var ground:float=region.altitude(p)
+	var height:=ground
+	for deck in entry.get("decks",[]):
+		height=maxf(height,deck.at(p,ground,ground+.4))
+	return height-ground
+
+func verify_severny_verge(region,mat:Material)->bool:
+	# The former parking row straddled a 1.9 m path and the verge at №7.
+	# Build the actual district batch so the walking probe uses its own BVH.
+	var id:=Vector2i(-4,1)
+	var data:Array=region.cell(id)
+	var district:=District.new(region,mat)
+	var streets:=Streetworks.new(district,Lettering.new())
+	var entry:={"node":Node3D.new(),"roads":data[1],"solids":{},"signals":[],"kits":{}}
+	await district.populate(id,entry,data,region.district_data(id),streets)
+	var start:=Vector2(-946.,321.)
+	var angle:=start.angle_to_point(Vector2(-921.,308.5))
+	var marks:=0
+	for child in entry.node.get_children():
+		if not child is MeshInstance3D: continue
+		var rows:Array=child.mesh.surface_get_arrays(0)
+		var vertices:PackedVector3Array=rows[Mesh.ARRAY_VERTEX]
+		var kinds:PackedVector2Array=rows[Mesh.ARRAY_TEX_UV2]
+		for i in vertices.size():
+			if kinds[i].x!=4.: continue
+			var q:=(Vector2(vertices[i].x,vertices[i].z)-start).rotated(-angle)
+			if q.x>=-.1 and q.x<=28.6 and q.y>=-4. and q.y<=.1: marks+=1
+	var stripe:=walk_rise(region,entry,Vector2(-934.65,315.325))
+	var walk:=walk_rise(region,entry,Vector2(-931.575,316.508))
+	var blocked:=Streetworks.Solids.hit(entry.solids,Vector2(-947.496,316.952))
+	entry.node.free()
+	print("EW SEVERNY VERGE paint_vertices=",marks," stripe_rise=",stripe," footway_rise=",walk," post_hit=",blocked)
+	if marks or stripe>.005 or walk<.1 or walk>.3 or blocked: return false
+	# Exercise the other authored row without unrelated OSM fixtures.
+	var control:=Batch.new()
+	var groups:={}
+	streets.build(Vector2i(-6,3),control,groups,{"roads":[],"solids":{}},{})
+	return control.count>0 and groups.get("parking",[]).size()==1
 
 func verify()->void:
 	var mat := StandardMaterial3D.new()
@@ -77,6 +120,9 @@ func verify()->void:
 	var region=Region.new()
 	if not region.read():
 		fail("compiled data")
+		return
+	if not await verify_severny_verge(region,mat):
+		fail("Severny 7 verge, raised footway or independent parking row")
 		return
 	var total:=0
 	var cells:=0
