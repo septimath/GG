@@ -79,6 +79,8 @@ def verify(pw, url):
 
     try:
         page.goto(url + "#park")
+        page.locator("#player-name").fill("Player")
+        page.locator("#identity button").tap()
         log("EW WORLD")
         page.keyboard.press("F3")  # read diagnostics; gameplay input below is touch only
         origin = until(lambda: stats()[-1] if stats() else None, "walking diagnostics")
@@ -158,6 +160,8 @@ def verify(pw, url):
 
         lines.clear()
         page.goto(url + "?touch=2#biplane")
+        page.locator("#player-name").fill("Player")
+        page.locator("#identity button").tap()
         log("EW PAD 0 ")
         page.keyboard.press("F3")
         before = until(lambda: stats()[-1] if stats() else None, "aircraft diagnostics")
@@ -180,6 +184,8 @@ def verify(pw, url):
             page.screenshot(path=target)
         lines.clear()
         page.goto(url + "?touch=3#helicopter")
+        page.locator("#player-name").fill("Player")
+        page.locator("#identity button").tap()
         log("EW PLANE on")
         page.keyboard.press("F3")
         low = float(until(lambda: stats()[-1] if stats() else None, "helicopter baseline").group(3))

@@ -39,6 +39,8 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
             page.wait_for_timeout(200)
         raise RuntimeError(prefix,errors)
     page.goto(f'http://127.0.0.1:{server.server_port}/GG/')
+    page.locator("#player-name").fill("Player")
+    page.locator("#identity button").click()
     expect('EW MAP')
     revision=page.locator('meta[name="earthwalk-revision"]').get_attribute('content')
     assert revision==page.evaluate("window.EW_BUILD_REVISION") and (Path('site')/f'ew-{revision}.js').is_file()
@@ -101,6 +103,8 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
                 page=browser.new_page(viewport=size)
                 observe(page)
                 page.goto(f'http://127.0.0.1:{server.server_port}/GG/#{route}')
+                page.locator("#player-name").fill("Player")
+                page.locator("#identity button").click()
                 expect(prefix)
                 expect('EW WORLD')
                 if exercise:

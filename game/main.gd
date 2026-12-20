@@ -1219,7 +1219,13 @@ func set_photo_loading(on:bool):
 		last_stats=0
 		frame_time=0
 
+var recording_time:=false
+
 func _process(delta):
+	var playing:bool=active and ready_ms>=0 and not ui.pause_menu.visible and not photo_loading
+	if playing!=recording_time:
+		recording_time=playing
+		if ui.session_menu.player!=null: ui.session_menu.player.setPlaying(playing)
 	ui.animate_glass(delta)
 	ui.touch_control.sync()
 	if not active: return

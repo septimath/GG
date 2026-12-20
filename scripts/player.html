@@ -1,0 +1,99 @@
+<style>
+#identity {position:fixed;inset:0;z-index:10;display:grid;place-items:center;overflow:auto;background:#eff1ea url("data:image/svg+xml;base64,SKYLINE_DATA") center bottom / 100% min(23vw,41vh) no-repeat;color:#212326;font:16px system-ui,sans-serif}
+#identity form {width:min(390px,90vw);text-align:center;padding:22px 0}
+#identity small {font-size:12px;font-weight:650;letter-spacing:.12em;color:#546460}
+#identity h1 {font-size:clamp(38px,10vw,64px);letter-spacing:-.055em;line-height:1;margin:12px 0 26px}
+#identity label {display:block;text-align:left;font-size:15px;font-weight:600;margin:0 0 8px 4px}
+#identity input,#identity button {box-sizing:border-box;width:100%;padding:15px 18px;border:1px solid #21232629;border-radius:16px;font:inherit;background:#fffffff0;color:inherit}
+#identity input:focus-visible,#identity button:focus-visible {outline:2px solid #285b56;outline-offset:2px}
+#identity button {margin-top:14px;color:white;background:#212326;cursor:pointer;font-weight:600}
+#identity button:disabled {background:#dce1db;color:#596460;cursor:default}
+#identity p {font-size:13px;line-height:1.45;color:#43534f;margin:12px 0}
+@media(max-height:500px){#identity h1{margin:6px 0 14px;font-size:36px}#identity form{padding:12px 0}}
+</style>
+<div id="identity">
+<form><small>МОСКВА · СВАО</small><h1>OTRADES</h1>
+<label for="player-name">Ваш ник</label>
+<input id="player-name" placeholder="Введите ник" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+<button disabled>Продолжить</button>
+<p>Ник и время в игре увидят все игроки.</p></form>
+</div>
+<script>
+window.EWPlayer = (() => {
+  const panel = document.querySelector('#identity');
+  const form = panel.querySelector('form'), field = form.querySelector('input');
+  if (location.origin==='http://septima.site') location.replace('https://septima.site/'+location.search+location.hash);
+  const hosted = ['https://septima.site','https://www.septima.site','https://septimath.github.io'].includes(location.origin);
+  const api = 'https://otrades-playtime.inquisitiveopera5.chatgpt.site/players';
+  const clean = value => Array.from(value.normalize('NFC').replace(/[\p{C}\p{Z}\s]+/gu,' ').trim()).slice(0,22).join('');
+  let nick = '', playing = false, session = '', since = 0, pending = Promise.resolve();
+  function send(body) {
+    return fetch(api,{method:'POST',body:JSON.stringify(body),credentials:'omit',keepalive:true})
+      .then(r=>{if(!r.ok) throw Error('playtime');return r.json();});
+  }
+  function flush() {
+    if (!session) return;
+    const now = performance.now(), ms = Math.min(45000,Math.floor(now-since));
+    since = now;
+    if (ms>0) pending=send({nick,session,ms}).catch(()=>null);
+  }
+  function sync() {
+    if (!hosted) return;
+    if (playing && !document.hidden) {
+      if (session) return;
+      session = Array.from(crypto.getRandomValues(new Uint8Array(18)),b=>b.toString(16).padStart(2,'0')).join('');
+      since = performance.now();
+      pending=send({nick,session,start:true}).catch(()=>null);
+    } else {
+      flush();
+      session='';
+    }
+  }
+  function select(value) {
+    const next = clean(value);
+    if (!next || next===nick) return;
+    flush();
+    session='';
+    nick = next;
+    sync();
+    try { localStorage.setItem('otrades.nick',nick); } catch {}
+  }
+  let request = 0;
+  async function board(page,callback) {
+    if (!hosted) {callback('{"rows":[],"more":false}');return;}
+    const id=++request;
+    let result=null;
+    try {
+      await Promise.race([pending,new Promise(done=>setTimeout(done,1500))]);
+      const response=await fetch(api+'?page='+page,{credentials:'omit',signal:AbortSignal.timeout(8000)});
+      if (response.ok) result=await response.json();
+    } catch {}
+    if (request===id) callback(JSON.stringify(result));
+  }
+  try { field.value = localStorage.getItem('otrades.nick') || ''; } catch {}
+  function validate() {
+    if (Array.from(field.value).length>22)
+      field.value = Array.from(field.value).slice(0,22).join('');
+    form.querySelector('button').disabled = !clean(field.value);
+  }
+  field.addEventListener('input',validate);
+  validate();
+  const ready = new Promise(resolve => {
+    form.addEventListener('submit',e => {
+      e.preventDefault();
+      if (!clean(field.value)) return;
+      select(field.value);
+      panel.remove();
+      resolve();
+    });
+  });
+  document.addEventListener('visibilitychange',sync);
+  window.addEventListener('pagehide',()=>{flush();session='';});
+  window.addEventListener('pageshow',sync);
+  setInterval(flush,20000);
+  return {async start(engine,options){await ready;return engine.startGame(options);}, select, get nick(){return nick;},
+    setPlaying(on){if (playing!==on) {playing=on;sync();}},
+    board
+  };
+})();
+</script>

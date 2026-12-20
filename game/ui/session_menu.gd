@@ -48,6 +48,15 @@ var private_link:Button
 var section:Label
 var back_button:Button
 var joining_id:=""
+var player
+var board:PanelContainer
+var board_callback
+var prev_scores:Button
+var next_scores:Button
+var board_page:=0
+var board_timer:Timer
+var scores:VBoxContainer
+var score_scroll:ScrollContainer
 var saved_nick:=""
 var directory_answered:=false
 
@@ -107,10 +116,93 @@ func setup(owner_ui) -> void:
 	tile(false,"Играть одному","Пешком, за рулём или в полёте",ui.open_singleplayer)
 	tile(true,"Игра на сервере","Выберите один из трёх серверов",show_lobby)
 	build_lobby()
+	if OS.has_feature("web"):
+		player=JavaScriptBridge.get_interface("EWPlayer")
+		if player!=null:
+			nick.text=player.nick
+			save_nick()
+			build_board()
 	column.minimum_size_changed.connect(place_column)
 	visibility_changed.connect(func():
 		if not visible and page==Page.CHOICE: ui.request_public_directory(false))
 	show_landing()
+
+func score_row(parent:Control,who:String,minutes:String,header:=false,current:=false):
+	var row:=HBoxContainer.new()
+	parent.add_child(row)
+	var name_label:=make_label(who,14 if header else 16,header or current)
+	name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	name_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.tooltip_text=who
+	var value:=make_label(minutes,14 if header else 16,true)
+	for label in [name_label,value]:
+		label.add_theme_color_override("font_color",Glass.MUTED if header else (ONLINE_ACCENT if current else INK))
+		row.add_child(label)
+	row.custom_minimum_size.y=28
+
+func build_board():
+	board=PanelContainer.new()
+	scores=VBoxContainer.new()
+	score_scroll=ScrollContainer.new()
+	home.add_child(board)
+	board.add_theme_stylebox_override("panel",Glass.surface(Color("ffffffda"),20,16))
+	var body:=VBoxContainer.new()
+	board.add_child(body)
+	body.add_theme_constant_override("separation",6)
+	var bar:=HBoxContainer.new()
+	body.add_child(bar)
+	var caption:=make_label("Время в игре",17,true)
+	caption.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	bar.add_child(caption)
+	prev_scores=text_action(bar,"←",func(): refresh_board(maxi(0,board_page-1)))
+	next_scores=text_action(bar,"→",func(): refresh_board(board_page+1))
+	for btn in [prev_scores,next_scores]:
+		btn.custom_minimum_size=Vector2(44,34)
+		btn.add_theme_font_size_override("font_size",20)
+	prev_scores.accessibility_name="Предыдущие игроки"
+	next_scores.accessibility_name="Следующие игроки"
+	score_row(body,"Ник","Минуты",true)
+	var line:=ColorRect.new()
+	line.color=Color(INK,.12)
+	line.custom_minimum_size.y=1
+	body.add_child(line)
+	body.add_child(score_scroll)
+	score_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	score_scroll.add_child(scores)
+	scores.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	scores.add_theme_constant_override("separation",2)
+
+	board_callback=JavaScriptBridge.create_callback(show_scores)
+	board_timer=Timer.new()
+	add_child(board_timer)
+	board_timer.wait_time=30.
+	board_timer.timeout.connect(func():
+		if is_visible_in_tree() and home.visible: refresh_board(board_page))
+	board_timer.start()
+
+func refresh_board(index:=0):
+	if player==null:return
+	board_page=index
+	if scores.get_child_count()==0:
+		score_row(scores,"Загрузка…","")
+		score_scroll.custom_minimum_size.y=30
+	player.board(index,board_callback)
+
+func show_scores(args:Array):
+	var data=JSON.parse_string(args[0])
+	for row in scores.get_children():
+		scores.remove_child(row)
+		row.queue_free()
+	var valid:bool=data is Dictionary and data.get("rows") is Array
+	var rows:Array=data.rows if valid else []
+	prev_scores.visible=board_page>0
+	next_scores.visible=valid and data.get("more",false)
+	if rows.is_empty():
+		score_row(scores,"Пока нет игроков" if valid else "Нет связи с таблицей","")
+	for row in rows:
+		score_row(scores,row[0],str(int(row[1])),false,row[0].to_lower()==str(player.nick).to_lower())
+	score_scroll.custom_minimum_size.y=30*clampi(rows.size(),1,3)
 
 func build_lobby() -> void:
 	column.add_child(lobby)
@@ -342,6 +434,10 @@ func join_public(id:String) -> void:
 
 func save_nick() -> void:
 	var value:=nick.text.strip_edges()
+	if player!=null:
+		player.select(value)
+		value=player.nick
+		nick.text=value
 	if value==saved_nick: return
 	var prefs:=ConfigFile.new()
 	prefs.set_value("online","nick",value)
@@ -491,6 +587,7 @@ func switch_page(next:Page) -> void:
 func show_landing() -> void:
 	var leave:=page!=Page.HOME
 	save_nick()
+	refresh_board()
 	switch_page(Page.HOME)
 	if leave: ui.close_online_lobby()
 	print("EW MODE MENU")

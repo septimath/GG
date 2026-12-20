@@ -108,6 +108,12 @@ if (!phase) return;
 phase.textContent = current>=total ?
 'Готовим карту СВАО…' : 'Загружаем город и движок · '+Math.floor(current*100/total)+'%';
 statusProgress.value = current;""")
+# A real HTML input supports native phone keyboards before Godot takes focus.
+identity=Path('scripts/player.html').read_text(encoding='utf8').replace('SKYLINE_DATA',skyline)
+assert s.count('engine.startGame({')==1
+s=s.replace('<body>', '<body>'+identity, 1)
+assert 'id="identity"' in s
+s=s.replace('engine.startGame({','window.EWPlayer.start(engine, {',1)
 (site/'index.html').write_text(s)
 if source.name!='index.html': source.unlink()
 assert (site/'classic.html').stat().st_size>100000

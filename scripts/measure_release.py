@@ -78,6 +78,9 @@ def run(site, out, revision, routes, width, height, rounds, frames, binary, gpu,
                             began = time.monotonic()
                             print(f"Opening {route}, round {i+1}, {width}×{height}", flush=True)
                             page.goto(f"http://127.0.0.1:{http.server_port}/GG/#{route}", timeout=timeout*1000)
+                            if page.locator("#identity").count():
+                                page.locator("#player-name").fill("Player")
+                                page.locator("#identity button").click()
                             got_rev = page.locator('meta[name="earthwalk-revision"]').get_attribute("content")
                             if got_rev != revision:
                                 raise ValueError(f"expected {revision}, got {got_rev}")

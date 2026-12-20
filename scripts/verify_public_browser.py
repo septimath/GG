@@ -66,6 +66,8 @@ with TemporaryDirectory() as base, sync_playwright() as pw:
         page.on("pageerror",lambda e:errors.append(str(e)))
         page.on("websocket",lambda ws:ws.on("framereceived",receive))
         page.goto(url,wait_until="domcontentloaded")
+        page.locator("#player-name").fill(nick)
+        page.locator("#identity button").click()
         want(page,lambda:"EW MODE MENU" in logs,logs)
         if nick=="Admin": screenshot(page,"landing")
         page.mouse.click(950,480)
